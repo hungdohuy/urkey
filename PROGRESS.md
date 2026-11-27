@@ -10,7 +10,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | | |
 |--|--|
 | Last updated | 2026-11-27 (j) |
-| Current phase | **V1.1 — native macOS and iOS apps** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done locally; browser e2e still to run (see Resume here). P2–P7 owner gates still open (below). |
+| Current phase | **V1.1 — native macOS and iOS apps** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | 2 jobs: Linux (`scripts/dev.sh check`, everything incl. e2e) and macOS (CLI + agent). Latest: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
@@ -21,12 +21,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 ## Resume here (next steps, in order)
 
 **V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 done):
-1. **N1 part 1 — verify the browser tests.** `Core` now lives in `crates/client-core`;
-   `wasm-bindings` is a thin wrapper and the generated `.d.ts` signatures are identical. Rust,
-   web unit, WASM vector, build/reproducibility and CLI e2e checks pass on the Mac. **Not yet
-   run:** Playwright (incl. the canary test), because this Mac has no Playwright Chromium
-   (`pnpm --filter web exec playwright install chromium`, a download) — or push and let the
-   Linux CI job run it.
+1. **N1 part 1 ✅** (2026-11-27): `Core` lives in `crates/client-core`; `wasm-bindings` is a thin
+   wrapper with identical `.d.ts` signatures. Verified on the Mac: Rust, web/Worker unit, WASM
+   vectors, reproducible build, CLI e2e and all 15 Playwright tests (incl. canary + production).
 2. **Owner:** install the full Xcode app on the Mac (O-17); then `rustup target add
    aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-darwin`.
 3. **N1 part 2 (needs Xcode):** `crates/apple-ffi` (UniFFI), `scripts/apple.sh` (xcframework),
@@ -173,8 +170,8 @@ Newest first. One short entry per session: what changed, where it stopped.
 
 - **2026-11-27 (l)** — N1 part 1: new `crates/client-core` (the `Core` session moved out of `wasm-bindings`
   unchanged apart from a typed `CoreError` and integer arguments); `wasm-bindings` is a thin wrapper with an identical
-  JS API (checked by diffing the generated `.d.ts`). macOS CI job now tests `client-core`. Playwright not run (no
-  Chromium on the Mac). One unexplained `cli_e2e.sh` failure: ~1,200 `/v1/auth/challenge` requests from 127.0.0.1 in
+  JS API (checked by diffing the generated `.d.ts`). macOS CI job now tests `client-core`. After installing Playwright's Chromium, all 15 Playwright tests
+  pass on the Mac (incl. canary and production). One unexplained `cli_e2e.sh` failure: ~1,200 `/v1/auth/challenge` requests from 127.0.0.1 in
   one minute (16:24) made `device revoke` hit the 60/min limit; it did not recur in the next two runs, and the CLI
   does not depend on `client-core`. Watch for it.
 - **2026-11-27 (k)** — Owner approved the V1.1 requirements and ADRs 0019–0023 (O-16), including the crypto spec
