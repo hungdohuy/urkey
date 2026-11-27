@@ -162,3 +162,67 @@ extension View {
         #endif
     }
 }
+
+extension View {
+    /// A fixed width for a dialog on the Mac; on iOS a sheet takes the width it is given.
+    @ViewBuilder func dialogWidth(_ width: CGFloat) -> some View {
+        #if os(macOS)
+        frame(width: width)
+        #else
+        frame(maxWidth: .infinity)
+        #endif
+    }
+
+    /// At least 44 pt to hit on iOS (design-principles: touch targets); unchanged on the Mac.
+    @ViewBuilder func touchTarget() -> some View {
+        #if os(iOS)
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #else
+        self
+        #endif
+    }
+
+    /// Lowercase, no autocorrection: for emails, user names and addresses.
+    @ViewBuilder func plainTextEntry(email: Bool = false) -> some View {
+        #if os(iOS)
+        textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(email ? .emailAddress : .default)
+        #else
+        autocorrectionDisabled()
+        #endif
+    }
+}
+
+extension View {
+    /// The keyboard's Go key submits on iOS. On the Mac the default button already does.
+    @ViewBuilder func submitsOnReturn(_ action: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        submitLabel(.go).onSubmit(action)
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// A popover on a wide screen becomes a full sheet on iPhone, so its content is not squeezed.
+    @ViewBuilder func adaptiveSheet() -> some View {
+        #if os(iOS)
+        presentationCompactAdaptation(.sheet).presentationDetents([.large])
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
+    /// A secret typed by hand (master password, Secret Key). On iOS the one-time-code content type
+    /// keeps the system from offering a "strong password" or saving the value in another password
+    /// manager (ios-app.md §5.2): the password and new-password types are deliberately not used.
+    @ViewBuilder func secretEntry() -> some View {
+        #if os(iOS)
+        textContentType(.oneTimeCode).autocorrectionDisabled().textInputAutocapitalization(.never)
+        #else
+        self
+        #endif
+    }
+}

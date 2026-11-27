@@ -1,3 +1,4 @@
+#if os(macOS)
 import XCTest
 
 /// UI tests of the unlocked app (design §6.4, R-MAC-1): add a login with the generator, reveal and copy
@@ -149,3 +150,4 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["vault.title"].exists, "nothing of the vault stays on screen")
     }
 }
+#endif

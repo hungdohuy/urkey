@@ -2,18 +2,21 @@ import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
 
+#if os(macOS)
 /// The unlocked app (screens.md §3.6 to §3.9): sidebar, item list, and the open item or editor.
+/// (The iOS version is `iOS/IOSVaultView.swift`.)
 struct VaultView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
     @State private var showConflicts = false
+    @State private var selection: String?
 
     var body: some View {
         NavigationSplitView {
             SidebarView(vault: vault)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } content: {
-            ItemListView(vault: vault)
+            ItemListView(vault: vault, selection: $selection)
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
         } detail: {
             DetailPane(vault: vault)
@@ -119,6 +122,8 @@ struct SidebarView: View {
     }
 }
 
+#endif
+
 /// The sync state as a dot and a few words (R-UX-3): never a spinner that hides the vault.
 struct SyncIndicator: View {
     let state: SyncUIState
@@ -145,8 +150,8 @@ struct SyncIndicator: View {
 /// The item list with search (screens.md §3.7).
 struct ItemListView: View {
     @Bindable var vault: VaultModel
+    @Binding var selection: String?
     @State private var query = ""
-    @State private var selection: String?
 
     var body: some View {
         List(vault.visibleItems, selection: $selection) { item in
@@ -156,14 +161,40 @@ struct ItemListView: View {
                     Button("Edit") { Task { await vault.edit(item.id) } }
                     Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
                 }
+                #if os(iOS)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
+                    Button("Edit") { Task { await vault.edit(item.id) } }.tint(Theme.accent)
+                }
+                #endif
         }
         .accessibilityIdentifier("item.list")
+        #if os(macOS)
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
+        #else
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        #endif
         .onChange(of: query) { _, text in Task { try? await vault.search(text) } }
         .onChange(of: selection) { _, id in if let id { Task { await vault.select(id) } } }
-        .onChange(of: vault.detail?.id) { _, id in if id != selection { selection = id } }
+        .onChange(of: vault.detail?.id) { _, id in
+            // On iOS the row stays selected while an edit replaces the open item (clearing it would pop
+            // the detail column); the vault view clears it when the user leaves the item.
+            #if os(macOS)
+            if id != selection { selection = id }
+            #else
+            if let id, id != selection { selection = id }
+            #endif
+        }
         .overlay { emptyState }
     }
+
+    #if os(macOS)
+    private static let emptyHint = "Use + New in the toolbar, or import an SSH key."
+    #else
+    private static let emptyHint = "Tap New to add one, or import an SSH key."
+    #endif
 
     @ViewBuilder private var emptyState: some View {
         if vault.visibleItems.isEmpty {
@@ -173,7 +204,7 @@ struct ItemListView: View {
                         .accessibilityIdentifier("list.noResults")
                 } else if vault.items.isEmpty {
                     Text("Add your first login").font(.headline).accessibilityIdentifier("list.empty")
-                    Text("Use + New in the toolbar, or import an SSH key.").font(.callout).foregroundStyle(Theme.text2)
+                    Text(Self.emptyHint).font(.callout).foregroundStyle(Theme.text2)
                 } else {
                     Text("Nothing here yet").font(.headline)
                 }

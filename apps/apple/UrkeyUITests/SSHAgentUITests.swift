@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import Darwin
 import XCTest
@@ -193,3 +194,4 @@ final class SSHAgentUITests: XCTestCase {
         XCTAssertFalse(any(app, "ssh.prompt").exists, "the prompt closed with the lock")
     }
 }
+#endif

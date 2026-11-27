@@ -7,6 +7,7 @@ import UrkeyKit
 struct ItemDetailView: View {
     @Environment(ToastCenter.self) private var toast
     @Environment(\.openURL) private var openURL
+    @Environment(\.popToList) private var popToList
     @Bindable var detail: ItemDetailModel
     let vault: VaultModel
     @State private var confirmDelete = false
@@ -36,7 +37,7 @@ struct ItemDetailView: View {
         }
         .accessibilityIdentifier("detail.root")
         .confirmationDialog("Delete this item?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await vault.delete(detail.id) } }
+            Button("Delete", role: .destructive) { Task { await vault.delete(detail.id); popToList() } }
         } message: {
             Text("It is removed from all your devices the next time they sync.")
         }
@@ -53,14 +54,17 @@ struct ItemDetailView: View {
             }
             Spacer()
             Button("Edit") { Task { await vault.edit(detail.id) } }
+                .touchTarget()
                 .disabled(!item.editable)
                 .accessibilityIdentifier("detail.edit")
             Menu {
                 Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis.circle").touchTarget()
             }
+            #if os(macOS)
             .menuStyle(.borderlessButton).fixedSize()
+            #endif
             .accessibilityLabel("More actions")
             .accessibilityIdentifier("detail.more")
         }
@@ -89,7 +93,7 @@ struct ItemDetailView: View {
                         Text(text).textSelection(.enabled).lineLimit(1)
                         Spacer()
                         if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()) {
-                            Button("Open") { openURL(url) }.linkButtonStyle()
+                            Button("Open") { openURL(url) }.linkButtonStyle().touchTarget()
                         }
                     }
                 }
@@ -122,6 +126,7 @@ struct ItemDetailView: View {
                         .accessibilityLabel("Private key, hidden")
                     Spacer()
                     Button("Reveal") { confirmPrivateKey = true }
+                        .touchTarget()
                         .accessibilityIdentifier("detail.reveal.privateKey")
                     copyButton("Copy private key", id: "detail.copy.privateKey") { await copy(.privateKey, noun: "Private key") }
                 }
@@ -144,13 +149,13 @@ struct ItemDetailView: View {
                 .font(.system(.body, design: .monospaced)).textSelection(.enabled).lineLimit(field == .privateKey ? 6 : 1)
                 .accessibilityIdentifier("detail.\(key).value")
             Spacer()
-            Button("Hide") { detail.hide() }.accessibilityIdentifier("detail.hide.\(key)")
+            Button("Hide") { detail.hide() }.touchTarget().accessibilityIdentifier("detail.hide.\(key)")
         } else {
             Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.text2)
                 .accessibilityLabel("\(noun), hidden")
                 .accessibilityIdentifier("detail.\(key).dots")
             Spacer()
-            Button("Reveal") { Task { await detail.reveal(field) } }.accessibilityIdentifier("detail.reveal.\(key)")
+            Button("Reveal") { Task { await detail.reveal(field) } }.touchTarget().accessibilityIdentifier("detail.reveal.\(key)")
         }
         copyButton("Copy \(noun.lowercased())", id: "detail.copy.\(key)") { await copy(field, noun: noun) }
     }
@@ -162,7 +167,7 @@ struct ItemDetailView: View {
     }
 
     private func copyButton(_ label: String, id: String, action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: { Image(systemName: "doc.on.doc") }
+        Button { Task { await action() } } label: { Image(systemName: "doc.on.doc").touchTarget() }
             .buttonStyle(.borderless)
             .help(label)
             .accessibilityLabel(label)
@@ -212,7 +217,7 @@ struct TotpView: View {
                     if let receipt = detail.copyTotp() {
                         toast.show("One-time code copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
                     }
-                } label: { Image(systemName: "doc.on.doc") }
+                } label: { Image(systemName: "doc.on.doc").touchTarget() }
                     .buttonStyle(.borderless).help("Copy one-time code").accessibilityLabel("Copy one-time code")
                     .accessibilityIdentifier("detail.copy.totp")
             }

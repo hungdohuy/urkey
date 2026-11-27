@@ -2,6 +2,7 @@
 import AppKit
 #endif
 import SwiftUI
+import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
@@ -12,6 +13,7 @@ struct ItemEditorView: View {
     @State private var showGenerator = false
     @State private var generator: GeneratorModel
     @State private var showSSHImport = false
+    @Environment(\.popToList) private var popToList
 
     init(editor: ItemEditorModel, vault: VaultModel) {
         self.editor = editor
@@ -51,7 +53,7 @@ struct ItemEditorView: View {
 
                 HStack {
                     Spacer()
-                    Button("Cancel") { vault.closeEditor() }
+                    Button("Cancel") { vault.closeEditor(); popToList() }
                         .keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("editor.cancel")
                     Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
@@ -72,13 +74,13 @@ struct ItemEditorView: View {
     @ViewBuilder private var loginFields: some View {
         field("Username") {
             TextField("Username or email", text: $editor.username).textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled().accessibilityIdentifier("editor.username")
+                .plainTextEntry(email: true).accessibilityIdentifier("editor.username")
         }
         field("Password") {
             HStack {
                 SecureField("Password", text: $editor.password).textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("editor.password")
-                Button { openGenerator() } label: { Image(systemName: "wand.and.stars") }
+                Button { openGenerator() } label: { Image(systemName: "wand.and.stars").touchTarget() }
                     .help("Generate a password").accessibilityLabel("Generate a password")
                     .accessibilityIdentifier("editor.generate")
                     .popover(isPresented: $showGenerator, arrowEdge: .bottom) {
@@ -86,12 +88,17 @@ struct ItemEditorView: View {
                             editor.usePassword(from: generator)
                             showGenerator = false
                         })
+                        .adaptiveSheet()
                     }
             }
         }
         field("Website") {
             TextField("https://example.com", text: $editor.url).textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled().accessibilityIdentifier("editor.url")
+                .plainTextEntry()
+                #if os(iOS)
+                .keyboardType(.URL)
+                #endif
+                .accessibilityIdentifier("editor.url")
         }
     }
 
@@ -107,11 +114,17 @@ struct ItemEditorView: View {
                 }
                 Button("Import a private key…") { showSSHImport = true }
                     .accessibilityIdentifier("editor.importSSH")
-                Text("Ed25519 and ECDSA P-256 keys can be used by the SSH agent. Other types are stored but not used.")
+                Text(Self.sshNote)
                     .font(.caption).foregroundStyle(Theme.text3)
             }
         }
     }
+
+    #if os(macOS)
+    private static let sshNote = "Ed25519 and ECDSA P-256 keys can be used by the SSH agent. Other types are stored but not used."
+    #else
+    private static let sshNote = "The key is stored encrypted and syncs to your other devices. The SSH agent runs on your Mac."
+    #endif
 
     private func openGenerator() {
         generator.generate()
@@ -184,7 +197,7 @@ struct GeneratorView: View {
             }
         }
         .padding(Theme.space4)
-        .frame(width: 320)
+        .dialogWidth(320)
         .onChange(of: model.passwordOptions) { _, _ in model.generate() }
         .onChange(of: model.passphraseOptions) { _, _ in model.generate() }
         .onAppear { if model.value == nil { model.generate() } }
@@ -203,6 +216,9 @@ struct SshImportView: View {
     @State private var pem = ""
     @State private var passphrase = ""
     @State private var message: String?
+    #if os(iOS)
+    @State private var choosingFile = false
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
@@ -212,10 +228,13 @@ struct SshImportView: View {
             TextEditor(text: $pem)
                 .font(.system(.caption, design: .monospaced)).frame(height: 140)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusS).stroke(Theme.border))
+                .plainTextEntry()
                 .accessibilityIdentifier("ssh.pem")
             HStack {
                 #if os(macOS)
                 Button("Choose file…") { chooseFile() }.accessibilityIdentifier("ssh.choose")
+                #else
+                Button("Choose file…") { choosingFile = true }.accessibilityIdentifier("ssh.choose")
                 #endif
                 SecureField("Passphrase (if any)", text: $passphrase).textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("ssh.passphrase")
@@ -232,7 +251,10 @@ struct SshImportView: View {
             }
         }
         .padding(Theme.space6)
-        .frame(width: 480)
+        .dialogWidth(480)
+        #if os(iOS)
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.data, .plainText]) { result in readFile(result) }
+        #endif
     }
 
     #if os(macOS)
@@ -242,6 +264,19 @@ struct SshImportView: View {
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
         pem = text
+    }
+    #else
+    /// The Files picker hands over a security-scoped URL; the text is read once and the access ends.
+    private func readFile(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let text = try? String(contentsOf: url, encoding: .utf8) {
+            pem = text
+            message = nil
+        } else {
+            message = "That file could not be read as text."
+        }
     }
     #endif
 

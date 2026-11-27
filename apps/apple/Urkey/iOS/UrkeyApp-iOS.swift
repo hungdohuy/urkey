@@ -4,9 +4,8 @@ import UIKit
 import UrkeyAppModel
 import UrkeyKit
 
-/// The iOS app shell (N4.1): one window showing the same `RootView` flow as the Mac. The iOS
-/// navigation and privacy cover are N4.3 (docs/architecture/ios-app.md §5); the auto-lock
-/// forwarding (R-IOS-6) is here: leaving the foreground starts the background clock, returning
+/// The iOS app: one window showing the same `RootView` flow as the Mac (docs/architecture/ios-app.md
+/// §5). Leaving the foreground covers the screen, starts the background clock (R-IOS-6), returning
 /// checks it at once, and the device lock locks the vault.
 @main
 struct UrkeyApp: App {
@@ -20,6 +19,10 @@ struct UrkeyApp: App {
                 .environment(app)
                 .preferredColorScheme(ThemeChoice(rawValue: theme)?.scheme)
                 .onChange(of: scenePhase) { _, phase in
+                    // Not active: cover the app switcher snapshot (also over sheets) and hide any
+                    // revealed value (design-principles §5).
+                    PrivacyCover.set(visible: phase != .active)
+                    if phase != .active { app.vault?.detail?.hide() }
                     switch phase {
                     case .background:
                         IOSLockWiring.idle.markBackground()

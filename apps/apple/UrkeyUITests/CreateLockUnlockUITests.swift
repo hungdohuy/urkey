@@ -1,3 +1,4 @@
+#if os(macOS)
 import XCTest
 
 /// UI test (design §6.4): create an account, confirm the Emergency Kit, lock with ⌘L, unlock.
@@ -66,3 +67,4 @@ final class CreateLockUnlockUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["vault.title"].waitForExistence(timeout: 15))
     }
 }
+#endif

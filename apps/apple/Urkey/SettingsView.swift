@@ -5,8 +5,9 @@ import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
 
+#if os(macOS)
 /// Settings (screens.md §3.13): General, Security, Devices, Activity, About. Locked, there is nothing to
-/// change and nothing decrypted to show.
+/// change and nothing decrypted to show. (On iOS the same tabs are the pages of `SettingsList`.)
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
 
@@ -16,9 +17,7 @@ struct SettingsView: View {
                 TabView {
                     GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
                     SecurityTab().tabItem { Label("Security", systemImage: "lock.shield") }
-                    #if os(macOS)
                     SSHTab().tabItem { Label("SSH", systemImage: "terminal") }
-                    #endif
                     DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
                     ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
                     AboutTab().tabItem { Label("About", systemImage: "info.circle") }
@@ -35,6 +34,7 @@ struct SettingsView: View {
         .background(Theme.surface0)
     }
 }
+#endif
 
 enum ThemeChoice: String, CaseIterable, Identifiable {
     case system, light, dark
@@ -105,7 +105,7 @@ private struct PasswordPrompt: View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text(title).font(.title3.weight(.semibold))
             Text(explanation).font(.callout).foregroundStyle(Theme.text2)
-            SecureField("Master password", text: $password).textFieldStyle(.roundedBorder)
+            SecureField("Master password", text: $password).textFieldStyle(.roundedBorder).secretEntry()
                 .accessibilityIdentifier("prompt.password")
             HStack {
                 Spacer()
@@ -119,7 +119,7 @@ private struct PasswordPrompt: View {
                 .disabled(password.isEmpty).accessibilityIdentifier("prompt.confirm")
             }
         }
-        .padding(Theme.space6).frame(width: 440)
+        .padding(Theme.space6).dialogWidth(440)
     }
 }
 
@@ -136,9 +136,9 @@ private struct ChangePasswordSheet: View {
             Text("Change master password").font(.title3.weight(.semibold))
             Text("Your items stay as they are; only the key that opens them is re-wrapped. Your other devices learn of it when they next sync.")
                 .font(.callout).foregroundStyle(Theme.text2)
-            SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder)
-            SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder)
-            SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder)
+            SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder).secretEntry()
+            SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder).secretEntry()
+            SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder).secretEntry()
             if let problem = model.problem { Banner(kind: .error, text: problem.message) }
             if let error = model.error { Banner(kind: .error, text: error.message) }
             if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }
@@ -156,7 +156,7 @@ private struct ChangePasswordSheet: View {
                 .accessibilityIdentifier("password.change")
             }
         }
-        .padding(Theme.space6).frame(width: 460)
+        .padding(Theme.space6).dialogWidth(460)
     }
 }
 
@@ -179,8 +179,8 @@ private struct RestoreSheet: View {
             Text("Restore from an export").font(.title3.weight(.semibold))
             Text("Enter the master password and Secret Key the export was made with. Its items are added to this vault as new items.")
                 .font(.callout).foregroundStyle(Theme.text2)
-            SecureField("Master password of the export", text: $password).textFieldStyle(.roundedBorder)
-            SecureField("Secret Key of the export (UK1-…)", text: $secretKey).textFieldStyle(.roundedBorder)
+            SecureField("Master password of the export", text: $password).textFieldStyle(.roundedBorder).secretEntry()
+            SecureField("Secret Key of the export (UK1-…)", text: $secretKey).textFieldStyle(.roundedBorder).secretEntry()
             if let error = model.error { Banner(kind: .error, text: error.message) }
             if let restored { Banner(kind: .ok, text: "Added \(restored) item\(restored == 1 ? "" : "s").") }
             HStack {
@@ -271,7 +271,13 @@ struct SecurityTab: View {
                 ) { password in kit = await model.rotateVaultKey(password: password).map(KitSheet.init) }
             }
         }
-        .sheet(item: $kit) { sheet in KitSheetView(model: sheet.model).frame(minWidth: 520, minHeight: 520) }
+        .sheet(item: $kit) { sheet in
+            #if os(macOS)
+            KitSheetView(model: sheet.model).frame(minWidth: 520, minHeight: 520)
+            #else
+            KitSheetView(model: sheet.model)
+            #endif
+        }
         #if os(macOS)
         .sheet(isPresented: Binding(get: { restoreFile != nil }, set: { if !$0 { restoreFile = nil } })) {
             if let model, let restoreFile { RestoreSheet(model: model, file: restoreFile) }

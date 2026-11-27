@@ -11,7 +11,8 @@
 #   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed
 #   scripts/apple.sh ios [--debug]     build the iOS app for an iOS simulator (ad-hoc signed), and run the
 #                                      app-hosted tests (Keychain + App Group) on it (docs/architecture/ios-app.md)
-#   scripts/apple.sh uitest            the app's UI tests (create → lock → unlock) against a local Worker
+#   scripts/apple.sh uitest [--ios]    the app's UI tests (create → lock → unlock, vault, SSH agent) against a
+#                                      local Worker; --ios runs the 3 iOS UI tests on an iPhone simulator
 #
 # Output (git-ignored): apps/apple/UrkeyCore/Frameworks/UrkeyFFI.xcframework and
 # apps/apple/UrkeyCore/Sources/UrkeyCore/Generated/urkey_ffi.swift.
@@ -85,14 +86,15 @@ cmd_build() {
   ok "built $XCF"
 }
 
-# First available iPhone simulator (any iOS version).
+# First available plain iPhone simulator (any iOS version; not the foldable "iPhone Duo", whose
+# outer screen is not a phone-sized layout).
 simulator_id() {
   xcrun simctl list devices available -j | python3 -c '
 import json, sys
 for runtime, devs in json.load(sys.stdin)["devices"].items():
     if "iOS" in runtime:
         for d in devs:
-            if d["name"].startswith("iPhone"):
+            if d["name"].startswith("iPhone") and "Duo" not in d["name"]:
                 print(d["udid"]); sys.exit(0)
 sys.exit(1)'
 }
@@ -221,21 +223,33 @@ cmd_ios() {
 }
 
 # UI tests drive the real app through the accessibility API. macOS asks once to let the test runner
-# control the computer (System Settings › Privacy & Security › Accessibility).
+# control the computer (System Settings › Privacy & Security › Accessibility). With --ios they run
+# on an iPhone simulator instead (UrkeyUITests/iOS); no screenshots are taken or attached either way.
 cmd_uitest() {
   start_worker
   build_if_needed
-  step "app-hosted tests and UI tests"
-  local RESULT="$ROOT/target/apple/uitest.xcresult"
-  rm -rf "$RESULT"
+  local destination derived result only=()
+  if [[ $IOS -eq 1 ]]; then
+    local sim
+    sim=$(simulator_id) || die "no iPhone simulator available (Xcode › Settings › Components)"
+    destination="id=$sim"; derived="$APP_DERIVED_IOS"; result="$ROOT/target/apple/uitest-ios.xcresult"
+    only=(-only-testing:UrkeyUITests)
+    step "iOS UI tests on the simulator"
+  else
+    destination='platform=macOS'; derived="$APP_DERIVED"; result="$ROOT/target/apple/uitest.xcresult"
+    step "app-hosted tests and UI tests"
+  fi
+  # URKEY_UITEST_ONLY=UrkeyUITests/IOSUITests/testName narrows the run while debugging a test.
+  [[ -n "${URKEY_UITEST_ONLY:-}" ]] && only=(-only-testing:"$URKEY_UITEST_ONLY")
+  rm -rf "$result"
   # TEST_RUNNER_ variables reach the UI test runner with the prefix removed.
   TEST_RUNNER_URKEY_UITEST_API="http://localhost:$E2E_PORT" \
     env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
-    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
-    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" -resultBundlePath "$RESULT" 2>&1 \
+    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug ${only[@]+"${only[@]}"} \
+    -destination "$destination" -derivedDataPath "$derived" -resultBundlePath "$result" 2>&1 \
     | grep -E 'Test (Case|Suite).*(passed|failed|skipped)|✔ Test|✘ Test|➜ Test|error:|XCTSkip|Executed [0-9]+ test|TEST (SUCCEEDED|FAILED)' \
     && [[ ${PIPESTATUS[0]} -eq 0 ]] || die "app tests failed"
-  ok "app-hosted tests and UI tests passed"
+  if [[ $IOS -eq 1 ]]; then ok "iOS UI tests passed"; else ok "app-hosted tests and UI tests passed"; fi
 }
 
 # The tests need the xcframework and bindings; build them if they are missing.
@@ -244,11 +258,13 @@ build_if_needed() {
 }
 
 PROFILE=release
+IOS=0
 cmd=${1:-}
 shift || true
 for a in "$@"; do
   case "$a" in
     --debug) PROFILE=debug ;;
+    --ios) IOS=1 ;;
     *) die "unknown option: $a" ;;
   esac
 done

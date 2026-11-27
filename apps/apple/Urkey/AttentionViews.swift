@@ -19,29 +19,48 @@ struct AttentionView: View {
             if model.conflicts.isEmpty {
                 Text("Nothing needs attention.").foregroundStyle(Theme.text2)
             } else {
+                #if os(macOS)
                 HStack(alignment: .top, spacing: Theme.space4) {
-                    List(model.conflicts, id: \.id, selection: Binding(get: { model.selected?.id }, set: { id in
-                        if let id { Task { await model.open(id) } }
-                    })) { conflict in
-                        VStack(alignment: .leading) {
-                            Text(items.first { $0.id == conflict.id }?.title ?? "Item").font(.body.weight(.medium))
-                            Text(Self.reason(conflict.reason)).font(.caption).foregroundStyle(Theme.text2)
-                        }
-                        .tag(conflict.id)
-                    }
-                    .frame(width: 200, height: 320)
-                    if let selected = model.selected {
-                        ConflictView(detail: selected.detail, model: model)
-                    } else {
-                        Text("Choose an item to compare its two versions.").foregroundStyle(Theme.text2)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    conflictList.frame(width: 200, height: 320)
+                    comparison
+                }
+                #else
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.space4) {
+                        conflictList.frame(height: min(CGFloat(model.conflicts.count) * 64 + 8, 220))
+                        comparison
                     }
                 }
+                #endif
             }
         }
         .padding(Theme.space6)
+        #if os(macOS)
         .frame(minWidth: 760, minHeight: 440)
+        #endif
         .task { await model.load() }
+    }
+
+    private var conflictList: some View {
+        List(model.conflicts, id: \.id, selection: Binding(get: { model.selected?.id }, set: { id in
+            if let id { Task { await model.open(id) } }
+        })) { conflict in
+            VStack(alignment: .leading) {
+                Text(items.first { $0.id == conflict.id }?.title ?? "Item").font(.body.weight(.medium))
+                Text(Self.reason(conflict.reason)).font(.caption).foregroundStyle(Theme.text2)
+            }
+            .tag(conflict.id)
+        }
+        .accessibilityIdentifier("attention.list")
+    }
+
+    @ViewBuilder private var comparison: some View {
+        if let selected = model.selected {
+            ConflictView(detail: selected.detail, model: model)
+        } else {
+            Text("Choose an item to compare its two versions.").foregroundStyle(Theme.text2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     static func reason(_ code: String) -> String {
@@ -76,7 +95,7 @@ struct ConflictView: View {
                 column("This device", detail.local)
                 column("Other device", detail.server)
             }
-            HStack {
+            ConflictButtons {
                 Button("Keep this device's") { Task { await model.resolve(.local) } }
                     .accessibilityIdentifier("conflict.local")
                 Button("Keep the other") { Task { await model.resolve(.server) } }
@@ -113,5 +132,18 @@ struct ConflictView: View {
         .padding(Theme.space3)
         .background(Theme.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusM))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusM).stroke(Theme.border))
+    }
+}
+
+/// The three resolutions: in a row on the Mac, stacked and full width on iPhone.
+private struct ConflictButtons<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(macOS)
+        HStack { content }
+        #else
+        VStack(alignment: .leading, spacing: Theme.space2) { content }.buttonStyle(.bordered)
+        #endif
     }
 }
