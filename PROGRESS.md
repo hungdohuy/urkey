@@ -26,9 +26,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–6 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   for its §8.2 questions apply). **Tasks 1–7 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
    `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 7** — `AutoLock` and `ClipboardService` with AppKit adapters (`#if os(macOS)`). No app/UI exists until task 9 (Xcode project).
+   17 tests, log-hygiene lint). **Next: task 8** — `UrkeyAppModel` (the app state machine and view models, no SwiftUI), the last piece before the visible app. No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -169,6 +169,15 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (v)** — N2 task 7: `AutoLock` (idle polled on the injected clock against a threshold; sleep, screen lock and
+  user switch always lock; one lock per `start()`), `LockEventSource`/`IdleSource` protocols with macOS adapters
+  (`CGEventSource` system-wide idle, `NSWorkspace` + distributed notifications) and no-op iOS stubs, `ClipboardService`
+  (concealed copy, clears after 90 s only if nothing else wrote since, never keeps or reads the value),
+  `NSPasteboardAdapter` (`org.nspasteboard.ConcealedType`). 117 tests pass on macOS (8 repeats) and the iOS simulator; the
+  adapters are tested on private named pasteboards / the per-process workspace center. 5 mutation checks (clear even if
+  another app copied; `>=` vs `>`; keep watching after a lock; timer clears unconditionally) all fail their tests.
+  Renamed the pasteboard protocol to `SystemPasteboard` (name clash with a system type). Not verified here: the real
+  clipboard-manager behaviour (R-MAC-5 manual check) and real sleep / screen-lock events.
 - **2026-11-27 (u)** — N2 task 6: `SyncEngine` (pull/push cycle, 410 resync, coalescing, lock-epoch checks), `VaultSession`
   sync/outcomes, keyset-change unlock onto a new vault key (persistence stays suspended until finished), step-up helper with
   lost-answer resolution, the four key changes, devices (list/rename/revoke), re-register (N-2), export/restore, new Secret
