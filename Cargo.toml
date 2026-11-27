@@ -26,6 +26,7 @@ crypto-core = { path = "crates/crypto-core" }
 vault-core = { path = "crates/vault-core" }
 sync-core = { path = "crates/sync-core" }
 client-core = { path = "crates/client-core" }
+ssh-agent = { path = "crates/ssh-agent" }
 # Must match the installed wasm-bindgen-cli exactly (see CLAUDE.md, Toolchain).
 wasm-bindgen = "=0.2.130"
 

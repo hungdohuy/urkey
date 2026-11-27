@@ -147,7 +147,7 @@ Cost: the choice is not shared between your Macs. Alternative: a synced item fie
 | # | Task | Done when |
 |---|------|-----------|
 | N3.1 ✅ | `Confirm` trait, `SignRequest`, `PeerInfo`, session-bind parsing, mutation refusal, tests | `cargo test -p ssh-agent`, clippy, `cli_e2e.sh` green. **Done as:** `confirm.rs`, `Agent::with_policy`/`insert`/`clear`/`handle_from`, `ClientKeys::Refuse`, `serve_with` (peer pid via `LOCAL_PEERPID`/`SO_PEERCRED`, program name through a `ProgramResolver` trait for N3.2); 9 new tests, `cli_e2e.sh` with real sshd green |
-| N3.2 | `client-core` agent keys; `apple-ffi` callback interface, start/stop, macOS peer resolver | `cargo test`, Swift package tests on macOS + iOS sim (stubbed on iOS) |
+| N3.2 ✅ | `client-core` agent keys; `apple-ffi` callback interface, start/stop, macOS peer resolver | `cargo test`, Swift package tests on macOS + iOS sim. **Done as:** `Core::agent_keys()` in `client-core` (a key without a comment gets its item title); `AgentHost` + `SshConfirmer` callback + `SshRequestInfo` in `apple-ffi/src/agent.rs`; `apple-ffi`'s `Core.lock()` clears the attached agent. The program name is **not** resolved in Rust: Swift gets the pid and calls `proc_pidpath` itself, so no `unsafe` and no `ProgramResolver` is needed in `apple-ffi` (that trait in `ssh-agent` stays unused). Tests: 2 Rust, 1 Swift that signs through the real socket with a Swift confirmer; debug `apple.sh test` green on macOS + iOS simulator |
 | N3.3 | UrkeyKit `SSHAgentHost`, policy, grants, per-device settings, tests | Swift tests above |
 | N3.4 | App: prompt panel, Touch ID, Settings section, lock integration, one UI test, docs, PROGRESS | `scripts/apple.sh test` + `uitest` green; manual checklist rows added |
 
@@ -160,7 +160,7 @@ Questions for the owner (default in bold; I proceed with the default if you do n
 - **Q-N3-3** Should an external `ssh-add` be able to add keys to the app agent? **No** (§3): the
   app agent shows only vault keys.
 - **Q-N3-4** App Sandbox: the app is sandboxed (N2). Binding a socket inside its own container
-  and having an unsandboxed `ssh` connect to it works, but needs verifying on the Mac in N3.2;
+  and having an unsandboxed `ssh` connect to it works, but needs verifying on the Mac in N3.4;
   if the sandbox blocks `proc_pidpath` for other processes, the prompt shows the pid and the
   process name from `proc_name` only. **Default: show whatever the sandbox allows, never fail
   the request over a missing name.**

@@ -444,6 +444,34 @@ impl Core {
         to_json(&out)
     }
 
+    /// The SSH keys the agent may serve: every SSH item whose agent switch is on and whose key the
+    /// agent supports (ADR 0008). Items that cannot be loaded are skipped. A key without a comment
+    /// gets its item's title as one. The keys wipe themselves
+    /// when dropped; the platform layer hands them straight to an agent and never to its UI.
+    pub fn agent_keys(&self) -> Result<Vec<ssh::AgentKey>> {
+        let vault = self.vault()?;
+        let mut out = Vec::new();
+        for (_, e) in sync_core::effective(&self.sync).map_err(verr)? {
+            let Ok(opened) = record::open(vault, &e.record) else {
+                continue;
+            };
+            let Some(item) = opened.item else { continue };
+            if let Content::SshKey(k) = &item.content
+                && k.agent.enabled
+            {
+                // The prompt and `ssh-add -l` show the comment; fall back to the item's title.
+                let mut fields = k.clone();
+                if fields.comment.trim().is_empty() {
+                    fields.comment = item.title.clone();
+                }
+                if let Ok(key) = ssh::AgentKey::from_fields(&fields) {
+                    out.push(key);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// One item for display: concealed values replaced by `null` (use `reveal_field`).
     pub fn get_item(&self, id: &str) -> Result<String> {
         let item = self.load(id)?;

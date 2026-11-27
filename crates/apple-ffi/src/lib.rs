@@ -23,6 +23,9 @@ use zeroize::Zeroize;
 
 uniffi::setup_scaffolding!();
 
+mod agent;
+pub use agent::{AgentHost, SshConfirmer, SshRequestInfo};
+
 /// A short, non-secret error code: `locked`, `decrypt`, `read_only` or `invalid: …`.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
@@ -157,6 +160,8 @@ pub fn import_ssh(pem: Vec<u8>, passphrase: Vec<u8>) -> Result<String> {
 #[derive(uniffi::Object)]
 pub struct Core {
     inner: Mutex<client_core::Core>,
+    /// The hosted SSH agent whose keys come from this `Core`; cleared on lock (ADR 0023).
+    agent: Mutex<Option<Arc<ssh_agent::Agent>>>,
 }
 
 // Holds every key of the unlocked vault: fail the build if it gains `Debug` (O-2).
@@ -177,6 +182,7 @@ impl Core {
     pub fn new(device_id: String) -> Arc<Self> {
         Arc::new(Core {
             inner: Mutex::new(client_core::Core::new(&device_id)),
+            agent: Mutex::new(None),
         })
     }
 
@@ -200,6 +206,11 @@ impl Core {
 
     /// Wipes every key from memory (R-ACC-5). Always succeeds from Swift's point of view.
     pub fn lock(&self) {
+        if let Ok(slot) = self.agent.lock()
+            && let Some(agent) = slot.as_ref()
+        {
+            agent.clear();
+        }
         if let Ok(mut c) = self.core() {
             c.lock();
         }

@@ -28,6 +28,8 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 client-core.workspace = true
+# The SSH agent the app hosts, with per-use confirmation (ADR 0023). Keys never cross the FFI.
+ssh-agent.workspace = true
 # Only for the base64url decoder, to hand the new Secret Key to Swift as wipeable bytes.
 sync-core.workspace = true
 thiserror = "2.0.21"

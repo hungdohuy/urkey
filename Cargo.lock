@@ -101,6 +101,7 @@ version = "0.0.0"
 dependencies = [
  "client-core",
  "serde_json",
+ "ssh-agent",
  "sync-core",
  "thiserror",
  "uniffi",
