@@ -108,6 +108,19 @@ pub fn core_version() -> String {
     client_core::core_version()
 }
 
+/// The host of a URL or domain as shown in the AutoFill "Fill anyway?" prompt: lower case,
+/// punycode, no userinfo, port or trailing dot; empty when there is none.
+#[uniffi::export]
+pub fn display_host(url_or_host: String) -> String {
+    client_core::display_host(&url_or_host)
+}
+
+/// The registrable domain of a URL or domain, for the same prompt; empty when there is none.
+#[uniffi::export]
+pub fn display_site(url_or_host: String) -> String {
+    client_core::display_site(&url_or_host)
+}
+
 /// The refresh message for the device key to sign (crypto §7.9).
 #[uniffi::export]
 pub fn refresh_message(account_id: String, nonce: String, device_id: String) -> Result<Vec<u8>> {

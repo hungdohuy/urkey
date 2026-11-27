@@ -87,6 +87,18 @@ pub fn core_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
 }
 
+/// The host of a URL or domain as shown to a person (lower case, punycode, no userinfo, port or
+/// trailing dot); empty when there is none. See `domain::display_host`.
+pub fn display_host(url_or_host: &str) -> String {
+    domain::display_host(url_or_host)
+}
+
+/// The registrable domain (eTLD+1) of a URL or host for display; empty for an IP literal, a
+/// public suffix, a single label or no host.
+pub fn display_site(url_or_host: &str) -> String {
+    domain::registrable_domain(&domain::display_host(url_or_host)).unwrap_or_default()
+}
+
 enum PendingChange {
     Unlock(UnlockKeysChange),
     /// The new Recovery Key was shown once; nothing to keep after the server accepts.
@@ -1243,9 +1255,9 @@ fn requested_hosts(services_json: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// The host shown for a login: normalised (lower case, punycode, no userinfo, port or dot).
 fn host_of(url: &str) -> String {
-    let rest = url.split("://").nth(1).unwrap_or(url);
-    rest.split(['/', '?', '#']).next().unwrap_or("").to_owned()
+    domain::display_host(url)
 }
 
 #[cfg(test)]
@@ -1420,5 +1432,12 @@ mod tests {
     fn host_parsing() {
         assert_eq!(host_of("https://github.com/login?x=1"), "github.com");
         assert_eq!(host_of("example.org/path"), "example.org");
+        assert_eq!(host_of("https://bank.com@evil.com:8443/"), "evil.com");
+        assert_eq!(
+            display_site("https://login.Example.co.uk:1/x"),
+            "example.co.uk"
+        );
+        assert_eq!(display_site("127.0.0.1"), "");
+        assert!(display_host("https://\u{430}pple.com").starts_with("xn--"));
     }
 }

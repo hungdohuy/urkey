@@ -153,14 +153,21 @@ fn normalize(host: &str) -> Option<String> {
     Some(labels.join("."))
 }
 
-/// An IP literal: IPv6 (contains `:`, with or without brackets) or dotted-decimal IPv4.
+/// An IP literal: IPv6 (contains `:`, with or without brackets) or anything a browser reads as
+/// IPv4. Like the WHATWG URL parser, a host whose final label is numeric (`127.1`,
+/// `2130706433`, `0x7f.0.0.1`) is an IPv4 address, so it never gets a registrable domain and
+/// matches only exactly.
 fn is_ip(host: &str) -> bool {
-    host.contains(':')
-        || host.starts_with('[')
-        || (host.split('.').count() == 4
-            && host
-                .split('.')
-                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
+    if host.contains(':') || host.starts_with('[') {
+        return true;
+    }
+    let last = host.rsplit('.').next().unwrap_or("");
+    let decimal = !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit());
+    let hex = last
+        .to_ascii_lowercase()
+        .strip_prefix("0x")
+        .is_some_and(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+    decimal || hex
 }
 
 /// The registrable domain (eTLD+1) of `host`, lower-cased ASCII, or `None` when the host is a
@@ -220,11 +227,19 @@ pub fn host_of_url(url: &str) -> Option<String> {
     } else {
         hostport.split(':').next().unwrap_or("")
     };
-    let host = host.strip_suffix('.').unwrap_or(host);
     if host.is_empty() {
         return None;
     }
+    // `normalize` removes one trailing dot; a second one is an empty label and is rejected.
     normalize(host).or_else(|| (host.contains(':')).then(|| host.to_ascii_lowercase()))
+}
+
+/// The host to show a person (the "Fill anyway?" prompt): `host_of_url` of a URL or bare host,
+/// so lower case, punycode (`xn--...` for a look-alike alphabet), without userinfo, port, path
+/// or one trailing dot. `bank.com@x` shows as `x`. Two different hosts never show the same text;
+/// an empty string when there is no host.
+pub fn display_host(url_or_host: &str) -> String {
+    host_of_url(url_or_host).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -366,6 +381,59 @@ mod tests {
         assert_eq!(
             h("https://example.com.evil.com/").as_deref(),
             Some("example.com.evil.com")
+        );
+    }
+
+    #[test]
+    fn numeric_final_label_is_an_ip_literal() {
+        for h in [
+            "127.1",
+            "0x7f.0.0.1",
+            "2130706433",
+            "1.2.3",
+            "0x7f000001",
+            "a.0x1",
+        ] {
+            assert!(is_ip(h), "{h}");
+            assert_eq!(registrable_domain(h), None, "{h}");
+        }
+        assert!(!is_ip("1.com") && !is_ip("example.0xg") && !is_ip("a.0x1.com"));
+        assert_eq!(match_rank("127.1", "127.1"), Some(Rank::Exact));
+        assert_eq!(match_rank("a.b.127.1", "c.b.127.1"), None);
+        assert_eq!(match_rank("127.1", "127.0.0.1"), None);
+    }
+
+    #[test]
+    fn only_one_trailing_dot_is_removed() {
+        assert_eq!(normalize("example.com.").as_deref(), Some("example.com"));
+        assert_eq!(normalize("example.com.."), None);
+        assert_eq!(host_of_url("https://example.com../").as_deref(), None);
+        assert_eq!(
+            host_of_url("https://example.com./").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(match_rank("example.com", "example.com.."), None);
+    }
+
+    #[test]
+    fn display_hosts_are_normalised() {
+        // Cyrillic "а" in place of the Latin one shows as punycode, never as the real name.
+        let fake = display_host("https://\u{430}pple.com/login");
+        assert!(fake.starts_with("xn--"), "{fake}");
+        assert_ne!(fake, display_host("https://apple.com"));
+        assert_eq!(display_host("bank.com@x"), "x");
+        assert_eq!(display_host("https://bank.com@evil.com:8443/p"), "evil.com");
+        assert_eq!(
+            display_host("HTTPS://User:pw@Example.COM./x"),
+            "example.com"
+        );
+        assert_eq!(display_host("example.com"), "example.com");
+        assert_eq!(display_host("https://[::1]:80/"), "::1");
+        assert_eq!(display_host(""), "");
+        // Equal displays mean the same host.
+        assert_eq!(
+            display_host("https://www.example.com:443"),
+            display_host("WWW.EXAMPLE.COM.")
         );
     }
 }

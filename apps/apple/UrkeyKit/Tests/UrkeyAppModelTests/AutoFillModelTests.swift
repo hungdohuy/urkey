@@ -16,6 +16,24 @@ private final class Log: @unchecked Sendable {
     var events: [String] { lock.withLock { items } }
 }
 
+/// Holds a call until `open()`; `waitEntered()` returns once the call is waiting.
+final class Gate: @unchecked Sendable {
+    private let entered: AsyncStream<Void>
+    private let enteredC: AsyncStream<Void>.Continuation
+    private let release: AsyncStream<Void>
+    private let releaseC: AsyncStream<Void>.Continuation
+    init() {
+        (entered, enteredC) = AsyncStream.makeStream()
+        (release, releaseC) = AsyncStream.makeStream()
+    }
+    func pass() async {
+        enteredC.yield()
+        for await _ in release { break }
+    }
+    func waitEntered() async { for await _ in entered { break } }
+    func open() { releaseC.yield() }
+}
+
 private final class FakeAutoFill: AutoFillProviding, @unchecked Sendable {
     let log: Log
     private let lock = NSLock()
@@ -24,6 +42,8 @@ private final class FakeAutoFill: AutoFillProviding, @unchecked Sendable {
     var matching: [AutoFillChoice] = []
     var everything: [AutoFillChoice] = []
     var passwordsSeen: [String] = []
+    /// Suspends `unlock` (after it ran) until the test lets it go, like a slow key derivation.
+    var unlockGate: Gate?
 
     init(log: Log) { self.log = log }
 
@@ -31,6 +51,7 @@ private final class FakeAutoFill: AutoFillProviding, @unchecked Sendable {
     func unlock(password: SecretBytes) async throws {
         log.add("unlock")
         lock.withLock { passwordsSeen.append(password.withData { String(decoding: $0, as: UTF8.self) }) }
+        if let unlockGate { await unlockGate.pass() }
         if let unlockFailure { throw unlockFailure }
     }
     func matches(for services: [AutoFillService], oneTimeCodeOnly: Bool) async throws -> [AutoFillChoice] {
@@ -247,8 +268,111 @@ private func index(_ log: Log, _ prefix: String) -> Int? { log.events.firstIndex
     model.password = "test-only"
     await model.unlock()
     #expect(model.state == .done)
-    #expect(log.events.last == "fill:user-gh:pw-gh" && !log.events.contains("matches"))
+    #expect(log.events.last == "fill:user-gh:pw-gh")
     #expect(index(log, "lock")! < index(log, "fill:")!)
+}
+
+@Test @MainActor func quickFillOfAnItemOutsideTheRequestedSitesAsksFirst() async {
+    let (model, _, _, log) = make(.quickFill(recordId: "bank", services: site))
+    await model.start()
+    model.password = "test-only"
+    await model.unlock()
+    #expect(model.state == .choosing([github, blog], showAll: false))
+    #expect(model.pendingMismatch == bank)
+    #expect(model.mismatchPrompt == "This login is for bank.example, not github.com. Fill anyway?")
+    #expect(!log.events.contains { $0.hasPrefix("fill:") || $0.hasPrefix("credential") })   // nothing revealed yet
+    await model.confirmMismatch()
+    #expect(model.state == .done)
+    #expect(log.events.last == "fill:user-bank:pw-bank")
+}
+
+@Test @MainActor func quickFillOfAnUnknownItemJustShowsTheList() async {
+    let (model, _, _, log) = make(.quickFill(recordId: "gone", services: site))
+    await model.start()
+    model.password = "test-only"
+    await model.unlock()
+    #expect(model.state == .choosing([github, blog], showAll: false) && model.pendingMismatch == nil)
+    #expect(!log.events.contains { $0.hasPrefix("fill:") || $0.hasPrefix("credential") })
+}
+
+@Test @MainActor func aOneTimeCodeQuickFillAnswersWithTheCodeNeverThePassword() async {
+    let (model, _, _, log) = make(.quickFillOneTimeCode(recordId: "gh", services: site))
+    await model.start()
+    model.password = "test-only"
+    await model.unlock()
+    #expect(model.state == .done)
+    #expect(log.events.last == "code-out:123456")
+    #expect(!log.events.contains { $0.hasPrefix("fill:") || $0.hasPrefix("credential") })
+    // An item outside the requested sites asks first, and still answers with a code.
+    let (other, _, _, log2) = make(.quickFillOneTimeCode(recordId: "bank", services: site))
+    await other.start()
+    other.password = "test-only"
+    await other.unlock()
+    #expect(other.pendingMismatch == bank && log2.events.last != "code-out:123456")
+    await other.confirmMismatch()
+    #expect(log2.events.last == "code-out:123456" && !log2.events.contains { $0.hasPrefix("credential") })
+}
+
+// MARK: closing during the unlock (security review)
+
+@Test @MainActor func closingTheSheetDuringTheUnlockLocksAgainAndFillsNothing() async {
+    for request in [AutoFillRequest.quickFill(recordId: "gh", services: site), .passwords(services: site)] {
+        let gate = Gate()
+        let (model, _, _, log) = make(request) { $0.unlockGate = gate }
+        await model.start()
+        model.password = "test-only"
+        let unlocking = Task { await model.unlock() }
+        await gate.waitEntered()   // the key derivation is running
+        #expect(model.state == .unlocking)
+        await model.cancel()       // the sheet is swiped away
+        #expect(model.state == .done)
+        gate.open()
+        await unlocking.value
+        #expect(model.state == .done)
+        let events = log.events
+        #expect(events.filter { $0 == "cancel" }.count == 1)
+        #expect(!events.contains { $0.hasPrefix("fill:") || $0.hasPrefix("credential") || $0.hasPrefix("matches") || $0.hasPrefix("code") })
+        #expect(events.last == "lock")   // locked once more after the unlock finished
+    }
+}
+
+@Test @MainActor func aFailedUnlockAfterTheSheetClosedChangesNoState() async {
+    let gate = Gate()
+    let (model, _, _, log) = make { $0.unlockGate = gate; $0.unlockFailure = UrkeyError.locked }
+    await model.start()
+    model.password = "test-only"
+    let unlocking = Task { await model.unlock() }
+    await gate.waitEntered()
+    await model.cancel()
+    gate.open()
+    await unlocking.value
+    #expect(model.state == .done && model.error == nil)
+    #expect(log.events.filter { $0 == "cancel" }.count == 1)
+}
+
+@Test @MainActor func aReplacedRequestIsLockedWithoutAnsweringTheSystem() async {
+    let (model, _, _, log) = make()
+    await model.start()
+    await model.abandon()
+    #expect(model.state == .done)
+    #expect(log.events.contains("lock") && !log.events.contains("cancel"))
+}
+
+// MARK: the hosts in the prompt (security review)
+
+@Test @MainActor func theMismatchPromptShowsBothHostsNormalisedAndTheirSites() async {
+    let lookAlike = AutoFillChoice(
+        id: "x", title: "Fake", username: "a", host: "\u{430}pple.com", matches: false)   // Cyrillic "а"
+    let (model, _, _, _) = make(.passwords(services: [AutoFillService(kind: .url, value: "https://User:pw@WWW.Apple.com:8443/login")])) {
+        $0.everything = [lookAlike]
+    }
+    await model.start()
+    model.password = "test-only"
+    await model.unlock()
+    await model.showAllLogins()
+    await model.pick(lookAlike)
+    #expect(model.requestedHost == "www.apple.com")
+    #expect(model.mismatchPrompt == "This login is for xn--pple-43d.com, not www.apple.com (site apple.com). Fill anyway?")
 }
 
 // MARK: exits

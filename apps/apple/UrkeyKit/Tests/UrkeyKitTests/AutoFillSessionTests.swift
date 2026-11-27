@@ -175,6 +175,55 @@ private let example = [AutoFillService(kind: .domain, value: "login.example.com"
     #expect(await f.session(memory: 96 * 1024 * 1024).check() == nil)   // the limit itself is enough
 }
 
+/// Gives the cached account Argon2id memory cost `mKiB` (13-byte `kdf_params`, crypto §4.2).
+private func setKdfMemory(_ f: Fixture, mKiB: UInt32) throws {
+    var profile = try #require(try f.vault.readProfile())
+    guard case .object(var account)? = profile.account else { Issue.record("no account"); return }
+    var bytes = Data([1])
+    for v in [mKiB, 2, 1] { withUnsafeBytes(of: v.bigEndian) { bytes.append(contentsOf: $0) } }
+    account["kdf_params"] = .string(B64URL.encode(bytes))
+    profile.account = .object(account)
+    try f.vault.writeProfile(profile)
+}
+
+@Test func theMemoryGuardFollowsTheAccountsOwnArgon2Cost() async throws {
+    let mib: UInt64 = 1024 * 1024
+    let f = try await fixture()
+    // (m_kib, bytes required): the 96 MiB minimum, then m_kib + 32 MiB.
+    for (kib, required) in [(UInt32(32_768), 96 * mib), (65_536, 96 * mib), (262_144, 288 * mib), (1_048_576, 1056 * mib)] {
+        try setKdfMemory(f, mKiB: kib)
+        #expect(await f.session(memory: required - 1).check() == .lowMemory, "\(kib) just below")
+        #expect(await f.session(memory: required).check() == nil, "\(kib) at the limit")
+    }
+    // The refusal also stops the unlock itself, before any key derivation.
+    let big = f.session(memory: 512 * mib)
+    await #expect(throws: AutoFillRefusal.lowMemory) { try await big.unlock(password: secret(password)) }
+    #expect(await big.check() == .lowMemory)
+}
+
+@Test func aLockDuringTheUnlockLeavesNothingUnlocked() async throws {
+    let f = try await fixture()
+    let session = f.session()
+    let reached = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+    await session.setAfterDerivation {
+        reached.continuation.yield()
+        for await _ in release.stream { break }
+    }
+    let unlocking = Task { try await session.unlock(password: secret(password)) }
+    for await _ in reached.stream { break }   // the derivation is done, the core not stored yet
+    await session.lock()                       // the sheet was closed right now
+    release.continuation.yield()
+    await #expect(throws: UrkeyError.locked) { try await unlocking.value }
+    await #expect(throws: UrkeyError.locked) { try await session.credential(f.ids["exact"]!) }
+    await #expect(throws: UrkeyError.locked) { _ = try await session.matches(for: example, oneTimeCodeOnly: false) }
+
+    // Without a lock in between the same unlock works.
+    await session.setAfterDerivation(nil)
+    try await session.unlock(password: secret(password))
+    #expect(try await session.credential(f.ids["exact"]!).username == "alice")
+}
+
 @Test func theSessionNeverTouchesTheDeviceSeed() async throws {
     let f = try await fixture()
     let secrets = ReadRecorder(f.device.secrets)

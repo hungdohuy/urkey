@@ -8,14 +8,34 @@ import Foundation
 /// - Builds a fresh `Core` at each unlock; `lock()` wipes it and drops it. A new request makes a new
 ///   session, so nothing stays unlocked between requests (R-IOS-3).
 public actor AutoFillSession: AutoFillProviding {
-    /// 64 MiB for Argon2id plus the core and the UI (ios-app.md §6.3).
+    /// The least memory ever required: the default 64 MiB of Argon2id plus the core and the UI
+    /// (ios-app.md §6.3).
     public static let minimumMemory: UInt64 = 96 * 1024 * 1024
+    /// Headroom on top of the account's own Argon2id memory cost (`m_kib`, crypto §4.2).
+    public static let memoryHeadroom: UInt64 = 32 * 1024 * 1024
+
+    /// What the unlock needs: the account's own `m_kib` plus the headroom, never below
+    /// `minimumMemory`. A cached account whose parameters cannot be read needs the minimum only
+    /// (the core then refuses it on its own).
+    static func requiredMemory(for profile: Profile) -> UInt64 {
+        guard let text = profile.account?["kdf_params"]?.stringValue, let bytes = B64URL.decode(text),
+            bytes.count == 13
+        else { return minimumMemory }
+        let kib = bytes.dropFirst().prefix(4).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+        return max(minimumMemory, kib * 1024 + memoryHeadroom)
+    }
 
     private let store: ReadOnlyVaultStore
     private let secrets: any SecretStore
     private let memory: any MemoryProbe
     private let now: @Sendable () -> Date
     private var core: CoreActor?
+    /// Bumped by every `lock()`. An unlock that was suspended while one ran must not store its core.
+    private var lockGeneration = 0
+    /// Test seam: runs after the key derivation finished, before the core is stored.
+    var afterDerivation: (@Sendable () async -> Void)?
+
+    func setAfterDerivation(_ hook: (@Sendable () async -> Void)?) { afterDerivation = hook }
 
     public init(
         vault: any VaultStore, secrets: any SecretStore, memory: any MemoryProbe = LiveMemoryProbe(),
@@ -40,7 +60,7 @@ public actor AutoFillSession: AutoFillProviding {
         if profile.needsSecretKey || key == nil { return .needsSecretKey }
         if profile.pendingAccount != nil { return .vaultKeyChanged }
         if profile.account == nil { return .needsFirstSync }
-        if memory.availableBytes() < Self.minimumMemory { return .lowMemory }
+        if memory.availableBytes() < Self.requiredMemory(for: profile) { return .lowMemory }
         return nil
     }
 
@@ -53,6 +73,7 @@ public actor AutoFillSession: AutoFillProviding {
             let secretKey = (try? secrets.read(.accountSecretKey(accountId: profile.accountId))) ?? nil
         else { throw AutoFillRefusal.notSetUp }
         await lock()
+        let generation = lockGeneration
         let fresh = CoreActor(deviceId: profile.deviceId, store: store)
         do {
             try await fresh.load(account: accountJSON)
@@ -62,10 +83,18 @@ public actor AutoFillSession: AutoFillProviding {
             // One error whichever input was wrong, or whatever else failed (crypto §10).
             throw UrkeyError.couldNotUnlock
         }
+        await afterDerivation?()
+        // `lock()` can run while the key derivation is suspended here (the sheet was closed):
+        // then this core must not outlive it.
+        guard generation == lockGeneration else {
+            await fresh.lock()
+            throw UrkeyError.locked
+        }
         core = fresh
     }
 
     public func lock() async {
+        lockGeneration += 1
         let current = core
         core = nil
         await current?.lock()

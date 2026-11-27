@@ -13,12 +13,11 @@ public struct AutoFillService: Sendable, Equatable {
         self.value = value
     }
 
-    /// The host this request is about, lower case, for the "not this site" prompt.
+    /// The host this request is about as a person should read it (normalised by the Rust core:
+    /// lower case, punycode, no userinfo or port). Falls back to the raw text when it has no host.
     public var host: String {
-        switch kind {
-        case .domain: value.lowercased()
-        case .url: (URL(string: value)?.host ?? value).lowercased()
-        }
+        let shown = HostDisplay.host(value)
+        return shown.isEmpty ? value.lowercased() : shown
     }
 }
 

@@ -10,10 +10,21 @@ public enum AutoFillRequest: Sendable, Equatable {
     case oneTimeCodes(services: [AutoFillService])
     /// `prepareInterfaceToProvideCredential(for:)` after a Quick fill tap: fill this item once unlocked.
     case quickFill(recordId: String, services: [AutoFillService])
+    /// `prepareInterfaceToProvideCredential(for:)` after a one-time-code identity tap (iOS 18): the
+    /// answer is the code of this item, never its password.
+    case quickFillOneTimeCode(recordId: String, services: [AutoFillService])
 
     var services: [AutoFillService] {
         switch self {
-        case .passwords(let s), .oneTimeCodes(let s), .quickFill(_, let s): s
+        case .passwords(let s), .oneTimeCodes(let s), .quickFill(_, let s), .quickFillOneTimeCode(_, let s): s
+        }
+    }
+
+    /// The item a Quick fill tap chose, if this is one.
+    var quickFillId: String? {
+        switch self {
+        case .quickFill(let id, _), .quickFillOneTimeCode(let id, _): id
+        case .passwords, .oneTimeCodes: nil
         }
     }
 }
@@ -73,8 +84,10 @@ public final class AutoFillModel {
     }
 
     private var oneTimeCodeOnly: Bool {
-        if case .oneTimeCodes = request { return true }
-        return false
+        switch request {
+        case .oneTimeCodes, .quickFillOneTimeCode: true
+        case .passwords, .quickFill: false
+        }
     }
 
     /// The site the request is about, for the texts ("No saved login for example.net").
@@ -83,8 +96,9 @@ public final class AutoFillModel {
     /// "This login is for github.com, not example.net. Fill anyway?" while a mismatch waits.
     public var mismatchPrompt: String? {
         guard let pick = pendingMismatch else { return nil }
-        let own = pick.host.isEmpty ? "no website" : pick.host
-        let wanted = requestedHost.isEmpty ? "this site" : requestedHost
+        // Both sides go through the same normalisation and show their registrable domain.
+        let own = pick.host.isEmpty ? "no website" : HostDisplay.label(pick.host)
+        let wanted = requestedHost.isEmpty ? "this site" : HostDisplay.label(requestedHost)
         return "This login is for \(own), not \(wanted). Fill anyway?"
     }
 
@@ -111,31 +125,56 @@ public final class AutoFillModel {
             try await session.unlock(password: secret)
         } catch let refusal as AutoFillRefusal {
             await session.lock()
-            state = .needsApp(refusal)
+            if !finished { state = .needsApp(refusal) }
             return
         } catch {
             // One message for every failure: it never says which input was wrong (crypto §10).
             await session.lock()
-            self.error = .couldNotUnlock
-            state = .locked
+            if !finished {
+                self.error = .couldNotUnlock
+                state = .locked
+            }
+            return
+        }
+        // The sheet can be closed while the key derivation runs: nothing may continue then.
+        if finished {
+            await session.lock()
             return
         }
         await afterUnlock()
     }
 
     private func afterUnlock() async {
-        if case .quickFill(let recordId, _) = request {
-            // The user already picked the login in the keyboard bar (Quick fill).
-            if await fill(recordId) { return }
-        }
+        guard !finished else { return }
         do {
-            matching = try await session.matches(for: request.services, oneTimeCodeOnly: oneTimeCodeOnly)
-            state = .choosing(matching, showAll: false)
+            let found = try await session.matches(for: request.services, oneTimeCodeOnly: oneTimeCodeOnly)
+            if finished { await session.lock(); return }
+            matching = found
+            state = .choosing(found, showAll: false)
+            if let recordId = request.quickFillId {
+                // The user already picked the login in the keyboard bar (Quick fill). It is filled
+                // only if it is one of the logins for the requested sites; otherwise it asks first.
+                if found.contains(where: { $0.id == recordId }) {
+                    _ = await fill(recordId)
+                } else {
+                    await askAboutMismatch(recordId)
+                }
+            }
         } catch {
+            if finished { await session.lock(); return }
             matching = []
             self.error = .invalid("unexpected")
             state = .choosing([], showAll: false)
         }
+    }
+
+    /// A Quick fill item that does not belong to the requested sites waits for confirmation.
+    private func askAboutMismatch(_ recordId: String) async {
+        guard let all = try? await session.allLogins(query: "", oneTimeCodeOnly: oneTimeCodeOnly), !finished else {
+            if finished { await session.lock() }
+            return
+        }
+        if let choice = all.first(where: { $0.id == recordId }) { pendingMismatch = choice }
     }
 
     /// The user tapped a login. A login that does not match the site first asks for confirmation.
@@ -182,19 +221,26 @@ public final class AutoFillModel {
     /// Cancel button, a swipe down, or the view going away.
     public func cancel() async { await finish(.cancelled) }
 
+    /// The controller starts another request: lock this one without answering the system.
+    public func abandon() async { await finish(.abandoned) }
+
     // MARK: finishing
 
     private enum Exit {
         case password(AutoFillCredential)
         case code(String)
         case cancelled
+        /// Replaced by a newer request: lock, and tell the system nothing (it is the new request's turn).
+        case abandoned
     }
 
     /// Returns `true` when the request was completed.
     private func fill(_ id: String) async -> Bool {
+        guard !finished else { return false }
         do {
             let exit: Exit =
                 oneTimeCodeOnly ? .code(try await session.oneTimeCode(id)) : .password(try await session.credential(id))
+            if finished { return false }   // closed while the value was read: `finish` already locked
             await finish(exit)
             return true
         } catch {
@@ -217,6 +263,7 @@ public final class AutoFillModel {
         case .password(let credential): completion?.fill(username: credential.username, password: credential.password)
         case .code(let code): completion?.fill(oneTimeCode: code)
         case .cancelled: completion?.cancel()
+        case .abandoned: break
         }
     }
 }

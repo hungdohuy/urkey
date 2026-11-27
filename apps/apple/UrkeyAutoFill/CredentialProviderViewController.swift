@@ -52,13 +52,22 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         let services = Self.services([identity.serviceIdentifier])
         if let recordId = (identity as? ASPasswordCredentialIdentity)?.recordIdentifier {
             begin(.quickFill(recordId: recordId, services: services))
+        } else if identity is ASOneTimeCodeCredentialIdentity {
+            // A one-time-code request is only ever answered with a code, never a password.
+            if let recordId = identity.recordIdentifier {
+                begin(.quickFillOneTimeCode(recordId: recordId, services: services))
+            } else {
+                begin(.oneTimeCodes(services: services))
+            }
         } else {
             begin(.passwords(services: services))
         }
     }
 
     private func begin(_ request: AutoFillRequest) {
-        // A new model and session for every request: nothing is kept between two of them.
+        // A new model and session for every request: nothing is kept between two of them. A request
+        // that replaces a running one locks the old session first (the model's `finish`).
+        if let previous = holder.model { Task { await previous.abandon() } }
         let model = AutoFillModel(request: request, session: ExtensionBootstrap.makeSession(), completion: self)
         holder.model = model   // the view starts it (`AutoFillView.task`)
     }
