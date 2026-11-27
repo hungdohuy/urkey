@@ -23,11 +23,11 @@ Accepted ADRs are binding; change one only with a new ADR that supersedes it.
 | [0016](0016-ssh-key-library-and-agent-protocol.md) | SSH key library and agent protocol implementation | Q-4 | Accepted |
 | [0017](0017-encrypted-export-format.md) | Encrypted export reuses the account's own ciphertext | P7 export | Accepted |
 | [0018](0018-self-hosting-with-docker-compose.md) | Self-hosting with Docker Compose | self-hosting | Accepted |
-| [0019](0019-shared-client-core-and-uniffi.md) | Shared client core, exposed to Swift with UniFFI | V1.1 | Proposed |
-| [0020](0020-native-apple-app-structure.md) | Native Apple app structure: one SwiftUI multiplatform project | V1.1 | Proposed |
-| [0021](0021-apple-key-storage-and-biometric-unlock.md) | Apple key storage and biometric unlock (crypto spec change) | V1.1 | Proposed |
-| [0022](0022-ios-autofill-extension.md) | iOS Password AutoFill extension | V1.1 | Proposed |
-| [0023](0023-ssh-signing-confirmation.md) | Per-use SSH signing confirmation in the macOS app | R-SSH-5 | Proposed |
+| [0019](0019-shared-client-core-and-uniffi.md) | Shared client core, exposed to Swift with UniFFI | V1.1 | Accepted |
+| [0020](0020-native-apple-app-structure.md) | Native Apple app structure: one SwiftUI multiplatform project | V1.1 | Accepted |
+| [0021](0021-apple-key-storage-and-biometric-unlock.md) | Apple key storage and biometric unlock (crypto spec change) | V1.1 | Accepted |
+| [0022](0022-ios-autofill-extension.md) | iOS Password AutoFill extension | V1.1 | Accepted |
+| [0023](0023-ssh-signing-confirmation.md) | Per-use SSH signing confirmation in the macOS app | R-SSH-5 | Accepted |
 
 D-10, D-11, D-12, D-14, D-15 and D-18 are recorded in the documents named in
 `docs/architecture/overview.md` §11 rather than as separate ADRs.

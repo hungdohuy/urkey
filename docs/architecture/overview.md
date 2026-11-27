@@ -54,7 +54,7 @@ flowchart LR
 | `ssh-agent` | `crates/ssh-agent` | Rust | Agent protocol server on a Unix socket; signs with keys from the unlocked vault. Run by launchd. |
 | `web` | `apps/web` | React + TS (Vite) | UI, IndexedDB storage adapter, service worker. Calls the core only through `wasm-bindings`. |
 | `api` | `cloud/workers/api` | TypeScript Worker | Auth challenges, device registry, sync endpoints, D1/R2 access. Does no vault cryptography; only verifies Ed25519 signatures. |
-| `macos` | `apps/macos` | — | Reserved for the V1.1 native app (Touch ID, confirmation prompts). Empty in V1. |
+| `apple` | `apps/apple` | Swift (SwiftUI) | V1.1 native macOS + iOS apps and the iOS AutoFill extension (ADRs 0019–0023). Not created yet. |
 
 Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`wasm-bindings`, `cli`, `ssh-agent`}.
 `crypto-core` must not depend on any other workspace crate.
@@ -224,7 +224,7 @@ No Durable Objects in V1: for a single user, D1 transactions are enough to seria
 
 ```text
 apps/web/                 React + TS PWA
-apps/macos/               reserved (V1.1)
+apps/apple/               V1.1 native apps (ADR 0020)
 crates/crypto-core/       crates/vault-core/   crates/sync-core/
 crates/wasm-bindings/     crates/cli/          crates/ssh-agent/
 cloud/workers/api/        Worker + D1 migrations

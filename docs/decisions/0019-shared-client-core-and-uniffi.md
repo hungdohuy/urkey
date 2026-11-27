@@ -1,6 +1,6 @@
 # 0019. Shared client core, exposed to Swift with UniFFI
 
-- Status: Proposed (2026-11-27, awaiting owner)
+- Status: **Accepted** (owner approved 2026-11-27, O-16)
 - Date: 2026-11-27
 - Requirements: R-NAT-1, R-NAT-2, R-NAT-3
 

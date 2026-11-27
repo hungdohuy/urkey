@@ -200,11 +200,11 @@ done (§11) holds, and the owner explicitly approves.
 
 ## V1.1 — Native macOS and iOS apps (current, owner directive 2026-11-27)
 
-Requirements: `docs/requirements/v1.1.md`. Decisions: ADRs 0019–0023 (Proposed until the owner
-accepts them). Phases run in order; each needs its ADRs accepted first.
+Requirements: `docs/requirements/v1.1.md`. Decisions: ADRs 0019–0023 (accepted by the owner,
+2026-11-27). Stages run in order.
 
-- **N0 — Design**: requirements and ADRs written (done 2026-11-27); owner review of ADRs and of
-  the crypto spec amendment for biometric unlock (ADR 0021).
+- **N0 — Design** ✅: requirements, ADRs and the crypto spec amendment for biometric unlock
+  (ADR 0021) written and approved by the owner on 2026-11-27.
 - **N1 — Shared core** (ADR 0019): move `Core` from `wasm-bindings` into `client-core` with the
   web tests unchanged and green; add `apple-ffi` (UniFFI), the xcframework build script and a
   Swift package whose tests open the crypto vectors (R-NAT-1…3). Gate: web e2e + canary green,
@@ -215,7 +215,7 @@ accepts them). Phases run in order; each needs its ADRs accepted first.
   (R-SSH-5/7). Gate: manual `ssh` allow/deny test on a Mac.
 - **N4 — iOS app + AutoFill** (ADRs 0020, 0022): R-IOS-1…4, R-IOS-6. Gate: simulator UI tests;
   device test needs the owner's team id.
-- **N5 — Biometric unlock** (ADR 0021, after the spec amendment is approved): kind 0x08 with
+- **N5 — Biometric unlock** (ADR 0021; spec amendment approved 2026-11-27): kind 0x08 with
   vectors, macOS Touch ID and iOS Face ID (R-MAC-3, R-IOS-5).
 - **N6 — Release**: signing, notarization, TestFlight (owner, R-REL-2).
 

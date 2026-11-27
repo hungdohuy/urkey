@@ -119,6 +119,7 @@ Status: **M** = mitigated by design, **P** = partly mitigated, **A** = accepted 
 | T-26 | Cross-site requests against the API | AD-9 | Bearer tokens (no cookies), CORS allows only the app origin | M |
 | T-27 | Stolen encrypted export file | AD-2-like | The file holds only what D1 already stores (unlock envelope + records, ADR 0017); opening it needs the password **and** ASK of the time it was made | M |
 | T-28 | Records silently removed from an export file | AD-2-like | Changed, swapped or replayed records fail authentication; whole-record removal is not detected (same as deleting the file) | A |
+| T-29 | Someone with the device and an enrolled biometric (another enrolled finger, coercion) opens the vault without the password (V1.1, Apple only) | AD-6 | Opt-in, off by default; `.biometryCurrentSet` (new enrollments invalidate it); password needed every 14 days and after a restart; a biometric session cannot do step-up operations or export (crypto §8.4, ADR 0021) | A (owner accepted with ADR 0021, 2026-11-27) |
 
 ## 7. Metadata visible to the server (AS-7)
 

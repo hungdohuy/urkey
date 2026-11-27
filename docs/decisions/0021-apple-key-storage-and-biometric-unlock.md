@@ -1,7 +1,7 @@
 # 0021. Apple key storage and biometric unlock
 
-- Status: Proposed (2026-11-27, awaiting owner). **Crypto spec change**: adds container kind
-  0x08 and crypto §8.4. Needs owner approval of the spec amendment before any code.
+- Status: **Accepted** (owner approved 2026-11-27, O-16), including the crypto spec amendment
+  (container kind 0x08, crypto §8.4).
 - Date: 2026-11-27
 - Requirements: R-MAC-2, R-MAC-3, R-IOS-3, R-IOS-5. Related: ADR 0006 (D-5), threat model T-11.
 

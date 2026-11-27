@@ -1,6 +1,6 @@
 # 0023. Per-use SSH signing confirmation in the macOS app
 
-- Status: Proposed (2026-11-27, awaiting owner)
+- Status: **Accepted** (owner approved 2026-11-27, O-16)
 - Date: 2026-11-27
 - Requirements: R-SSH-5, R-SSH-7. Related: ADR 0007, ADR 0016, threat model T-13, T-19.
 

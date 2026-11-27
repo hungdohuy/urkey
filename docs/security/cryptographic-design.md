@@ -156,6 +156,7 @@ No password stretching: `RK` is 256 bits of CSPRNG output.
 | `DEK` | `RAND(32)` | Encrypting one item's payloads (or one snapshot) |
 | Device key | random Ed25519 | Signing device login / session refresh |
 | Local wrap key (web) | WebCrypto AES-256-GCM, non-extractable | Wrapping `ASK` and the cached device state on that browser |
+| `BUK` (Apple) | `RAND(32)`, in a biometry-gated Keychain item | Wrapping `VMK` in the local biometric wrap (kind 0x08, §8.4) |
 
 ## 5. Encryption
 
@@ -179,6 +180,7 @@ context is reconstructed by the reader from data it already trusts (never copied
 | Tombstone | `account_id ‖ item_id ‖ u64be(revision)` |
 | Snapshot | `account_id ‖ LP(snapshot_id)` |
 | Local ASK wrap (web) | `account_id ‖ LP(device_id)` |
+| Local biometric VMK wrap (Apple) | `account_id ‖ LP(device_id) ‖ kdf_salt` |
 
 Binding `item_id` stops a server from moving ciphertext between items. Binding `revision`
 stops it from presenting an old payload as a newer revision (rollback of a whole item set is
@@ -225,6 +227,7 @@ offset  size  field
 | 0x05 | Tombstone | `item_id` | item `DEK` | empty |
 | 0x06 | Local ASK wrap | `device_id` | local wrap key | `ASK` (16 B) |
 | 0x07 | Snapshot | `snapshot_id` | snapshot `DEK` | compressed export of item records (how the snapshot DEK is wrapped is open: Q-5) |
+| 0x08 | Local biometric VMK wrap (Apple, §8.4) | `vmk_id` of the wrapped VMK | `BUK` | `VMK ‖ u64be(not_after) ‖ u64be(boot_time)` (48 B) |
 
 On the wire (JSON) containers are base64url without padding.
 
@@ -350,6 +353,27 @@ A stolen session token alone cannot change keys or revoke devices.
 - The macOS agent uses `mlock` for key memory where available (via a reviewed crate; any
   `unsafe` stays out of the core crates per `CLAUDE.md`).
 
+### 8.4 Apple devices: native apps and biometric unlock (ADR 0021)
+- `ASK` and the Ed25519 device seed: Keychain generic-password items,
+  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, in the app's Keychain access group (shared with
+  the iOS AutoFill extension).
+- Biometric unlock is opt-in and set up only right after a password unlock:
+  `BUK ← RAND(32)`, stored as a Keychain item with `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly`
+  and access control `.biometryCurrentSet`. `wrap = Seal(BUK, …, VMK ‖ u64be(not_after) ‖
+  u64be(boot_time))` as container kind 0x08, `key_ref = vmk_id`, context per §5.2. The wrap is
+  kept only in the local cache; it is never uploaded.
+- `not_after` = time of the password unlock + 14 days (each password unlock re-seals);
+  `boot_time` = the system boot time at sealing.
+- Unlock: read `BUK` (system biometric prompt); open with the reader-built context (current
+  `account_id`, own `device_id`, cached `kdf_salt`); check `key_ref` = current `vmk_id`, the
+  plaintext length, `now ≤ not_after` and `boot_time` = current boot time. Any failure → delete the
+  wrap, uniform error (§10), ask for the password.
+- A biometric session holds `VMK` only, never `U` or `auth_sk`: every step-up operation (§7.8)
+  and export need the password. Sync and session refresh use the device key.
+- The wrap becomes unopenable when the password or ASK changes (`kdf_salt` in the context) or
+  the VMK rotates (`key_ref`); clients then delete it. Revocation, sign-out and turning the option
+  off delete `BUK` and the wrap.
+
 ## 9. Randomness
 - Only the OS CSPRNG: `getrandom` (native), `crypto.getRandomValues` via `getrandom`'s
   `wasm_js` backend (web). No user-space PRNG, no seeding, no `Math.random`.
@@ -437,6 +461,7 @@ Before real credentials are stored, a reviewer must check at least:
 | 2026-11-26 | §4.2: benchmark results recorded (native and WASM; iPhone still pending). | Measurement only |
 | 2026-11-26 | §14: open question Q-5 added (snapshot DEK wrapping is unspecified). | Question only |
 | 2026-11-27 | §16: secret-holding types implement no `Debug` at all (earlier: a redacting `Debug`). This matches §6's wording and the roadmap. | Owner decision, 2026-11-27 (O-2) |
+| 2026-11-27 | Biometric unlock on Apple devices (ADR 0021): container kind 0x08 (§6.1), its AAD context (§5.2), key `BUK` (§4.4) and §8.4. A random key in a biometry-gated Keychain item wraps the VMK locally; it never gives `auth_sk`. No new primitive. | Approved by owner, 2026-11-27 (O-16) |
 | 2026-11-26 | Encrypted export (ADR 0017): an export file holds the account's existing unlock envelope and item records unchanged. It is opened with the normal unlock (§7.3) and record checks (§7.2). No new construction; kind 0x07 and Q-5 stay open. | Approved by owner, 2026-11-27 (O-10) |
 
 ## 16. Implementation

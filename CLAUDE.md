@@ -8,9 +8,8 @@ Cloudflare Workers API that stores ciphertext only.
 
 P2–P7 engineering is complete; their owner-only gates stay in `PROGRESS.md`. V1.1 builds the
 native macOS and iOS apps on the shared Rust core (roadmap "V1.1", `docs/requirements/v1.1.md`).
-Touch ID unlock changes the key hierarchy: it is a spec change and needs owner approval before
-code. The V1.1 ADRs (0019–0023) are Proposed until the owner accepts them; work that does not
-depend on an unaccepted decision may proceed.
+The owner accepted the V1.1 requirements and ADRs 0019–0023 on 2026-11-27, including the crypto
+spec amendment for biometric unlock (ADR 0021, container kind 0x08, crypto §8.4).
 
 Implement the specs exactly; any deviation or ambiguity is a spec change recorded in the
 relevant change log and flagged in `PROGRESS.md` for the owner. Owner-only steps (code review,
@@ -26,6 +25,7 @@ at the owner's request on 2026-11-27).
 | `PROGRESS.md` | **Read first.** Current state, next steps, items waiting on the owner, V1 requirement status, session log. |
 | `docs/requirements/product-brief.md` | Original brief (do not edit). |
 | `docs/requirements/v1.md` | Numbered requirements (R-*), adjustments to the brief, acceptance criteria. Wins over the brief. |
+| `docs/requirements/v1.1.md` | V1.1 native-app requirements (R-NAT/MAC/IOS/REL-*), approved 2026-11-27. |
 | `docs/architecture/overview.md` | Components, key hierarchy, flows, decisions (D-*). |
 | `docs/architecture/data-model.md` | Item plaintext schema, records, D1 tables, local stores. |
 | `docs/architecture/sync.md` | Sync protocol, conflicts, idempotency, special situations. |
@@ -82,7 +82,7 @@ Never silently change an accepted ADR — propose a superseding one.
 
 ```text
 apps/web/              React + TS PWA (Vite)
-apps/macos/            reserved for V1.1 native app
+apps/apple/            V1.1 native macOS + iOS apps (SwiftUI, ADR 0020); not created yet
 crates/crypto-core/    KDF, AEAD, envelopes — no I/O, no workspace deps
 crates/vault-core/     items, TOTP, generator, SSH key parsing
 crates/sync-core/      sync state machine (storage/HTTP injected)

@@ -1,6 +1,6 @@
 # 0022. iOS Password AutoFill extension
 
-- Status: Proposed (2026-11-27, awaiting owner)
+- Status: **Accepted** (owner approved 2026-11-27, O-16)
 - Date: 2026-11-27
 - Requirements: R-IOS-2, R-IOS-3, R-IOS-4
 

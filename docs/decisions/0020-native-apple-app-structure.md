@@ -1,6 +1,6 @@
 # 0020. Native Apple app structure: one SwiftUI multiplatform project
 
-- Status: Proposed (2026-11-27, awaiting owner)
+- Status: **Accepted** (owner approved 2026-11-27, O-16)
 - Date: 2026-11-27
 - Requirements: R-MAC-1, R-IOS-1, R-REL-1, R-REL-2, R-REL-3
 - Supersedes in part: the `apps/macos` placeholder named in `CLAUDE.md` and overview §3

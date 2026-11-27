@@ -10,28 +10,25 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | | |
 |--|--|
 | Last updated | 2026-11-27 (j) |
-| Current phase | **V1.1 — native macOS and iOS apps** (owner directive 2026-11-27, `CLAUDE.md`). Stage N0 (design): requirements and ADRs 0019–0023 written, **Proposed**, waiting for owner review. No native code yet. P2–P7 owner gates still open (below). |
+| Current phase | **V1.1 — native macOS and iOS apps** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. Next: N1 (shared core). P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | 2 jobs: Linux (`scripts/dev.sh check`, everything incl. e2e) and macOS (CLI + agent). Latest: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 45 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment), 1 open (R-SSH-5, V1.1) |
-| V1.1 requirements | `docs/requirements/v1.1.md` (draft, awaiting owner); none started |
+| V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); none done yet |
 | Data | **Test data only** until M2. Nothing is deployed. |
 
 ## Resume here (next steps, in order)
 
-**V1.1, native apps** (roadmap "V1.1", stages N0–N6):
-1. **Owner:** review `docs/requirements/v1.1.md` and ADRs 0019–0023 (O-16). ADR 0021 (biometric
-   unlock) is a crypto spec change: new container kind 0x08; it needs explicit approval before code.
-2. **Owner:** install the full Xcode app on the Mac (O-17); this machine has only the Command Line
-   Tools, so nothing Swift can be built yet. Then `rustup target add aarch64-apple-ios
-   aarch64-apple-ios-sim x86_64-apple-darwin` (`aarch64-apple-darwin` is installed).
-3. **Engineering, once ADR 0019 is accepted (no Xcode needed):** N1 part 1: move `Core` from
-   `crates/wasm-bindings` into a new `crates/client-core`, `wasm-bindings` left as a thin wrapper
-   with the same JS API; gate: `scripts/dev.sh check` (web unit, Playwright, canary) green.
-4. **Then (needs Xcode):** `crates/apple-ffi` (UniFFI), `scripts/apple.sh` (xcframework),
+**V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 done):
+1. **N1 part 1 (no Xcode needed):** move `Core` from `crates/wasm-bindings` into a new
+   `crates/client-core`, leaving `wasm-bindings` as a thin wrapper with the same JS API; gate:
+   `scripts/dev.sh check` (web unit, Playwright, canary) green.
+2. **Owner:** install the full Xcode app on the Mac (O-17); then `rustup target add
+   aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-darwin`.
+3. **N1 part 2 (needs Xcode):** `crates/apple-ffi` (UniFFI), `scripts/apple.sh` (xcframework),
    `apps/apple/UrkeyCore` Swift package with vector tests, CI `xcodebuild test`; then N2 (macOS app).
-5. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
+4. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
    test data only until M2, nothing deployed without the owner.
 
@@ -61,7 +58,6 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | O-9 | Arrange the independent security review | Required before real credentials (M2) | crypto spec §13, threat model §6/§9a |
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
-| O-16 | Review the V1.1 requirements and ADRs 0019–0023; approve or change the crypto spec amendment in ADR 0021 (container kind 0x08, biometric unlock) | Gates all native work (N1–N5) | `docs/requirements/v1.1.md`, `docs/decisions/0019`–`0023` |
 | O-17 | Install the full Xcode app on the Mac | Needed to build any Swift (N1 onward) | — |
 | O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
@@ -138,7 +134,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-SSH-2 | SSH agent on a Unix socket | 🟡 | `cli_e2e.sh` with real sshd on Linux and (2026-11-27) on a real Mac; launchd install still to check (O-6) |
 | R-SSH-3 | Keys only while unlocked | ✅ | `cli_e2e.sh`: ssh fails after `urk lock` |
 | R-SSH-4 | CLI commands | ✅ | `urk init/account/login/unlock/lock/status/sync/item/ssh/device/agent/export/restore/forget` |
-| R-SSH-5 (S) | Per-use signing confirmation | ⬜ | V1.1: ADR 0023 proposed |
+| R-SSH-5 (S) | Per-use signing confirmation | ⬜ | V1.1 stage N3 (ADR 0023, accepted) |
 
 ### Security
 | ID | Requirement | Status | Evidence |
@@ -172,6 +168,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (k)** — Owner approved the V1.1 requirements and ADRs 0019–0023 (O-16), including the crypto spec
+  amendment: kind 0x08, §5.2 context, §4.4 `BUK`, new §8.4; threat model T-29. Layout docs now name `apps/apple`.
 - **2026-11-27 (j)** — First session on the owner's Mac. Ran `cli_e2e.sh` on macOS: all checks pass after two
   script fixes (BSD `stat`; the script now removes its test-only `dev.urkey` Keychain entries). O-6 mostly done.
   Owner started V1.1: phase section of `CLAUDE.md` updated at their request (O-11 closed); wrote
