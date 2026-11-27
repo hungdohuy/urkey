@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use crate::Agent;
+use crate::confirm::{PeerInfo, ProgramResolver};
 use crate::protocol::{read_frame, write_frame};
+use crate::{Agent, Connection};
 
 /// Default socket path: `<data dir>/agent.sock`.
 pub fn default_socket(data_dir: &Path) -> PathBuf {
@@ -40,14 +41,40 @@ fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
         .map_err(io::Error::from)
 }
 
-fn serve_connection(agent: &Agent, mut stream: UnixStream) {
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn peer_pid(stream: &UnixStream) -> Option<u32> {
+    use nix::sys::socket::{getsockopt, sockopt::PeerCredentials};
+    getsockopt(stream, PeerCredentials)
+        .ok()
+        .and_then(|c| u32::try_from(c.pid()).ok())
+}
+
+#[cfg(target_os = "macos")]
+fn peer_pid(stream: &UnixStream) -> Option<u32> {
+    use nix::sys::socket::{getsockopt, sockopt::LocalPeerPid};
+    getsockopt(stream, LocalPeerPid)
+        .ok()
+        .and_then(|p| u32::try_from(p).ok())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+fn peer_pid(_: &UnixStream) -> Option<u32> {
+    None
+}
+
+fn serve_connection(agent: &Agent, resolver: Option<&dyn ProgramResolver>, mut stream: UnixStream) {
     let ours = nix::unistd::getuid().as_raw();
     if peer_uid(&stream).ok() != Some(ours) {
         return; // another user: close without answering
     }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(300)));
+    let pid = peer_pid(&stream);
+    let mut conn = Connection::new(PeerInfo {
+        pid,
+        program: pid.and_then(|p| resolver.and_then(|r| r.program(p))),
+    });
     while let Ok(req) = read_frame(&mut stream) {
-        let resp = agent.handle(&req);
+        let resp = agent.handle_from(&req, &mut conn);
         if write_frame(&mut stream, &resp).is_err() {
             break;
         }
@@ -103,6 +130,16 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
 
 /// Serves until `stop` is set. Expired keys are purged every few seconds even when idle.
 pub fn serve(listener: UnixListener, agent: Arc<Agent>, stop: Arc<AtomicBool>) -> io::Result<()> {
+    serve_with(listener, agent, None, stop)
+}
+
+/// Like [`serve`], with a resolver that names the requesting program for confirmation prompts.
+pub fn serve_with(
+    listener: UnixListener,
+    agent: Arc<Agent>,
+    resolver: Option<Arc<dyn ProgramResolver>>,
+    stop: Arc<AtomicBool>,
+) -> io::Result<()> {
     {
         let agent = Arc::clone(&agent);
         let stop = Arc::clone(&stop);
@@ -119,7 +156,8 @@ pub fn serve(listener: UnixListener, agent: Arc<Agent>, stop: Arc<AtomicBool>) -
             Ok((stream, _)) => {
                 let _ = stream.set_nonblocking(false);
                 let agent = Arc::clone(&agent);
-                thread::spawn(move || serve_connection(&agent, stream));
+                let resolver = resolver.clone();
+                thread::spawn(move || serve_connection(&agent, resolver.as_deref(), stream));
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(50))

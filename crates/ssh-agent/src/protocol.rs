@@ -22,6 +22,7 @@ pub mod msg {
     pub const REMOVE_IDENTITY: u8 = 18;
     pub const REMOVE_ALL_IDENTITIES: u8 = 19;
     pub const ADD_ID_CONSTRAINED: u8 = 25;
+    pub const EXTENSION: u8 = 27;
     pub const CONSTRAIN_LIFETIME: u8 = 1;
     pub const CONSTRAIN_CONFIRM: u8 = 2;
 }
@@ -69,6 +70,13 @@ pub enum Request {
     },
     /// `SSH_AGENTC_REMOVE_ALL_IDENTITIES`.
     RemoveAll,
+    /// `SSH_AGENTC_EXTENSION`: a named extension with an opaque body.
+    Extension {
+        /// Extension name, e.g. `session-bind@openssh.com`.
+        name: String,
+        /// Everything after the name.
+        body: Vec<u8>,
+    },
     /// Anything else (answered with `FAILURE`).
     Unsupported(u8),
 }
@@ -141,6 +149,12 @@ pub fn parse_request(payload: &[u8]) -> Result<Request, ProtocolError> {
             key_blob: bytes(r)?,
         },
         msg::REMOVE_ALL_IDENTITIES => Request::RemoveAll,
+        msg::EXTENSION => {
+            let name = String::decode(r).map_err(|_| ProtocolError::Malformed)?;
+            let body = r.to_vec();
+            *r = &[];
+            Request::Extension { name, body }
+        }
         other => return Ok(Request::Unsupported(other)),
     };
     if !r.is_finished() {

@@ -1,10 +1,13 @@
 //! Agent state: keys in memory, each with an optional expiry.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use vault_core::ssh::AgentKey;
 
+use crate::confirm::{
+    self, AlwaysAllow, Confirm, Decision, PeerInfo, SESSION_BIND, SessionBind, SignRequest,
+};
 use crate::protocol::{self, Request, msg};
 
 struct Entry {
@@ -13,10 +16,42 @@ struct Entry {
     expires: Option<Instant>,
 }
 
+/// May clients of the socket change the key set (add, remove, remove all)?
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientKeys {
+    /// Yes (the CLI agent, like any ssh-agent).
+    Allow,
+    /// No: the key set is fed only by the host (the app agent, ADR 0023), so a process on the
+    /// socket can neither add its own key nor remove the user's.
+    Refuse,
+}
+
+/// Per-connection state: who is asking and the destination the client announced.
+#[derive(Clone, Debug, Default)]
+pub struct Connection {
+    /// The peer process (hints).
+    pub peer: PeerInfo,
+    bind: Option<SessionBind>,
+}
+
+impl Connection {
+    /// A connection from `peer`.
+    pub fn new(peer: PeerInfo) -> Self {
+        Self { peer, bind: None }
+    }
+}
+
 /// The agent. Keys are wiped (by `ssh-key`) when removed, expired or dropped.
-#[derive(Default)]
 pub struct Agent {
     keys: Mutex<Vec<Entry>>,
+    confirm: Arc<dyn Confirm>,
+    client_keys: ClientKeys,
+}
+
+impl Default for Agent {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 fn failure() -> Vec<u8> {
@@ -24,9 +59,36 @@ fn failure() -> Vec<u8> {
 }
 
 impl Agent {
-    /// A new, empty agent.
+    /// A new, empty agent that signs without asking and lets clients change its keys.
     pub fn new() -> Self {
-        Self::default()
+        Self::with_policy(Arc::new(AlwaysAllow), ClientKeys::Allow)
+    }
+
+    /// A new, empty agent with a confirmation hook and a rule for key changes by clients.
+    pub fn with_policy(confirm: Arc<dyn Confirm>, client_keys: ClientKeys) -> Self {
+        Self {
+            keys: Mutex::new(Vec::new()),
+            confirm,
+            client_keys,
+        }
+    }
+
+    /// Adds a key (host side, not a client request). Replaces a key with the same public key.
+    pub fn insert(&self, key: AgentKey, lifetime: Option<Duration>) -> bool {
+        let Ok(blob) = key.public_key_blob() else {
+            return false;
+        };
+        let expires = lifetime.map(|d| Instant::now() + d);
+        self.with_keys(|keys| {
+            keys.retain(|e| e.blob != blob);
+            keys.push(Entry { key, blob, expires });
+        });
+        true
+    }
+
+    /// Removes every key (host side; locking the vault calls this).
+    pub fn clear(&self) {
+        self.with_keys(|keys| keys.clear());
     }
 
     fn with_keys<T>(&self, f: impl FnOnce(&mut Vec<Entry>) -> T) -> T {
@@ -54,11 +116,17 @@ impl Agent {
         self.len() == 0
     }
 
-    /// Handles one request payload and returns the response payload.
+    /// Handles one request from an unknown peer (tests, tools).
     pub fn handle(&self, payload: &[u8]) -> Vec<u8> {
+        self.handle_from(payload, &mut Connection::default())
+    }
+
+    /// Handles one request payload from `conn` and returns the response payload.
+    pub fn handle_from(&self, payload: &[u8], conn: &mut Connection) -> Vec<u8> {
         let Ok(req) = protocol::parse_request(payload) else {
             return failure();
         };
+        let may_change = self.client_keys == ClientKeys::Allow;
         match req {
             Request::List => self.with_keys(|keys| {
                 let ids: Vec<(Vec<u8>, String)> = keys
@@ -67,23 +135,62 @@ impl Agent {
                     .collect();
                 protocol::identities_answer(&ids)
             }),
-            Request::Sign { key_blob, data, .. } => self.with_keys(|keys| {
-                match keys
-                    .iter()
-                    .find(|e| e.blob == key_blob)
-                    .map(|e| e.key.sign(&data))
-                {
-                    Some(Ok(sig)) => protocol::sign_response(&sig),
-                    _ => failure(),
+            Request::Sign { key_blob, data, .. } => {
+                // Look the key up, then ask with the key list unlocked: a prompt can take a while.
+                let Some(title) = self.with_keys(|keys| {
+                    keys.iter()
+                        .find(|e| e.blob == key_blob)
+                        .map(|e| e.key.comment().to_owned())
+                }) else {
+                    return failure();
+                };
+                let Some(fingerprint) = confirm::fingerprint_of(&key_blob) else {
+                    return failure();
+                };
+                let request = SignRequest {
+                    title,
+                    fingerprint,
+                    peer: conn.peer.clone(),
+                    bind: conn.bind.clone(),
+                };
+                if self.confirm.confirm(&request) != Decision::Allow {
+                    return failure();
                 }
-            }),
+                self.with_keys(|keys| {
+                    match keys
+                        .iter()
+                        .find(|e| e.blob == key_blob)
+                        .map(|e| e.key.sign(&data))
+                    {
+                        Some(Ok(sig)) => protocol::sign_response(&sig),
+                        _ => failure(),
+                    }
+                })
+            }
+            Request::Extension { name, body } => {
+                if name == SESSION_BIND {
+                    match confirm::parse_session_bind(&body) {
+                        Some(bind) => {
+                            conn.bind = Some(bind);
+                            vec![msg::SUCCESS]
+                        }
+                        None => failure(),
+                    }
+                } else {
+                    failure()
+                }
+            }
             Request::Add {
                 key,
                 lifetime,
                 confirm,
             } => {
+                if !may_change {
+                    return failure();
+                }
                 if confirm {
-                    // Per-use confirmation needs the native UI (R-SSH-5, V1.1); refuse rather than ignore.
+                    // A client-requested confirm constraint is refused rather than ignored; the app
+                    // agent confirms every signature by itself (ADR 0023).
                     return failure();
                 }
                 let comment = key.comment().as_str_lossy().to_owned();
@@ -104,6 +211,7 @@ impl Agent {
                 });
                 vec![msg::SUCCESS]
             }
+            Request::Remove { .. } | Request::RemoveAll if !may_change => failure(),
             Request::Remove { key_blob } => self.with_keys(|keys| {
                 let before = keys.len();
                 keys.retain(|e| e.blob != key_blob);

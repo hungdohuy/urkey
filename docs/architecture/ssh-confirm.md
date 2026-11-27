@@ -1,6 +1,6 @@
 # N3 design: per-use SSH signing confirmation (R-SSH-5, R-SSH-7, ADR 0023)
 
-Status: **proposed, waiting for the owner's approval** (written 2026-11-28). Nothing is built.
+Status: **approved by the owner on 2026-11-28 with the defaults of §8** (N3.1 built the same day).
 The decision itself is accepted (ADR 0023); this document says how, and lists the choices that
 go beyond the ADR (§8).
 
@@ -146,7 +146,7 @@ Cost: the choice is not shared between your Macs. Alternative: a synced item fie
 
 | # | Task | Done when |
 |---|------|-----------|
-| N3.1 | `Confirm` trait, `SignRequest`, `PeerInfo`, session-bind parsing, mutation refusal, tests | `cargo test -p ssh-agent`, clippy, `cli_e2e.sh` green |
+| N3.1 ✅ | `Confirm` trait, `SignRequest`, `PeerInfo`, session-bind parsing, mutation refusal, tests | `cargo test -p ssh-agent`, clippy, `cli_e2e.sh` green. **Done as:** `confirm.rs`, `Agent::with_policy`/`insert`/`clear`/`handle_from`, `ClientKeys::Refuse`, `serve_with` (peer pid via `LOCAL_PEERPID`/`SO_PEERCRED`, program name through a `ProgramResolver` trait for N3.2); 9 new tests, `cli_e2e.sh` with real sshd green |
 | N3.2 | `client-core` agent keys; `apple-ffi` callback interface, start/stop, macOS peer resolver | `cargo test`, Swift package tests on macOS + iOS sim (stubbed on iOS) |
 | N3.3 | UrkeyKit `SSHAgentHost`, policy, grants, per-device settings, tests | Swift tests above |
 | N3.4 | App: prompt panel, Touch ID, Settings section, lock integration, one UI test, docs, PROGRESS | `scripts/apple.sh test` + `uitest` green; manual checklist rows added |
