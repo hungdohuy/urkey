@@ -12,7 +12,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Last updated | 2026-11-27 (j) |
 | Current phase | **V1.1 — native macOS and iOS apps** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
-| CI | 2 jobs: Linux (`scripts/dev.sh check`, everything incl. e2e) and macOS (CLI + agent). Latest: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
+| CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 45 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment), 1 open (R-SSH-5, V1.1) |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); none done yet |
@@ -168,6 +168,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (m)** — Playwright Chromium installed on the Mac; all 15 browser tests pass on the refactor. At the owner's
+  request CI now runs only on demand (manual dispatch, `[ci]` in the commit message, or a `ci` PR label); concurrency
+  moved to the jobs so skipped runs cancel nothing. The nightly fuzz workflow is unchanged.
 - **2026-11-27 (l)** — N1 part 1: new `crates/client-core` (the `Core` session moved out of `wasm-bindings`
   unchanged apart from a typed `CoreError` and integer arguments); `wasm-bindings` is a thin wrapper with an identical
   JS API (checked by diffing the generated `.d.ts`). macOS CI job now tests `client-core`. After installing Playwright's Chromium, all 15 Playwright tests

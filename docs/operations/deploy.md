@@ -4,7 +4,7 @@ Status: **prepared and dry-run only.** Nothing has been deployed. Deploying need
 Cloudflare account, a domain and an API token (PROGRESS.md O-8). Real credentials must not be
 stored before M2.
 
-CI runs `cf deploy --dry-run` for both Workers on every push; no credentials are needed for that.
+`scripts/dev.sh check` (and CI, when it is run on demand) runs `cf deploy --dry-run` for both Workers; no credentials are needed for that.
 
 ## What gets deployed
 

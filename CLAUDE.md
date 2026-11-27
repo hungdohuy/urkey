@@ -120,9 +120,13 @@ Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`clien
 ## Commands
 
 One entry point: **`scripts/dev.sh`** (`setup`, `dev`, `preview`, `test`, `e2e`, `check`, `cli`,
-`stop`, `doctor`). CI's Linux job runs `scripts/dev.sh check`, the macOS job builds and tests the
-CLI and agent (`.github/workflows/ci.yml`). The individual commands below are what the script
-runs. Keep this list in sync with reality.
+`stop`, `doctor`). **`scripts/dev.sh check` on the owner's Mac is the normal gate** before a
+commit is reported as tested. CI (`.github/workflows/ci.yml`) runs **only on demand** (owner
+decision, 2026-11-27): `gh workflow run ci.yml --ref <branch> [-f jobs=linux|macos]`, a head commit
+message containing `[ci]`, or a PR labelled `ci`. Its Linux job runs `scripts/dev.sh check`; the
+macOS job builds and tests the CLI, agent and `client-core`. Ask for a CI run when a change touches
+Linux-only paths (the file secret store, `wl-copy`/`xclip`) or before a release. The individual
+commands below are what the script runs. Keep this list in sync with reality.
 
 ```bash
 # Rust

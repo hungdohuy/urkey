@@ -45,7 +45,7 @@ scripts/dev.sh preview    # production build (CSP, service worker) on :4173
 scripts/dev.sh cli init --server http://localhost:8787   # urk with a throwaway profile
 scripts/dev.sh test       # fast checks (~40 s)
 scripts/dev.sh e2e        # CLI + agent + sshd, then Playwright
-scripts/dev.sh check      # everything CI runs
+scripts/dev.sh check      # everything CI runs (CI itself runs on demand: see CLAUDE.md)
 ```
 
 Toolchain details and individual commands: [`CLAUDE.md`](CLAUDE.md#commands).

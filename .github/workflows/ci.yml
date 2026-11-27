@@ -4,18 +4,30 @@ name: CI
 # crypto vectors (native, WASM, Python), dependency audits, web and worker checks, reproducible
 # build, deploy dry runs, and end to end (CLI + agent + sshd, Playwright). macOS builds and tests
 # the CLI and agent, where platform differences (Keychain, socket paths) show up.
+#
+# On demand only (owner decision, 2026-11-27): the owner runs `scripts/dev.sh check` on their
+# Mac, so CI does not run on every push. A run starts when
+#   - it is started by hand: `gh workflow run ci.yml --ref <branch> [-f jobs=linux|macos]`
+#     (or "Run workflow" on the Actions tab);
+#   - the pushed head commit's message contains `[ci]`;
+#   - a pull request carries the `ci` label (it then runs on every update of that PR).
+# Other pushes create a run whose jobs are skipped (no runner minutes).
 
 on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Which jobs to run
+        type: choice
+        options: [both, linux, macos]
+        default: both
   push:
     branches: [main, "claude/**"]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,6 +36,14 @@ env:
 jobs:
   linux:
     name: Linux (scripts/dev.sh check)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.jobs != 'macos') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    # Job-level, so a push whose jobs are skipped never cancels a run in progress.
+    concurrency:
+      group: ci-${{ github.ref }}-linux
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -62,6 +82,14 @@ jobs:
 
   macos:
     name: macOS (CLI + agent)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.jobs != 'linux') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ci]')) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci'))
+    # Job-level, so a push whose jobs are skipped never cancels a run in progress.
+    concurrency:
+      group: ci-${{ github.ref }}-macos
+      cancel-in-progress: true
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
