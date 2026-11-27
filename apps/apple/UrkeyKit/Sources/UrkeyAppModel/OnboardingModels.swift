@@ -199,6 +199,9 @@ public final class KitModel {
         self.startsApp = startsApp
     }
 
+    /// True once the texts were dropped (confirmed or cancelled): a Settings sheet closes itself.
+    public var isDiscarded: Bool { secretKeyText.isEmpty && recoveryKeyText.isEmpty }
+
     /// Whether this kit shows a Recovery Key to confirm (otherwise a Secret Key).
     public var confirmsRecoveryKey: Bool { !recoveryKeyText.isEmpty }
 

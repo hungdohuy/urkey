@@ -193,11 +193,13 @@ cmd_uitest() {
   start_worker
   build_if_needed
   step "app-hosted tests and UI tests"
+  local RESULT="$ROOT/target/apple/uitest.xcresult"
+  rm -rf "$RESULT"
   # TEST_RUNNER_ variables reach the UI test runner with the prefix removed.
   TEST_RUNNER_URKEY_UITEST_API="http://localhost:$E2E_PORT" \
     env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
     xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
-    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" 2>&1 \
+    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" -resultBundlePath "$RESULT" 2>&1 \
     | grep -E 'Test (Case|Suite).*(passed|failed|skipped)|✔ Test|✘ Test|➜ Test|error:|XCTSkip|Executed [0-9]+ test|TEST (SUCCEEDED|FAILED)' \
     && [[ ${PIPESTATUS[0]} -eq 0 ]] || die "app tests failed"
   ok "app-hosted tests and UI tests passed"

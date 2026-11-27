@@ -46,12 +46,12 @@ final class CreateLockUnlockUITests: XCTestCase {
         app.buttons["kit.continue"].click()
 
         // Unlocked.
-        XCTAssertTrue(app.staticTexts["unlocked.title"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["vault.title"].waitForExistence(timeout: 10))
 
         // ⌘L locks: nothing of the vault is on screen.
         app.typeKey("l", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["lock.title"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["unlocked.title"].exists)
+        XCTAssertFalse(app.staticTexts["vault.title"].exists)
 
         // A wrong password is refused with one message; the right one unlocks.
         let lockPassword = app.secureTextFields["lock.password"]
@@ -63,6 +63,6 @@ final class CreateLockUnlockUITests: XCTestCase {
         lockPassword.click()
         lockPassword.typeText(password)
         app.buttons["lock.unlock"].click()
-        XCTAssertTrue(app.staticTexts["unlocked.title"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["vault.title"].waitForExistence(timeout: 15))
     }
 }

@@ -1,0 +1,417 @@
+import AppKit
+import SwiftUI
+import UrkeyAppModel
+import UrkeyKit
+
+/// Settings (screens.md §3.13): General, Security, Devices, Activity, About. Locked, there is nothing to
+/// change and nothing decrypted to show.
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Group {
+            if app.phase == .unlocked {
+                TabView {
+                    GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
+                    SecurityTab().tabItem { Label("Security", systemImage: "lock.shield") }
+                    DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
+                    ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                    AboutTab().tabItem { Label("About", systemImage: "info.circle") }
+                }
+            } else {
+                VStack(spacing: Theme.space3) {
+                    Image(systemName: "lock.fill").font(.system(size: 28)).foregroundStyle(Theme.text3)
+                    Text("Unlock urkey to change its settings.").foregroundStyle(Theme.text2)
+                        .accessibilityIdentifier("settings.locked")
+                }
+            }
+        }
+        .frame(width: 560, height: 460)
+        .background(Theme.surface0)
+    }
+}
+
+enum ThemeChoice: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    var scheme: ColorScheme? { self == .system ? nil : (self == .light ? .light : .dark) }
+}
+
+// MARK: General
+
+struct GeneralTab: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
+
+    var body: some View {
+        Form {
+            if let model = SettingsModel(app: app) {
+                Picker("Lock after", selection: Binding(get: { model.autoLockMinutes }, set: { model.setAutoLockMinutes($0) })) {
+                    ForEach(SettingsModel.autoLockChoices, id: \.self) { minutes in
+                        Text(minutes == 60 ? "1 hour" : "\(minutes) minute\(minutes == 1 ? "" : "s")").tag(minutes)
+                    }
+                }
+                .accessibilityIdentifier("settings.autolock")
+                Text("urkey also locks when your Mac sleeps, the screen locks or you switch users.")
+                    .font(.caption).foregroundStyle(Theme.text2)
+            }
+            Picker("Appearance", selection: $theme) {
+                ForEach(ThemeChoice.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Security
+
+/// A dialog that explains the impact first, then asks for the master password.
+private struct PasswordPrompt: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let explanation: String
+    let action: String
+    let run: (String) async -> Void
+    @State private var password = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space3) {
+            Text(title).font(.title3.weight(.semibold))
+            Text(explanation).font(.callout).foregroundStyle(Theme.text2)
+            SecureField("Master password", text: $password).textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("prompt.password")
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(action) {
+                    let typed = password
+                    password = ""
+                    Task { await run(typed); dismiss() }
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                .disabled(password.isEmpty).accessibilityIdentifier("prompt.confirm")
+            }
+        }
+        .padding(Theme.space6).frame(width: 440)
+    }
+}
+
+private struct ChangePasswordSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let model: SettingsModel
+    @State private var current = ""
+    @State private var new = ""
+    @State private var confirmation = ""
+    @State private var done = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space3) {
+            Text("Change master password").font(.title3.weight(.semibold))
+            Text("Your items stay as they are; only the key that opens them is re-wrapped. Your other devices learn of it when they next sync.")
+                .font(.callout).foregroundStyle(Theme.text2)
+            SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder)
+            SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder)
+            SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder)
+            if let problem = model.problem { Banner(kind: .error, text: problem.message) }
+            if let error = model.error { Banner(kind: .error, text: error.message) }
+            if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }
+            if done { Banner(kind: .ok, text: "Master password changed.") }
+            HStack {
+                Spacer()
+                Button(done ? "Close" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Change password") {
+                    let (c, n, r) = (current, new, confirmation)
+                    current = ""; new = ""; confirmation = ""
+                    Task { done = await model.changePassword(current: c, new: n, confirmation: r) }
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                .disabled(current.isEmpty || new.isEmpty || model.isBusy)
+                .accessibilityIdentifier("password.change")
+            }
+        }
+        .padding(Theme.space6).frame(width: 460)
+    }
+}
+
+private struct KitSheet: Identifiable {
+    let id = UUID()
+    let model: KitModel
+}
+
+private struct RestoreSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let model: SettingsModel
+    let file: String
+    @State private var password = ""
+    @State private var secretKey = ""
+    @State private var restored: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space3) {
+            Text("Restore from an export").font(.title3.weight(.semibold))
+            Text("Enter the master password and Secret Key the export was made with. Its items are added to this vault as new items.")
+                .font(.callout).foregroundStyle(Theme.text2)
+            SecureField("Master password of the export", text: $password).textFieldStyle(.roundedBorder)
+            SecureField("Secret Key of the export (UK1-…)", text: $secretKey).textFieldStyle(.roundedBorder)
+            if let error = model.error { Banner(kind: .error, text: error.message) }
+            if let restored { Banner(kind: .ok, text: "Added \(restored) item\(restored == 1 ? "" : "s").") }
+            HStack {
+                Spacer()
+                Button(restored == nil ? "Cancel" : "Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Restore") {
+                    let (p, k) = (password, secretKey)
+                    password = ""; secretKey = ""
+                    Task { restored = await model.restore(file: file, password: p, secretKeyText: k) }
+                }
+                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                .disabled(password.isEmpty || secretKey.isEmpty || model.isBusy)
+            }
+        }
+        .padding(Theme.space6).frame(width: 460)
+    }
+}
+
+struct SecurityTab: View {
+    @Environment(AppModel.self) private var app
+    @State private var model: SettingsModel?
+    @State private var showPassword = false
+    @State private var secretKeyPrompt = false
+    @State private var recoveryPrompt = false
+    @State private var vaultKeyPrompt = false
+    @State private var kit: KitSheet?
+    @State private var restoreFile: String?
+    @State private var confirmRemove = false
+    @State private var note: String?
+
+    var body: some View {
+        Form {
+            if let model {
+                Section("Keys") {
+                    Button("Change master password…") { showPassword = true }.accessibilityIdentifier("settings.changePassword")
+                    Button("Change Secret Key…") { secretKeyPrompt = true }.accessibilityIdentifier("settings.changeSecretKey")
+                    Button("Replace Recovery Key…") { recoveryPrompt = true }.accessibilityIdentifier("settings.replaceRecoveryKey")
+                    Button("Change vault key…") { vaultKeyPrompt = true }.accessibilityIdentifier("settings.changeVaultKey")
+                    if app.finishSetupNeeded {
+                        Banner(kind: .warning, text: "Your Emergency Kit was never confirmed. Replace your Recovery Key and save the new one.")
+                    }
+                }
+                Section("Backup") {
+                    Button("Export an encrypted copy…") { export(model) }.accessibilityIdentifier("settings.export")
+                    Button("Restore from an export…") { chooseExport() }.accessibilityIdentifier("settings.restore")
+                    Text("An export holds only what the server already stores, so it is no more sensitive than a backup of it.")
+                        .font(.caption).foregroundStyle(Theme.text2)
+                }
+                Section("Account") {
+                    Button("Remove this account from this Mac…", role: .destructive) { confirmRemove = true }
+                        .accessibilityIdentifier("settings.remove")
+                }
+                if let note { Banner(kind: .ok, text: note) }
+                if let error = model.error { Banner(kind: .error, text: error.message) }
+                if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }
+            }
+        }
+        .formStyle(.grouped)
+        .task { model = SettingsModel(app: app) }
+        .sheet(isPresented: $showPassword) { if let model { ChangePasswordSheet(model: model) } }
+        .sheet(isPresented: $secretKeyPrompt) {
+            if let model {
+                PasswordPrompt(
+                    title: "Change Secret Key",
+                    explanation: "A new Secret Key replaces the old one. Your other devices will ask for the new key from your new Emergency Kit.",
+                    action: "Change Secret Key"
+                ) { password in kit = await model.rotateSecretKey(password: password).map(KitSheet.init) }
+            }
+        }
+        .sheet(isPresented: $recoveryPrompt) {
+            if let model {
+                PasswordPrompt(
+                    title: "Replace Recovery Key",
+                    explanation: "A new Recovery Key replaces the old one, which stops working.",
+                    action: "Replace Recovery Key"
+                ) { _ in kit = await model.replaceRecoveryKey().map(KitSheet.init) }
+            }
+        }
+        .sheet(isPresented: $vaultKeyPrompt) {
+            if let model {
+                PasswordPrompt(
+                    title: "Change vault key",
+                    explanation: "Every item is encrypted again under a new key, and you get a new Recovery Key. A device you removed can't read items saved from now on.",
+                    action: "Change vault key"
+                ) { password in kit = await model.rotateVaultKey(password: password).map(KitSheet.init) }
+            }
+        }
+        .sheet(item: $kit) { sheet in KitSheetView(model: sheet.model).frame(minWidth: 520, minHeight: 520) }
+        .sheet(isPresented: Binding(get: { restoreFile != nil }, set: { if !$0 { restoreFile = nil } })) {
+            if let model, let restoreFile { RestoreSheet(model: model, file: restoreFile) }
+        }
+        .confirmationDialog("Remove this account from this Mac?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Sign out and remove", role: .destructive) { Task { await model?.removeAccount() } }
+        } message: {
+            Text("Changes that were never synced from this Mac are lost. Your vault stays on the server.")
+        }
+    }
+
+    private func export(_ model: SettingsModel) {
+        Task {
+            guard let file = await model.exportVault() else { return }
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = "urkey-backup.urkey-export"
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do {
+                try file.write(to: url, atomically: true, encoding: .utf8)
+                note = "Export saved."
+            } catch {
+                note = nil
+            }
+        }
+    }
+
+    private func chooseExport() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        restoreFile = text
+    }
+}
+
+/// A replacement secret to save and confirm, shown in a sheet that closes itself when confirmed.
+private struct KitSheetView: View {
+    @Environment(\.dismiss) private var dismiss
+    let model: KitModel
+
+    var body: some View {
+        EmergencyKitView(model: model)
+            .onChange(of: model.isDiscarded) { _, gone in if gone { dismiss() } }
+    }
+}
+
+// MARK: Devices
+
+struct DevicesTab: View {
+    @Environment(AppModel.self) private var app
+    @State private var model: DevicesModel?
+    @State private var ownId = ""
+    @State private var renaming: DeviceRecord?
+    @State private var newName = ""
+    @State private var removing: DeviceRecord?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space3) {
+            if let model {
+                if let error = model.error { Banner(kind: .error, text: error.message) }
+                if model.offerVaultKeyChange {
+                    Banner(kind: .warning, text: "Device removed. To keep it from reading anything saved from now on, also change your vault key (Security tab).")
+                }
+                List(model.devices) { device in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            HStack {
+                                Text(device.name).font(.body.weight(.medium))
+                                if device.deviceId == ownId { badge("This Mac", Theme.accent) }
+                                if device.isRevoked { badge("Removed", Theme.danger) }
+                            }
+                            Text("\(device.platform) · last active \(Self.date(device.lastSeenAt))")
+                                .font(.caption).foregroundStyle(Theme.text2)
+                        }
+                        Spacer()
+                        if !device.isRevoked {
+                            Button("Rename") { renaming = device; newName = device.name }
+                            if model.canRevoke(device) {
+                                Button("Remove", role: .destructive) { removing = device }
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("device.\(device.name)")
+                }
+                .accessibilityIdentifier("devices.list")
+            } else {
+                ProgressView()
+            }
+        }
+        .padding(Theme.space4)
+        .task {
+            ownId = await app.currentDeviceId() ?? ""
+            guard let created = DevicesModel(app: app, ownDeviceId: ownId) else { return }
+            model = created
+            await created.load()
+        }
+        .alert("Rename device", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Rename") { if let device = renaming { Task { await model?.rename(device, to: newName) } } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "Remove \(removing?.name ?? "this device")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove device", role: .destructive) { if let device = removing { Task { await model?.revoke(device) } } }
+        } message: {
+            Text("It is signed out at once and can't sync again unless someone signs in on it with your Secret Key.")
+        }
+    }
+
+    private func badge(_ text: String, _ color: Color) -> some View {
+        Text(text).font(.caption2.weight(.semibold)).foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(color.opacity(0.14), in: Capsule())
+    }
+
+    private static func date(_ milliseconds: Int64) -> String {
+        Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(date: .abbreviated, time: .omitted)
+    }
+}
+
+// MARK: Activity
+
+struct ActivityTab: View {
+    @Environment(AppModel.self) private var app
+    @State private var events: [SecurityEvent] = []
+
+    var body: some View {
+        List(events, id: \.seq) { event in
+            VStack(alignment: .leading) {
+                Text(Self.title(event.event.kind)).font(.body.weight(.medium))
+                Text(Date(timeIntervalSince1970: Double(event.event.createdAt) / 1000).formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption).foregroundStyle(Theme.text2)
+            }
+        }
+        .overlay { if events.isEmpty { Text("No security events yet.").foregroundStyle(Theme.text2) } }
+        .task { events = await app.vault?.securityEvents() ?? [] }
+    }
+
+    private static func title(_ kind: String) -> String {
+        switch kind {
+        case "device_enrolled": "A device was added"
+        case "device_revoked": "A device was removed"
+        case "password_changed": "Master password changed"
+        case "secret_key_rotated": "Secret Key changed"
+        case "recovery_used": "Recovery Key used"
+        case "recovery_key_rotated": "Recovery Key replaced"
+        case "vmk_rotated": "Vault key changed"
+        case "email_changed": "Email changed"
+        default: "Security event"
+        }
+    }
+}
+
+// MARK: About
+
+struct AboutTab: View {
+    var body: some View {
+        let info = Bundle.main
+        VStack(spacing: Theme.space3) {
+            Text("urkey").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(Theme.accent)
+            Text("Version \(info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(info.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+                .foregroundStyle(Theme.text2).accessibilityIdentifier("about.version")
+            Text("Your vault is encrypted on this Mac before anything is stored or sent. The server holds only ciphertext.")
+                .font(.callout).foregroundStyle(Theme.text2).multilineTextAlignment(.center).frame(maxWidth: 380)
+            Text("Server: \(info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String ?? "?")")
+                .font(.caption).foregroundStyle(Theme.text3)
+        }
+        .padding(Theme.space6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

@@ -61,6 +61,15 @@ Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`clien
 `client-core` ← {`wasm-bindings`, `apple-ffi`} (ADR 0019).
 `crypto-core` must not depend on any other workspace crate.
 
+### 3.1 Apple apps (V1.1)
+
+The macOS app (`apps/apple/Urkey.xcodeproj`, SwiftUI) sits on two Swift packages: **UrkeyKit**
+(services: secret and file storage, HTTP, session, sync loop, auto-lock, clipboard; plus
+`UrkeyAppModel`, the state machine and view models) and **UrkeyCore** (the Rust `client-core` through
+UniFFI). The Swift side stores bytes, does HTTP, signs with the device key and draws UI; every rule about
+keys, records and sync stays in `client-core`, as for the web app. Design, flows and tests:
+[`native-apps.md`](native-apps.md); decisions: ADRs 0019 to 0023.
+
 ## 4. Key hierarchy (conceptual)
 
 ```mermaid

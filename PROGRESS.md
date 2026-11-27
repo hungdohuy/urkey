@@ -10,12 +10,12 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | | |
 |--|--|
 | Last updated | 2026-11-27 (j) |
-| Current phase | **V1.1 — native macOS and iOS apps (N0, N1 done; N2 macOS app next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
+| Current phase | **V1.1 — native macOS and iOS apps (N0, N1, N2 done; N3 SSH confirmation next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 45 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment), 1 open (R-SSH-5, V1.1) |
-| V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); none done yet |
+| V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
 | Data | **Test data only** until M2. Nothing is deployed. |
 
 ## Resume here (next steps, in order)
@@ -25,10 +25,13 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `crates/apple-ffi` (UniFFI) are thin wrappers. `scripts/apple.sh` builds the xcframework;
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
-2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–9 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
-   `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 10** — vault screens (split view, list, detail, editor, generator, SSH import, needs attention, Settings, export), the other UI tests, CI macOS job, docs. **You can run the app now:** `scripts/apple.sh app`, then open `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app` (against `scripts/dev.sh dev`'s API on :8787 with test data only). It shows welcome, create, sign-in, recovery, the Emergency Kit, lock, revoked and a placeholder unlocked screen. No app/UI exists until task 9 (Xcode project).
+2. **N2 — macOS app ✅** (2026-11-27, `docs/architecture/native-apps.md`): `scripts/apple.sh app` builds it,
+   `scripts/apple.sh uitest` runs 3 UI tests against a local Worker. Run it yourself: `scripts/dev.sh dev`, then open
+   `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app` (test data only). Do the Mac checks of
+   `docs/operations/manual-test.md` §7. **Next (N3, ADR 0023):** SSH signing confirmation: a `Confirm` hook in
+   `crates/ssh-agent`, and the macOS app hosting the agent with a per-use prompt (R-SSH-5/7). Then N4 (iOS app +
+   AutoFill, ADR 0022) and N5 (biometric unlock, ADR 0021). Not done in N2: UI tests for TOTP / SSH import / Settings /
+   export, undo for delete.
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -158,6 +161,24 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-UX-3 | Lock / sync / device state indicators | ✅ | sync indicator, lock screen, revoked screen, update banner |
 | R-UX-4 | Original design system | ✅ | tokens + components in `apps/web/src/ui` |
 
+## V1.1 requirements (native apps)
+
+| ID | Status | Evidence |
+|----|--------|----------|
+| R-NAT-1 | ✅ | `client-core` shared by `wasm-bindings` and `apple-ffi`; web e2e unchanged and green |
+| R-NAT-2 | ✅ | `apple-ffi` has no function returning a VMK, DEK, KEK or key; secrets go in as bytes; `reveal` is the only path out for a concealed value |
+| R-NAT-3 | ✅ | Swift tests open the Secret Key vectors and RFC 6238 through the core, on macOS and the iOS simulator |
+| R-MAC-1 | ✅ (almost) | 3 UI tests + unit/e2e tests: create, sign in, recover, unlock, list/search/sort, view, edit, generator, delete, key changes, devices, export/restore. Gaps: TOTP / SSH import / Settings UI tests, undo for delete |
+| R-MAC-2 | 🟡 | Keychain store with the required attributes, tested for failure modes and the debug fallback. **Attribute test needs a team-signed build** (O-18): it skips without one |
+| R-MAC-3 | ⬜ | N5 (ADR 0021) |
+| R-MAC-4 | ✅ | Unit tests for every trigger; UI test: real idle auto-lock; manual: sleep / screen lock / user switch (§7 of the manual checklist) |
+| R-MAC-5 | ✅ (almost) | Unit tests of the clear logic and the `NSPasteboard` adapter, UI test of the copy toast. Manual: a clipboard manager skipping concealed copies |
+| R-SSH-5/7 | ⬜ | N3 (ADR 0023) |
+| R-IOS-1…6 | ⬜ | N4 / N5 |
+| R-REL-1 | 🟡 | CI macOS job builds, tests and builds the app; UI tests on request; **not run on GitHub yet** |
+| R-REL-2 | ⏸ | Owner: Apple account, signing, TestFlight (N6) |
+| R-REL-3 | ✅ | No third-party Swift packages; UniFFI (MPL-2.0) is the only new dependency family |
+
 ## Other open items
 
 - No spec changes are pending owner approval. Decided on 2026-11-27: O-1 (Recovery Key grouping) and
@@ -169,6 +190,13 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (z)** — N2 task 10: the vault screens and Settings (see the design doc, task 10), three UI tests
+  (create/lock/unlock, the full vault flow, idle auto-lock) all passing against a local Worker, CI macOS job builds the app
+  (UI tests on request), docs (overview §3.1, data-model §4.3, manual checklist §7). A render test shows every screen
+  (38 images, light and dark). **Bugs found by looking at / driving the real app:** an empty generator popover (an
+  optional `@State` set in the same action); three UI-test lookups that matched the wrong element (Edit-menu Delete,
+  Touch Bar Delete, selectable text). **Privacy note:** `XCUIElement.screenshot()` captured another app's window once; I
+  deleted those images and the tests no longer take screenshots. N2 complete.
 - **2026-11-27 (y)** — Owner enabled macOS Developer Mode (`sudo DevToolsSecurity -enable`); `scripts/apple.sh uitest` now
   runs the UI test for real and it passes. The script shows each test's result (a quiet run could not tell a skipped test from a
   passed one). Task 9 criterion met.

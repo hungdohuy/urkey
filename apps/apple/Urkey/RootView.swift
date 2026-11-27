@@ -8,6 +8,7 @@ struct RootView: View {
     let app: AppModel
     @State private var onboarding: OnboardingModel
     @State private var lockModel: LockModel
+    @State private var toast = ToastCenter()
 
     init(app: AppModel) {
         self.app = app
@@ -28,11 +29,14 @@ struct RootView: View {
             case .locked:
                 LockView(model: lockModel)
             case .unlocked:
-                UnlockedView()
+                if let vault = app.vault { VaultView(vault: vault) } else { ProgressView() }
             case .revoked(let pending):
                 RevokedView(pending: pending)
             }
         }
+        .overlay(alignment: .bottom) { ToastOverlay(center: toast) }
+        .animation(.easeInOut(duration: 0.2), value: toast.message)
+        .environment(toast)
         .task { await app.launch() }
         // Quitting locks: the models go and the clipboard is cleared if it still holds our copy.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in

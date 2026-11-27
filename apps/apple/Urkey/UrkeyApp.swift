@@ -5,13 +5,16 @@ import UrkeyAppModel
 @main
 struct UrkeyApp: App {
     @State private var app = AppBootstrap.makeApp()
+    @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
 
     var body: some Scene {
         Window("urkey", id: "main") {
             RootView(app: app)
                 .environment(app)
+                .preferredColorScheme(ThemeChoice(rawValue: theme)?.scheme)
                 .frame(minWidth: 520, minHeight: 560)
         }
+        .defaultSize(width: 1000, height: 680)
         .commands {
             CommandMenu("Vault") {
                 Button("Lock") { app.lock() }
@@ -20,5 +23,11 @@ struct UrkeyApp: App {
             }
         }
         .windowResizability(.contentMinSize)
+
+        Settings {
+            SettingsView()
+                .environment(app)
+                .preferredColorScheme(ThemeChoice(rawValue: theme)?.scheme)
+        }
     }
 }

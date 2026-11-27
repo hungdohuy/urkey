@@ -21,6 +21,10 @@ on:
         type: choice
         options: [both, linux, macos]
         default: both
+      uitest:
+        description: Also run the macOS app's UI tests (needs Developer Mode; slower)
+        type: boolean
+        default: false
   push:
     branches: [main, "claude/**"]
   pull_request:
@@ -103,3 +107,17 @@ jobs:
       # Swift package tests (ADR 0019/0020): macOS and the iOS simulator. Needs an Xcode with the
       # macOS/iOS 26 SDKs; if the runner image is older, pick one with `sudo xcode-select -s`.
       - run: scripts/apple.sh test --debug
+      # The macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed: no Apple account is needed.
+      - run: scripts/apple.sh app
+      # UI tests drive the real app and a local Worker. Only on request: they need Developer Mode
+      # (an admin step on the runner) and Node/pnpm for the Worker. Not yet run on GitHub.
+      - if: github.event_name == 'workflow_dispatch' && inputs.uitest
+        run: sudo DevToolsSecurity -enable
+      - if: github.event_name == 'workflow_dispatch' && inputs.uitest
+        uses: pnpm/action-setup@v4
+      - if: github.event_name == 'workflow_dispatch' && inputs.uitest
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - if: github.event_name == 'workflow_dispatch' && inputs.uitest
+        run: pnpm install --frozen-lockfile && scripts/apple.sh uitest

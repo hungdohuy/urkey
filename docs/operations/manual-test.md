@@ -82,6 +82,25 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 - [ ] Time the unlock (Argon2id). Under about 2 s is the target in the crypto spec (§4.2). Note the
       model and the time in PROGRESS.md.
 
+## 7. macOS app (V1.1; covers R-MAC-2/4/5 evidence)
+
+`scripts/apple.sh app`, then open `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app`
+(with `./scripts/dev.sh dev` running). Test data only. The automated suite already covers the flows
+(`scripts/apple.sh test`, `e2e`, `uitest`); these are the checks that need a person or a team-signed build:
+- [ ] Look at every screen in light and dark mode (System Settings › Appearance, or Settings › General in
+      the app): text is readable, nothing is cut off at the smallest window size.
+- [ ] Copy a password; paste it elsewhere; after 90 s paste again: the clipboard is empty. Copy something
+      else in between: the clipboard is left alone (R-MAC-5).
+- [ ] With a clipboard manager running, a copied password is not recorded (it honours
+      `org.nspasteboard.ConcealedType`).
+- [ ] Put the Mac to sleep, lock the screen (⌃⌘Q) and switch user: each time the vault is locked when you
+      return, with the matching reason on the lock screen (R-MAC-4).
+- [ ] Quit with ⌘Q while unlocked, reopen: the lock screen shows; nothing readable is in the window title.
+- [ ] A **team-signed build** (copy `apps/apple/Config/Local.xcconfig.example` to `Local.xcconfig`, set your
+      team id): run `scripts/apple.sh uitest`, then in Keychain Access look at the items of service
+      `dev.urkey.app`: accessibility is "when unlocked, this device only" and they are not synced (R-MAC-2).
+- [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
+
 ## When you're done
 
 Stop with Ctrl-C (or `./scripts/dev.sh stop`). Tell Claude which items failed. Passing sections

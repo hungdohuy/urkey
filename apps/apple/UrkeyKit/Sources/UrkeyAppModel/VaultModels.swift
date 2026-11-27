@@ -7,7 +7,7 @@ public enum SortOrder: Sendable, Equatable {
     case recentlyUpdated
 }
 
-public enum ItemFilter: Sendable, Equatable {
+public enum ItemFilter: Sendable, Equatable, Hashable {
     case all
     case favorites
     case type(String)
@@ -147,6 +147,11 @@ public final class VaultModel {
     }
 
     public func conflictModel() -> ConflictModel { ConflictModel(app: app, data: data) }
+
+    /// The security events from the change feed (Settings › Activity), newest first.
+    public func securityEvents() async -> [SecurityEvent] {
+        ((try? await data.events()) ?? []).sorted { $0.seq > $1.seq }
+    }
 
     public func generatorModel() -> GeneratorModel { GeneratorModel(tools: app.tools) }
 
@@ -295,6 +300,23 @@ public final class ItemEditorModel {
         get { document["notes"]?.stringValue ?? "" }
         set { set("notes", .string(newValue)) }
     }
+    /// The first website of a login; saving writes it as the only one.
+    public var url: String {
+        get {
+            if case .array(let urls)? = document["fields"]?["urls"], let first = urls.first { return first["url"]?.stringValue ?? "" }
+            return ""
+        }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespaces)
+            setFieldValue("urls", trimmed.isEmpty ? .array([]) : .array([.object(["url": .string(trimmed), "label": .string("website")])]))
+        }
+    }
+    public var isSSHKey: Bool { type == "ssh_key" }
+    /// Read-only details of an imported SSH key, for the editor.
+    public var sshDetails: (keyType: String, fingerprint: String)? {
+        guard isSSHKey, let fields = document["fields"] else { return nil }
+        return (fields["key_type"]?.stringValue ?? "", fields["fingerprint"]?.stringValue ?? "")
+    }
 
     /// Fills the password from the generator and clears it from there.
     public func usePassword(from generator: GeneratorModel) {
@@ -338,6 +360,15 @@ public final class ItemEditorModel {
     }
 
     private func field(_ key: String) -> String { document["fields"]?[key]?.stringValue ?? "" }
+
+    private func setFieldValue(_ key: String, _ value: JSONValue) {
+        guard case .object(var doc) = document else { return }
+        var fields: [String: JSONValue] = [:]
+        if case .object(let existing)? = doc["fields"] { fields = existing }
+        fields[key] = value
+        doc["fields"] = .object(fields)
+        document = .object(doc)
+    }
 
     private func setField(_ key: String, _ value: String) {
         guard case .object(var doc) = document else { return }

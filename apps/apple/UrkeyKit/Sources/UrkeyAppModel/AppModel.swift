@@ -215,6 +215,14 @@ public final class AppModel {
         phase = .welcome
     }
 
+    /// Copies a value the user can already see (a generated password, a one-time code) to the
+    /// clipboard: concealed, cleared after 90 s if unchanged.
+    @discardableResult
+    public func copyToClipboard(_ value: String) -> CopyReceipt { clipboard.copy(value) }
+
+    /// This device's id, for the Devices screen ("This Mac").
+    public func currentDeviceId() async -> String? { await session?.profile.deviceId }
+
     /// Writes unsynced changes of a revoked device into an encrypted export (design §4.8).
     public func exportUnsynced(password: SecretBytes) async throws -> String {
         guard let session else { throw UrkeyError.locked }

@@ -14,7 +14,9 @@ private let outputDirectory = ProcessInfo.processInfo.environment["URKEY_SCREENS
 
 /// Enough of a session for the models to be built; the screens under test never call it.
 private final class StubSession: VaultSessionProviding, @unchecked Sendable {
-    var data: any VaultData { fatalError("not used by screenshots") }
+    let stubData: any VaultData
+    init(data: any VaultData = StubData()) { stubData = data }
+    var data: any VaultData { stubData }
     var profile: Profile { get async { Profile(accountId: "A", email: "alice@example.test", deviceId: "D", deviceName: "Mac", apiOrigin: "http://localhost:8787") } }
     var isUnlocked: Bool { get async { false } }
     func unlock(password: SecretBytes) async throws {}
@@ -31,7 +33,11 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     func rotateSecretKey(password: SecretBytes) async throws -> (result: KeyChangeResult, secretKeyText: String) { (.applied, "") }
     func replaceRecoveryKey() async throws -> (result: KeyChangeResult, recoveryKeyText: String) { (.applied, "") }
     func rotateVaultKey(password: SecretBytes) async throws -> (result: KeyChangeResult, recoveryKeyText: String) { (.applied, "") }
-    func devices() async throws -> [DeviceRecord] { [] }
+    func devices() async throws -> [DeviceRecord] {
+        [DeviceRecord(deviceId: "D", name: "Alice's MacBook", platform: "macos-app", clientVersion: "0.1.0", createdAt: 1_700_000_000_000, lastSeenAt: 1_795_000_000_000, revokedAt: nil),
+         DeviceRecord(deviceId: "W", name: "Chrome on Windows", platform: "web", clientVersion: "0.1.0", createdAt: 1_700_000_000_000, lastSeenAt: 1_790_000_000_000, revokedAt: nil),
+         DeviceRecord(deviceId: "O", name: "Old iPad", platform: "web", clientVersion: "0.1.0", createdAt: 1_690_000_000_000, lastSeenAt: 1_700_000_000_000, revokedAt: 1_710_000_000_000)]
+    }
     func revokeDevice(_ deviceId: String) async throws {}
     func renameDevice(_ deviceId: String, to name: String) async throws {}
     func exportVault() async throws -> String { "" }
@@ -40,8 +46,61 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
 
 /// Draws the view with AppKit's own view hierarchy (an offscreen window), so text fields, secure
 /// fields and buttons render as real controls; `ImageRenderer` would draw placeholders for them.
+/// A small made-up vault for the screenshots.
+private final class StubData: VaultData, @unchecked Sendable {
+    private static let items: [ItemSummary] = [
+        ItemSummary(id: "1", type: "login", title: "Bank of Example", subtitle: "alice", favorite: true, tags: ["finance"], pending: false, conflict: false, editable: true, hasTotp: false, host: "bank.example.com", updatedAt: "2026-11-20T10:00:00Z"),
+        ItemSummary(id: "2", type: "login", title: "GitHub", subtitle: "alice@example.test", favorite: false, tags: ["work"], pending: true, conflict: false, editable: true, hasTotp: true, host: "github.com", updatedAt: "2026-11-21T10:00:00Z"),
+        ItemSummary(id: "3", type: "note", title: "Wi-Fi at home", subtitle: "Router admin and guest network", favorite: false, tags: [], pending: false, conflict: false, editable: true, hasTotp: false, host: "", updatedAt: "2026-11-10T10:00:00Z"),
+        ItemSummary(id: "4", type: "ssh_key", title: "Build server", subtitle: "ssh-ed25519 · SHA256:D+NRn8Pd/laiBPIXh", favorite: false, tags: ["work"], pending: false, conflict: false, editable: true, hasTotp: false, host: "", updatedAt: "2026-11-05T10:00:00Z"),
+        ItemSummary(id: "5", type: "login", title: "Old forum", subtitle: "alice", favorite: false, tags: [], pending: false, conflict: true, editable: true, hasTotp: false, host: "forum.example.org", updatedAt: "2026-10-01T10:00:00Z"),
+    ]
+
+    func listItems() async throws -> [ItemSummary] { Self.items }
+    func search(_ query: String) async throws -> [String] { Self.items.map(\.id) }
+    func item(_ id: String) async throws -> ItemDetail {
+        let found = Self.items.first { $0.id == id }!
+        var fields: [String: JSONValue] = [:]
+        if found.type == "login" {
+            fields = ["username": .string(found.subtitle), "password": .null, "has_password": .bool(true),
+                      "urls": .array([.object(["url": .string("https://\(found.host)"), "label": .string("website")])])]
+            if found.hasTotp { fields["totp"] = .object(["secret": .null, "algorithm": .string("SHA1"), "digits": .number(6), "period": .number(30)]) }
+        } else if found.type == "ssh_key" {
+            fields = ["key_type": .string("ssh-ed25519"), "fingerprint": .string("SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4"),
+                      "public_key": .string("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE0000"), "private_key": .null, "has_private_key": .bool(true)]
+        }
+        return ItemDetail(id: id, type: found.type, title: found.title, editable: true,
+                          notes: found.type == "note" ? "Router admin: 192.168.1.1\nGuest network changes every month." : nil,
+                          tags: found.tags, favorite: found.favorite, fields: .object(fields))
+    }
+    func itemForEdit(_ id: String) async throws -> EditableItem {
+        let found = Self.items.first { $0.id == id }!
+        return EditableItem(document: .object(["schema": .number(1), "type": .string(found.type), "title": .string(found.title),
+            "fields": .object(["username": .string(found.subtitle), "password": .string("test-only-pw"),
+                               "urls": .array([.object(["url": .string("https://\(found.host)"), "label": .string("website")])])])]))
+    }
+    func reveal(_ id: String, _ field: ConcealedField) async throws -> String { "test-only-Pw-8f3k2" }
+    func save(id: String?, item: EditableItem, now: Date) async throws -> String { id ?? "new" }
+    func delete(_ id: String) async throws {}
+    func totp(_ id: String, at date: Date) async throws -> TotpCode { TotpCode(code: "492039", secondsRemaining: 22, period: 30) }
+    func status() async throws -> SyncCounts { SyncCounts(pending: 1, conflicts: 1, quarantined: 0, failed: 0, rollback: false, unreadEvents: 0) }
+    func conflicts() async throws -> [ConflictSummary] { [ConflictSummary(id: "5", reason: "edited_elsewhere")] }
+    func openConflict(_ id: String) async throws -> ConflictDetail {
+        ConflictDetail(
+            server: .object(["title": .string("Old forum"), "fields": .object(["username": .string("alice"), "has_password": .bool(true), "urls": .array([.object(["url": .string("https://forum.example.org")])])])]),
+            local: .object(["title": .string("Old forum (work)"), "fields": .object(["username": .string("alice.w"), "has_password": .bool(true), "urls": .array([.object(["url": .string("https://forum.example.org")])])])]),
+            reason: "edited_elsewhere")
+    }
+    func resolveConflict(_ id: String, _ choice: ConflictChoice) async throws {}
+    func events() async throws -> [SecurityEvent] {
+        [SecurityEvent(seq: 3, event: .init(kind: "password_changed", deviceId: nil, createdAt: 1_795_000_000_000), acknowledged: false),
+         SecurityEvent(seq: 2, event: .init(kind: "device_enrolled", deviceId: nil, createdAt: 1_790_000_000_000), acknowledged: true)]
+    }
+    func acknowledgeEvent(_ seq: UInt64) async throws {}
+}
+
 @MainActor
-private func render<V: View>(_ view: V, named name: String, appearance: NSAppearance.Name, into directory: URL) throws {
+private func render<V: View>(_ view: V, named name: String, appearance: NSAppearance.Name, size: NSSize = NSSize(width: 560, height: 700), into directory: URL) throws {
     let dark = appearance == .darkAqua
     let framed = ZStack {
         Theme.surface0
@@ -49,7 +108,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     }
     .environment(\.colorScheme, dark ? .dark : .light)
 
-    let size = NSSize(width: 560, height: 700)
     let host = NSHostingView(rootView: framed)
     host.frame = NSRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -64,7 +122,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
 }
 
 @Test(.enabled(if: outputDirectory != nil, "set URKEY_SCREENSHOT_DIR"))
-@MainActor func everyScreenRendersInLightAndDark() throws {
+@MainActor func everyScreenRendersInLightAndDark() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("urkey-screens", isDirectory: true)
     try? FileManager.default.removeItem(at: directory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -98,8 +156,43 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(EmergencyKitView(model: kit), named: "5-kit", appearance: appearance, into: directory)
         try render(LockView(model: lock), named: "6-lock", appearance: appearance, into: directory)
         try render(RevokedView(pending: 3).environment(app), named: "7-revoked", appearance: appearance, into: directory)
-        try render(UnlockedView().environment(app), named: "8-unlocked", appearance: appearance, into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16)
+    // The unlocked app, with a made-up vault.
+    let vaultApp = AppModel(
+        accounts: LiveAccounts(environment: environment),
+        clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    await vaultApp.completeSignIn(session: StubSession())
+    let toast = ToastCenter()
+    toast.show("Password copied · Clears in 90 s", for: .seconds(600))
+    let big = NSSize(width: 1000, height: 640)
+    let vault = try #require(vaultApp.vault)
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        await vault.select("1")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "9-vault-list", appearance: appearance, size: big, into: directory)
+        await vault.select("2")
+        await vault.detail?.refreshTotp()
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "a-vault-totp", appearance: appearance, size: big, into: directory)
+        await vault.select("1")
+        await vault.detail?.reveal(.password)
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "b-vault-revealed", appearance: appearance, size: big, into: directory)
+        await vault.select("4")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "c-vault-ssh", appearance: appearance, size: big, into: directory)
+        await vault.edit("1")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "d-vault-editor", appearance: appearance, size: big, into: directory)
+        vault.closeEditor()
+        let generator = vault.generatorModel()
+        generator.generate()
+        try render(GeneratorView(model: generator, onUse: {}).environment(vaultApp).environment(toast), named: "e-generator", appearance: appearance, size: NSSize(width: 360, height: 420), into: directory)
+        let conflict = vault.conflictModel()
+        await conflict.load()
+        await conflict.open("5")
+        try render(AttentionView(model: conflict, items: vault.items), named: "f-attention", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
+        let small = NSSize(width: 560, height: 460)
+        try render(GeneralTab().environment(vaultApp), named: "g-settings-general", appearance: appearance, size: small, into: directory)
+        try render(SecurityTab().environment(vaultApp), named: "h-settings-security", appearance: appearance, size: small, into: directory)
+        try render(DevicesTab().environment(vaultApp), named: "i-settings-devices", appearance: appearance, size: small, into: directory)
+        try render(ActivityTab().environment(vaultApp), named: "j-settings-activity", appearance: appearance, size: small, into: directory)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 22)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }

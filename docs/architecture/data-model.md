@@ -297,6 +297,21 @@ File: `~/Library/Application Support/urkey/vault.db`, directory mode 0700, file 
 Same tables as §4.1 (`meta` as key/value rows, the rest one table each). `ASK` and the device
 key are in the Keychain, not in the database (crypto §8.2). Migrations use `PRAGMA user_version`.
 
+### 4.3 Apple apps (V1.1, ADR 0020, native-apps.md §3)
+
+Two plain files in `<container>/urkey/` (the App Group container when the build has one, otherwise
+the sandboxed Application Support folder), directory mode 0700, files 0600, written atomically:
+
+| File | Content | Secret? |
+|------|---------|---------|
+| `profile.json` | `version` 1, `account_id`, `email`, `device_id`, `device_name`, `api_origin`, `account` (the server's `AccountState`), `pending_account` (a vault-key change waiting for the next unlock), `kit_confirmed`, `needs_secret_key` | no |
+| `sync.json` | line 1 `{"format":"urkey-sync","version":1}`, line 2 `SyncState` exactly as the core exports it | no (ciphertext and public metadata) |
+
+The Secret Key and the device key seed are Keychain generic passwords (service `dev.urkey.app`,
+accounts `ask:<account_id>` and `device-seed:<device_id>`, this-device-only, not synchronizable;
+crypto §8.4). The session token is never stored. Settings that are not secret (auto-lock minutes,
+theme) are in `UserDefaults`. Unknown versions of either file are refused with a plain error.
+
 ## 5. Size and count limits
 
 | Limit | Value | Enforced by |
