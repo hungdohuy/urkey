@@ -1,8 +1,8 @@
 name: Fuzz
 
+# Manual only (owner decision, 2026-11-27): `gh workflow run fuzz.yml --ref <branch>` or
+# "Run workflow" on the Actions tab. Locally: see the fuzz command in CLAUDE.md.
 on:
-  schedule:
-    - cron: "17 3 * * *"   # nightly
   workflow_dispatch:
 
 permissions:

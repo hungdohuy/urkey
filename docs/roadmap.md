@@ -54,7 +54,7 @@ Argon2id benchmark in WASM.
 **Acceptance**
 - All vector sets in crypto §12 pass natively and in WASM (under Node).
 - The independent Python script reproduces every vector byte-for-byte.
-- Fuzz targets for container and encoding parsers run 10 min each in CI-nightly with no crashes.
+- Fuzz targets for container and encoding parsers run 10 min each (`fuzz.yml`, started by hand since 2026-11-27) with no crashes.
 - Negative tests: tampered header/AAD/tag/truncation → `DecryptError`; params below floor rejected.
 - No secret type implements `Debug`/`Display` (compile-time test); `#![forbid(unsafe_code)]`.
 - Benchmark recorded: unlock time on an iPhone PWA and a mid-range laptop; D-10 confirmed or
@@ -67,7 +67,7 @@ Argon2id benchmark in WASM.
 |-----------|-------|
 | Vectors native + WASM | Done: 6 sets; Rust native and wasm32/Node tests pass |
 | Independent Python reproduction | Done: 102/102 checks (same author as the Rust code, see fixtures README) |
-| Fuzzing | Targets done, 60 s each locally with no findings; the 10-min nightly job is set up but has not run yet |
+| Fuzzing | Targets done, 60 s each locally with no findings; the 10-min `fuzz.yml` job is manual-only and has not run yet |
 | Negative tests | Done: every byte flip, truncation, extension, wrong revision, weak params |
 | Secret types | No `Debug`, `Display` or `Clone`, enforced by a compile-time guard; `#![forbid(unsafe_code)]`. Owner decision O-2 (2026-11-27): "no `Debug`" is the binding wording |
 | Benchmark | Native 153 ms, WASM/Node 228–319 ms. **iPhone PWA: open** (needs a real device) |

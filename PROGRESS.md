@@ -67,7 +67,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Phase | Status | Notes |
 |-------|--------|-------|
 | P0 Foundation | ✅ | Docs, ADRs, scaffolding, CI |
-| P1 Crypto core | 🟡 | Done; O-1 and O-2 decided; gate needs O-3 (review) and O-4 (iPhone timing) |
+| P1 Crypto core | 🟡 | Done; O-1 and O-2 decided; gate needs O-3 (review), O-4 (iPhone timing) and one manual 10-min fuzz run (`gh workflow run fuzz.yml`) |
 | P2 Local vault + web UI | 🟡 | Implemented and tested; gate needs O-3, O-12, the canary test |
 | P3 Server, auth, devices | 🟡 | Implemented; prelogin timing to measure on a deployed Worker |
 | P4 Sync | 🟡 | Implemented, 10,000-scenario simulation; D1 parallel-push stress test after deploy |
@@ -170,7 +170,8 @@ Newest first. One short entry per session: what changed, where it stopped.
 
 - **2026-11-27 (m)** — Playwright Chromium installed on the Mac; all 15 browser tests pass on the refactor. At the owner's
   request CI now runs only on demand (manual dispatch, `[ci]` in the commit message, or a `ci` PR label); concurrency
-  moved to the jobs so skipped runs cancel nothing. The nightly fuzz workflow is unchanged.
+  moved to the jobs so skipped runs cancel nothing. The fuzz workflow is manual-only too (no nightly schedule); the
+  P1 gate still needs one 10-min run of it (`gh workflow run fuzz.yml`).
 - **2026-11-27 (l)** — N1 part 1: new `crates/client-core` (the `Core` session moved out of `wasm-bindings`
   unchanged apart from a typed `CoreError` and integer arguments); `wasm-bindings` is a thin wrapper with an identical
   JS API (checked by diffing the generated `.d.ts`). macOS CI job now tests `client-core`. After installing Playwright's Chromium, all 15 Playwright tests
