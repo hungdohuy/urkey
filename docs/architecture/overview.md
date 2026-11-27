@@ -58,7 +58,7 @@ flowchart LR
 | `apple` | `apps/apple` | Swift (SwiftUI) | V1.1 native macOS + iOS apps and the iOS AutoFill extension (ADRs 0019–0023). Not created yet. |
 
 Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`client-core`, `cli`, `ssh-agent`};
-`client-core` ← `wasm-bindings` (and `apple-ffi` in V1.1, ADR 0019).
+`client-core` ← {`wasm-bindings`, `apple-ffi`} (ADR 0019).
 `crypto-core` must not depend on any other workspace crate.
 
 ## 4. Key hierarchy (conceptual)

@@ -10,7 +10,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | | |
 |--|--|
 | Last updated | 2026-11-27 (j) |
-| Current phase | **V1.1 — native macOS and iOS apps** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
+| Current phase | **V1.1 — native macOS and iOS apps (N0, N1 done; N2 macOS app next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
@@ -20,15 +20,18 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 ## Resume here (next steps, in order)
 
-**V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 done):
-1. **N1 part 1 ✅** (2026-11-27): `Core` lives in `crates/client-core`; `wasm-bindings` is a thin
-   wrapper with identical `.d.ts` signatures. Verified on the Mac: Rust, web/Worker unit, WASM
-   vectors, reproducible build, CLI e2e and all 15 Playwright tests (incl. canary + production).
-2. **Owner:** install the full Xcode app on the Mac (O-17); then `rustup target add
-   aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-darwin`.
-3. **N1 part 2 (needs Xcode):** `crates/apple-ffi` (UniFFI), `scripts/apple.sh` (xcframework),
-   `apps/apple/UrkeyCore` Swift package with vector tests, CI `xcodebuild test`; then N2 (macOS app).
-4. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
+**V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 and N1 done):
+1. **N1 ✅** (2026-11-27): `Core` lives in `crates/client-core`; `wasm-bindings` and the new
+   `crates/apple-ffi` (UniFFI) are thin wrappers. `scripts/apple.sh` builds the xcframework;
+   `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
+   `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
+2. **N2 — macOS app** (ADR 0020), next: Xcode project `apps/apple/Urkey.xcodeproj` (SwiftUI,
+   macOS first) on `UrkeyCore`; then the `UrkeyKit` package (Keychain store, HTTP client, sync
+   loop, auto-lock) with tests, then screens per `docs/ux/`. Needs design thinking first (UrkeyKit
+   API, how the app persists the sync state and signs with the device key); write that down
+   before coding.
+3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
+   Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
    test data only until M2, nothing deployed without the owner.
 
@@ -58,7 +61,6 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | O-9 | Arrange the independent security review | Required before real credentials (M2) | crypto spec §13, threat model §6/§9a |
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
-| O-17 | Install the full Xcode app on the Mac | Needed to build any Swift (N1 onward) | — |
 | O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
@@ -171,9 +173,10 @@ Newest first. One short entry per session: what changed, where it stopped.
 - **2026-11-27 (n)** — N1 part 2 started: `crates/apple-ffi` (UniFFI 0.33.0, MPL-2.0 exception for the uniffi crates in
   `deny.toml`, owner decision), `scripts/apple.sh build|test` (xcframework for macOS/iOS/simulator + Swift bindings; uses
   `DEVELOPER_DIR` if `xcode-select` points at the CLT), Swift package `apps/apple/UrkeyCore` with 4 tests (Secret Key
-  vectors, RFC 6238, create/write/reveal/lock) passing on macOS. **Left:** run the tests on the iOS simulator
-  (`scripts/apple.sh test`), `scripts/dev.sh check` with the new crate, CI macOS job for the Swift package, docs
-  (CLAUDE.md layout/commands), then N2.
+  vectors, RFC 6238, create/write/reveal/lock) passing on macOS. Then also verified: the 4 tests pass
+  on the iOS simulator (`scripts/dev.sh apple` / `scripts/apple.sh test`), full `scripts/dev.sh check` green with the new
+  crate (15 Playwright tests), macOS CI job now runs clippy/tests for `apple-ffi` and the Swift tests (not yet run on
+  GitHub: the runner needs an Xcode with the 26 SDKs), CLAUDE.md updated. N1 done; next is N2 (macOS app).
 - **2026-11-27 (m)** — Playwright Chromium installed on the Mac; all 15 browser tests pass on the refactor. At the owner's
   request CI now runs only on demand (manual dispatch, `[ci]` in the commit message, or a `ci` PR label); concurrency
   moved to the jobs so skipped runs cancel nothing. The fuzz workflow is manual-only too (no nightly schedule); the

@@ -8,6 +8,7 @@
 #   scripts/dev.sh e2e              end to end: CLI + agent + sshd, then Playwright (dev + production)
 #   scripts/dev.sh check            everything CI runs: test + deny + audit + builds + reproducibility + e2e
 #   scripts/dev.sh cli -- <args>    run `urk` against the local API with a throwaway profile
+#   scripts/dev.sh apple            macOS only: Swift package tests on macOS + iOS simulator (scripts/apple.sh test)
 #   scripts/dev.sh stop             stop servers left on :8787 / :5173 / :4173
 #   scripts/dev.sh doctor           show which tools are present
 #
@@ -251,6 +252,11 @@ cmd_cli() {
   exec "$ROOT/target/debug/urk" "$@"
 }
 
+cmd_apple() {
+  [[ "$(uname)" == Darwin ]] || die "the Apple build needs macOS"
+  "$ROOT/scripts/apple.sh" test --debug
+}
+
 cmd_stop() {
   local p
   for p in "$API_PORT" "$WEB_PORT" "$PREVIEW_PORT"; do
@@ -270,6 +276,7 @@ case "$cmd" in
   preview) cmd_preview "$@" ;;
   test) cmd_test ;;
   e2e) cmd_e2e ;;
+  apple) cmd_apple ;;
   check) cmd_check ;;
   cli) trap - EXIT; cmd_cli "$@" ;;
   stop) cmd_stop ;;

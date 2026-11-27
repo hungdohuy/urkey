@@ -82,12 +82,13 @@ Never silently change an accepted ADR — propose a superseding one.
 
 ```text
 apps/web/              React + TS PWA (Vite)
-apps/apple/            V1.1 native macOS + iOS apps (SwiftUI, ADR 0020); not created yet
+apps/apple/            V1.1 native macOS + iOS apps (ADR 0020); so far the UrkeyCore Swift package
 crates/crypto-core/    KDF, AEAD, envelopes — no I/O, no workspace deps
 crates/vault-core/     items, TOTP, generator, SSH key parsing
 crates/sync-core/      sync state machine (storage/HTTP injected)
 crates/client-core/    platform-neutral client session (Core) shared by web and native (ADR 0019)
 crates/wasm-bindings/  thin WASM wrapper over client-core for apps/web
+crates/apple-ffi/      UniFFI (Swift) wrapper over client-core for the Apple apps (ADR 0019)
 crates/cli/            `urk` binary (package `urkey-cli`)
 crates/ssh-agent/      agent protocol server
 cloud/workers/api/     Cloudflare Worker (cloudflare.config.ts) + D1 migrations; selfhost/ server
@@ -98,7 +99,7 @@ tests/integration/     cross-component tests
 ```
 
 Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`client-core`, `cli`, `ssh-agent`};
-`client-core` ← `wasm-bindings` (and `apple-ffi` in V1.1, ADR 0019).
+`client-core` ← {`wasm-bindings`, `apple-ffi`} (ADR 0019).
 
 ## Toolchain
 
@@ -155,6 +156,10 @@ pnpm --filter api dev            # cf dev on :8787, local D1; GET /v1/health
 pnpm --filter api build          # cf build
 pnpm --filter api migrate:local  # cf d1 migrations apply <local id> --local
 cargo run -p urkey-cli -- --version   # the `urk` binary
+
+# Apple (macOS only, full Xcode; ADR 0019/0020)
+scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
+scripts/apple.sh test [--debug]    # build, then Swift package tests on macOS + an iOS simulator
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume

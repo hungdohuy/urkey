@@ -97,6 +97,9 @@ jobs:
       - name: Install pinned Rust toolchain (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy -p client-core -p urkey-cli -p ssh-agent --all-targets -- -D warnings
-      - run: cargo test -p vault-core -p sync-core -p client-core -p ssh-agent -p urkey-cli
+      - run: cargo clippy -p client-core -p apple-ffi -p urkey-cli -p ssh-agent --all-targets -- -D warnings
+      - run: cargo test -p vault-core -p sync-core -p client-core -p apple-ffi -p ssh-agent -p urkey-cli
       - run: cargo build --release -p urkey-cli && ./target/release/urk --version
+      # Swift package tests (ADR 0019/0020): macOS and the iOS simulator. Needs an Xcode with the
+      # macOS/iOS 26 SDKs; if the runner image is older, pick one with `sudo xcode-select -s`.
+      - run: scripts/apple.sh test --debug
