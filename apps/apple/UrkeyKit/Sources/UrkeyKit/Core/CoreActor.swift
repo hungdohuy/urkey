@@ -98,6 +98,37 @@ public actor CoreActor {
         }
     }
 
+    // MARK: biometric unlock (crypto §8.4, biometric-unlock.md §2)
+
+    /// True for a password session; false when locked or unlocked by biometrics (vault only).
+    public var hasPasswordSession: Bool { core.hasPasswordSession() }
+
+    /// Seals the vault key under a **new** biometric unlock key (design C-1). Only right after a
+    /// password unlock: a vault-only or locked core throws `passwordRequired` or `locked`. The key
+    /// in the result is the only copy; store it in the biometry-gated item and drop the result.
+    public func sealBiometric(now: Date, bootTime: UInt64) throws -> BiometricSealResult {
+        var seal = try call {
+            try core.sealBiometric(nowUnix: Self.seconds(now), bootTimeUnix: bootTime)
+        }
+        defer { seal.unlockKey.resetBytes(in: 0..<seal.unlockKey.count) }
+        return BiometricSealResult(
+            wrap: seal.wrap, notAfter: Self.seconds(now) + BiometricPolicy.retentionSeconds,
+            bootTime: bootTime, unlockKey: SecretBytes(seal.unlockKey))
+    }
+
+    /// Unlocks into a vault-only session. Every failure of the key, the wrap or its time and boot
+    /// checks is `couldNotUnlock`, so nothing says which check failed (crypto §10).
+    public func unlockBiometric(key: SecretBytes, wrap: Data, now: Date, bootTime: UInt64) throws {
+        try call {
+            try key.withData { buk in
+                try core.unlockBiometric(
+                    unlockKey: buk, wrap: wrap, nowUnix: Self.seconds(now), bootTimeUnix: bootTime)
+            }
+        }
+    }
+
+    private static func seconds(_ date: Date) -> UInt64 { UInt64(max(date.timeIntervalSince1970, 0)) }
+
     /// Stops saving the sync state while a keyset change waits for the user to unlock again.
     public func suspendPersistence() { persistSuspended = true }
 

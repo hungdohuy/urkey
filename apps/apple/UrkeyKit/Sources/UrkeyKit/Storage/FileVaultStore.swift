@@ -5,7 +5,9 @@ import Foundation
 /// - `profile.json`: `Profile`, versioned.
 /// - `sync.json`: line 1 is `{"format":"urkey-sync","version":1}`, line 2 is the core's JSON verbatim.
 ///
-/// Both hold only public data and ciphertext. Writes are atomic (temp file and rename), so a
+/// - `biometric-unlock.bin`: the biometric VMK wrap (container kind 0x08), ciphertext only.
+///
+/// All hold only public data and ciphertext. Writes are atomic (temp file and rename), so a
 /// reader (the iOS AutoFill extension later, ADR 0022) sees the old or the new file, never half of
 /// one. The directory is mode 0700 and the files 0600; on iOS they also use file protection.
 public final class FileVaultStore: VaultStore, @unchecked Sendable {
@@ -16,6 +18,7 @@ public final class FileVaultStore: VaultStore, @unchecked Sendable {
     private let lock = NSLock()
     private var profileURL: URL { directory.appendingPathComponent("profile.json") }
     private var syncURL: URL { directory.appendingPathComponent("sync.json") }
+    private var wrapURL: URL { directory.appendingPathComponent("biometric-unlock.bin") }
 
     /// `directory` is created on first write. See `VaultContainer.defaultDirectory`.
     public init(directory: URL) {
@@ -68,17 +71,27 @@ public final class FileVaultStore: VaultStore, @unchecked Sendable {
         try lock.withLock { try write(data, to: profileURL) }
     }
 
+    // MARK: biometric wrap
+
+    public func readBiometricWrap() throws -> Data? { try lock.withLock { try read(wrapURL) } }
+
+    public func writeBiometricWrap(_ wrap: Data) throws { try lock.withLock { try write(wrap, to: wrapURL) } }
+
+    public func deleteBiometricWrap() throws { try lock.withLock { try remove(wrapURL) } }
+
     public func deleteAll() throws {
         try lock.withLock {
-            for url in [profileURL, syncURL] {
-                do {
-                    try FileManager.default.removeItem(at: url)
-                } catch let e as NSError where e.domain == NSCocoaErrorDomain && e.code == NSFileNoSuchFileError {
-                    continue
-                } catch {
-                    throw UrkeyError.invalid("storage")
-                }
-            }
+            for url in [profileURL, syncURL, wrapURL] { try remove(url) }
+        }
+    }
+
+    private func remove(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let e as NSError where e.domain == NSCocoaErrorDomain && e.code == NSFileNoSuchFileError {
+            return
+        } catch {
+            throw UrkeyError.invalid("storage")
         }
     }
 

@@ -60,3 +60,54 @@ func hostedDebugFallbackUsesTheLoginKeychainAndCleansUp() throws {
     try store.delete(name)
     #expect(try store.read(name) == nil)
 }
+
+// MARK: biometric unlock key item (N5.4, biometric-unlock.md §3.1, crypto §8.4)
+
+private let biometricGroup = (Bundle.main.object(forInfoDictionaryKey: "URKEY_KEYCHAIN_GROUP") as? String)
+    .flatMap { $0.isEmpty || $0.contains("$(") ? nil : $0 }
+
+/// Whether this host accepts a `WhenPasscodeSetThisDeviceOnly` + `.biometryCurrentSet` item at all.
+/// A build without a team id (macOS ad hoc) or a simulator without a passcode may refuse it; then
+/// the attribute test below is skipped with this reason and the check stays an owner/device row
+/// (biometric-unlock.md §6). A skipped test is not a pass.
+private let biometricItemsUsable: Bool = {
+    let store = KeychainBiometricKeyStore(
+        service: "dev.urkey.tests.probe.\(UUID().uuidString)", accessGroup: biometricGroup)
+    defer { try? store.delete(accountId: "PROBE") }
+    return (try? store.store(SecretBytes(Data([1])), accountId: "PROBE")) != nil
+}()
+
+@Test(.enabled(
+    if: biometricItemsUsable,
+    "this host refuses biometric access-control items (no team id, or no passcode set): owner/device-only check"))
+func hostedBiometricKeyItemIsBiometryBoundThisDeviceOnlyAndNotSynchronizable() async throws {
+    let store = KeychainBiometricKeyStore(
+        service: "dev.urkey.tests.biometric.\(UUID().uuidString)", accessGroup: biometricGroup)
+    defer { try? store.delete(accountId: "TESTACCOUNT") }
+
+    try store.store(SecretBytes(Data(repeating: 7, count: 32)), accountId: "TESTACCOUNT")
+    #expect(try store.exists(accountId: "TESTACCOUNT"), "a non-prompting existence check sees it")
+    let attributes = try #require(try store.attributes(accountId: "TESTACCOUNT"))
+    #expect(attributes[kSecAttrAccount as String] as? String == "buk:TESTACCOUNT")
+    #expect(attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly as String)
+    #expect(attributes[kSecAttrAccessControl as String] != nil, "biometric access control is set")
+    #expect((attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == false)
+    if let biometricGroup {
+        #expect(attributes[kSecAttrAccessGroup as String] as? String == biometricGroup)
+    }
+    // Replaced, not duplicated; deleting needs no authentication.
+    try store.store(SecretBytes(Data(repeating: 8, count: 32)), accountId: "TESTACCOUNT")
+    try store.delete(accountId: "TESTACCOUNT")
+    #expect(try !store.exists(accountId: "TESTACCOUNT"))
+}
+
+/// Without a team id there is no legacy-keychain fallback: the store says "unavailable" and stores
+/// nothing (Q-N5-9).
+@Test(.enabled(if: !keychainUsable, "only meaningful in a build without a team id"))
+func hostedBiometricKeyStoreWithoutATeamIdReportsUnavailableAndStoresNothing() throws {
+    let store = KeychainBiometricKeyStore(service: "dev.urkey.tests.biometric.\(UUID().uuidString)")
+    #expect(throws: BiometricError.unavailable) {
+        try store.store(SecretBytes(Data(repeating: 1, count: 32)), accountId: "TESTACCOUNT")
+    }
+    #expect(try !store.exists(accountId: "TESTACCOUNT"))
+}

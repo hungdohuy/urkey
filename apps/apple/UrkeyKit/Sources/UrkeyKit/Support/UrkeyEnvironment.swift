@@ -16,6 +16,11 @@ public struct UrkeyEnvironment: Sendable {
     public var platform: String
     /// Cheap key derivation for tests and debug builds (never in release builds).
     public var fastKDF: Bool
+    /// Biometric unlock (R-MAC-3, R-IOS-5). The defaults are "unavailable", so existing call sites
+    /// and tests are unchanged until a platform supplies real parts.
+    public var biometrics: any BiometricAuthenticating
+    public var biometricKeys: any BiometricKeyStore
+    public var bootTime: any BootTimeSource
 
     public init(
         secrets: any SecretStore,
@@ -26,7 +31,10 @@ public struct UrkeyEnvironment: Sendable {
         apiOrigin: String,
         clientVersion: String,
         platform: String = APIClient.platform,
-        fastKDF: Bool = false
+        fastKDF: Bool = false,
+        biometrics: any BiometricAuthenticating = UnavailableBiometrics(),
+        biometricKeys: any BiometricKeyStore = UnavailableBiometricKeyStore(),
+        bootTime: any BootTimeSource = SystemBootTime()
     ) {
         self.secrets = secrets
         self.vault = vault
@@ -37,6 +45,9 @@ public struct UrkeyEnvironment: Sendable {
         self.clientVersion = clientVersion
         self.platform = platform
         self.fastKDF = fastKDF
+        self.biometrics = biometrics
+        self.biometricKeys = biometricKeys
+        self.bootTime = bootTime
     }
 
     func api(origin: String? = nil) -> APIClient {

@@ -23,11 +23,21 @@ public struct Profile: Codable, Sendable, Equatable {
     /// This device was removed from the account (`401 device_revoked`). Persisted so the AutoFill
     /// extension can refuse without network (ios-app.md §6.6). Absent in older files: `false`.
     public var revoked: Bool
+    /// The user turned biometric unlock on (R-MAC-3, R-IOS-5). The setting outlives an expired wrap.
+    /// Absent in older files: `false`.
+    public var biometricUnlock: Bool
+    /// Non-secret pre-check copy of the wrap's `not_after` and `boot_time` (ADR 0024): lets the app
+    /// see that a wrap is dead without a biometric prompt. The values sealed inside the wrap stay
+    /// authoritative; editing these can only cause an early password request or an extra prompt.
+    /// Absent when there is no wrap and in older files.
+    public var biometricNotAfter: UInt64?
+    public var biometricBootTime: UInt64?
 
     public init(
         accountId: String, email: String, deviceId: String, deviceName: String, apiOrigin: String,
         account: JSONValue? = nil, pendingAccount: JSONValue? = nil,
-        kitConfirmed: Bool = false, needsSecretKey: Bool = false, revoked: Bool = false
+        kitConfirmed: Bool = false, needsSecretKey: Bool = false, revoked: Bool = false,
+        biometricUnlock: Bool = false, biometricNotAfter: UInt64? = nil, biometricBootTime: UInt64? = nil
     ) {
         self.version = Profile.currentVersion
         self.accountId = accountId
@@ -40,6 +50,9 @@ public struct Profile: Codable, Sendable, Equatable {
         self.kitConfirmed = kitConfirmed
         self.needsSecretKey = needsSecretKey
         self.revoked = revoked
+        self.biometricUnlock = biometricUnlock
+        self.biometricNotAfter = biometricNotAfter
+        self.biometricBootTime = biometricBootTime
     }
 
     public init(from decoder: any Decoder) throws {
@@ -55,6 +68,9 @@ public struct Profile: Codable, Sendable, Equatable {
         kitConfirmed = try c.decode(Bool.self, forKey: .kitConfirmed)
         needsSecretKey = try c.decode(Bool.self, forKey: .needsSecretKey)
         revoked = try c.decodeIfPresent(Bool.self, forKey: .revoked) ?? false
+        biometricUnlock = try c.decodeIfPresent(Bool.self, forKey: .biometricUnlock) ?? false
+        biometricNotAfter = try c.decodeIfPresent(UInt64.self, forKey: .biometricNotAfter)
+        biometricBootTime = try c.decodeIfPresent(UInt64.self, forKey: .biometricBootTime)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -67,6 +83,9 @@ public struct Profile: Codable, Sendable, Equatable {
         case kitConfirmed = "kit_confirmed"
         case needsSecretKey = "needs_secret_key"
         case revoked
+        case biometricUnlock = "biometric_unlock"
+        case biometricNotAfter = "biometric_not_after"
+        case biometricBootTime = "biometric_boot_time"
     }
 
     /// The cached account state as the JSON text the core's `set_account` expects.

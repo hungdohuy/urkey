@@ -7,6 +7,9 @@ public enum UrkeyError: Error, Equatable, Sendable {
     /// One message for a wrong password, a wrong Secret Key and a damaged envelope.
     case couldNotUnlock
     case secretKeyMissing
+    /// A biometric (vault-only) session was asked for something that needs the master password:
+    /// a key change, export or the Secret Key. Not secret; the app asks for the password once.
+    case passwordRequired
     /// One message for every reason a sign-in was refused (wrong email, Secret Key or password).
     case signInFailed
     case network
@@ -38,6 +41,7 @@ public enum UrkeyError: Error, Equatable, Sendable {
         switch error.code {
         case "locked": self = .locked
         case "decrypt": self = .couldNotUnlock
+        case "password_required": self = .passwordRequired
         default: self = .invalid(error.code)
         }
     }

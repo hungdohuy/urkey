@@ -9,7 +9,15 @@ public protocol VaultStore: Sendable {
     func writeSync(_ json: String) throws
     func readProfile() throws -> Profile?
     func writeProfile(_ profile: Profile) throws
-    /// Removes the profile and the sync state (sign-out). Missing files are not an error.
+    /// The biometric VMK wrap (container kind 0x08, ciphertext), or `nil` if there is none. Never
+    /// uploaded or synced (biometric-unlock.md §3.2).
+    func readBiometricWrap() throws -> Data?
+    /// Replaces the wrap atomically.
+    func writeBiometricWrap(_ wrap: Data) throws
+    /// Missing is not an error.
+    func deleteBiometricWrap() throws
+    /// Removes the profile, the sync state and the biometric wrap (sign-out). Missing files are not
+    /// an error.
     func deleteAll() throws
 }
 
@@ -18,6 +26,7 @@ public final class InMemoryVaultStore: VaultStore, @unchecked Sendable {
     private let lock = NSLock()
     private var sync: String?
     private var profile: Profile?
+    private var biometricWrap: Data?
     private var writeCount = 0
     /// How many times `writeSync` was called (tests).
     public var writes: Int { lock.withLock { writeCount } }
@@ -30,10 +39,17 @@ public final class InMemoryVaultStore: VaultStore, @unchecked Sendable {
 
     public func writeProfile(_ profile: Profile) throws { lock.withLock { self.profile = profile } }
 
+    public func readBiometricWrap() throws -> Data? { lock.withLock { biometricWrap } }
+
+    public func writeBiometricWrap(_ wrap: Data) throws { lock.withLock { biometricWrap = wrap } }
+
+    public func deleteBiometricWrap() throws { lock.withLock { biometricWrap = nil } }
+
     public func deleteAll() throws {
         lock.withLock {
             sync = nil
             profile = nil
+            biometricWrap = nil
         }
     }
 

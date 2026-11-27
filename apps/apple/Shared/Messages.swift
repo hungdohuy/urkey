@@ -24,6 +24,7 @@ extension UrkeyError {
         switch self {
         case .couldNotUnlock: "Couldn't unlock. Check your master password."
         case .signInFailed: "Couldn't sign in. Check your email, Secret Key and master password."
+        case .passwordRequired: "Enter your master password to continue."
         case .secretKeyMissing: "Enter your new Secret Key to continue."
         case .network: "No connection. Check your internet and try again."
         case .rateLimited: "Too many attempts. Wait a minute and try again."

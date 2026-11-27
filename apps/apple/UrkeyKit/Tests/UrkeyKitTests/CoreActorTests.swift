@@ -106,6 +106,7 @@ private func editable(_ json: String) throws -> EditableItem {
 @Test func coreErrorsMapToCodesWithoutValues() {
     #expect(UrkeyError(CoreError.Failed(code: "locked")) == .locked)
     #expect(UrkeyError(CoreError.Failed(code: "decrypt")) == .couldNotUnlock)
+    #expect(UrkeyError(CoreError.Failed(code: "password_required")) == .passwordRequired)
     #expect(UrkeyError(CoreError.Failed(code: "read_only")) == .invalid("read_only"))
     #expect(UrkeyError(CoreError.Failed(code: "invalid: no account")) == .invalid("invalid: no account"))
 }

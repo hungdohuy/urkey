@@ -91,6 +91,149 @@ private func json(_ s: String) throws -> Any {
     }
 }
 
+// MARK: biometric unlock (crypto §8.4, design §2.3)
+
+private func unhex(_ s: String) -> Data {
+    var out = Data()
+    var index = s.startIndex
+    while index < s.endIndex {
+        let next = s.index(index, offsetBy: 2)
+        out.append(UInt8(s[index..<next], radix: 16)!)
+        index = next
+    }
+    return out
+}
+
+private func b64url(_ d: Data) -> String {
+    d.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+}
+
+private let bioDevice = #"{"device_id":"AAAAAAAAAAAAAAAAAAAAAA","device_pk":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"test","platform":"macos-app","client_version":"0.0.0"}"#
+
+/// A password-unlocked core with the account state a signed-in app has cached. `edit` changes the
+/// state's ids first (the vector test uses it to match the fixture's context).
+private func passwordCore(deviceId: String = "AAAAAAAAAAAAAAAAAAAAAA", edit: ([String: Any]) -> [String: Any] = { $0 })
+    throws -> Core
+{
+    let core = Core(deviceId: deviceId)
+    let created = try core.createAccount(
+        email: "bio@example.test", password: Data("test-only password".utf8), deviceJson: bioDevice, fastKdf: true)
+    let request = try #require(try json(created.requestJson) as? [String: Any])
+    var payload = Data()
+    var text = try #require(request["payload"] as? String).replacingOccurrences(of: "-", with: "+")
+        .replacingOccurrences(of: "_", with: "/")
+    while text.count % 4 != 0 { text += "=" }
+    payload = try #require(Data(base64Encoded: text))
+    var state = try #require(try JSONSerialization.jsonObject(with: payload) as? [String: Any])
+    state["keyset_version"] = 1
+    state["vault_seq"] = 0
+    state["min_client_version"] = "0.0.0"
+    let edited = edit(state)
+    try core.setAccount(accountJson: String(decoding: try JSONSerialization.data(withJSONObject: edited), as: UTF8.self))
+    return core
+}
+
+private let bioNow: UInt64 = 1_800_000_000
+private let bioBoot: UInt64 = 1_790_000_000
+
+/// Seal, lock, unlock through the binding, and the uniform refusals (R-NAT-2: the only key that
+/// leaves the core is the one-time unlock key).
+@Test func biometricSealLockUnlockRoundTrip() throws {
+    let core = try passwordCore()
+    let item = #"{"schema":1,"type":"login","title":"Example","fields":{"username":"alice","password":"test-only-pw","urls":[{"url":"https://example.com","label":"website"}]}}"#
+    let id = try core.saveItem(id: "", itemJson: item, now: "2026-11-28T10:00:00Z")
+    #expect(core.hasPasswordSession())
+    let seal = try core.sealBiometric(nowUnix: bioNow, bootTimeUnix: bioBoot)
+    #expect(seal.unlockKey.count == 32 && !seal.wrap.isEmpty)
+    core.lock()
+    #expect(!core.hasPasswordSession() && !core.isUnlocked())
+
+    func expectCode(_ code: String, _ body: () throws -> Void) {
+        do {
+            try body()
+            Issue.record("expected \(code)")
+        } catch let e as CoreError {
+            #expect(e.code == code)
+        } catch {
+            Issue.record("unexpected error type")
+        }
+    }
+    expectCode("decrypt") {   // wrong key length
+        try core.unlockBiometric(unlockKey: Data(repeating: 7, count: 31), wrap: seal.wrap, nowUnix: bioNow, bootTimeUnix: bioBoot)
+    }
+    expectCode("decrypt") {   // wrong key
+        try core.unlockBiometric(unlockKey: Data(repeating: 7, count: 32), wrap: seal.wrap, nowUnix: bioNow, bootTimeUnix: bioBoot)
+    }
+    expectCode("decrypt") {   // expired
+        try core.unlockBiometric(unlockKey: seal.unlockKey, wrap: seal.wrap, nowUnix: bioNow + 15 * 86_400, bootTimeUnix: bioBoot)
+    }
+    expectCode("decrypt") {   // restarted
+        try core.unlockBiometric(unlockKey: seal.unlockKey, wrap: seal.wrap, nowUnix: bioNow, bootTimeUnix: bioBoot + 1)
+    }
+    #expect(!core.isUnlocked())
+
+    try core.unlockBiometric(unlockKey: seal.unlockKey, wrap: seal.wrap, nowUnix: bioNow + 86_400, bootTimeUnix: bioBoot)
+    #expect(core.isUnlocked() && !core.hasPasswordSession())
+    #expect(try core.revealField(id: id, field: "password") == "test-only-pw")
+    // A vault-only session refuses everything that needs the password-derived keys.
+    expectCode("password_required") { _ = try core.secretKeyText() }
+    expectCode("password_required") { _ = try core.exportVault(nowMs: 0) }
+    expectCode("password_required") { _ = try core.sealBiometric(nowUnix: bioNow, bootTimeUnix: bioBoot) }
+    expectCode("password_required") {
+        _ = try core.stepupRequest(operation: "x", payloadJson: "{}", challengeId: "", nonce: "")
+    }
+    #expect(core.isUnlocked(), "a refusal leaves the session as it was")
+    core.lock()
+    expectCode("locked") { _ = try core.sealBiometric(nowUnix: bioNow, bootTimeUnix: bioBoot) }
+}
+
+/// The kind 0x08 vector opens through the Swift binding exactly as the Rust and Python checks say
+/// (R-NAT-3): the crypto cases and the time/boot policy cases of `biometric-unlock.json`.
+@Test func biometricVectorsThroughTheBinding() throws {
+    let v = try fixture("biometric-unlock.json")
+    let ctx = try #require(v["context"] as? [String: String])
+    let key = unhex(try #require(v["key"] as? String))
+    let sealTime = try #require(v["seal_time"] as? UInt64)
+    let boot = try #require(v["boot_time"] as? UInt64)
+
+    func core() throws -> Core {
+        try passwordCore(deviceId: b64url(unhex(ctx["device_id"]!))) { state in
+            var s = state
+            s["account_id"] = b64url(unhex(ctx["account_id"]!))
+            s["vmk_id"] = b64url(unhex(ctx["vmk_id"]!))
+            s["kdf_salt"] = b64url(unhex(ctx["kdf_salt"]!))
+            return s
+        }
+    }
+    func opens(_ container: String, now: UInt64, boot: UInt64) throws -> Bool {
+        let c = try core()
+        c.lock()
+        do {
+            try c.unlockBiometric(unlockKey: key, wrap: unhex(container), nowUnix: now, bootTimeUnix: boot)
+            return c.isUnlocked()
+        } catch let e as CoreError {
+            #expect(e.code == "decrypt")
+            #expect(!c.isUnlocked())
+            return false
+        }
+    }
+
+    let cases = try #require(v["crypto_cases"] as? [[String: Any]])
+    let valid = try #require(cases.first { ($0["expect_crypto"] as? String) == "ok" }?["container"] as? String)
+    for c in cases {
+        let ok = (c["expect_crypto"] as? String) == "ok"
+        #expect(try opens(try #require(c["container"] as? String), now: sealTime, boot: boot) == ok, "\(c["description"] ?? "")")
+    }
+    let policy = try #require(v["policy"] as? [[String: Any]])
+    #expect(!policy.isEmpty)
+    for p in policy {
+        let ok = (p["expect"] as? String) == "ok"
+        let now = try #require(p["now"] as? UInt64), pboot = try #require(p["boot_time"] as? UInt64)
+        #expect(try opens(valid, now: now, boot: pboot) == ok, "\(p["description"] ?? "")")
+    }
+}
+
 #if os(macOS)
 import Darwin
 
