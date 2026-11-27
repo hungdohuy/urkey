@@ -86,6 +86,17 @@ impl Agent {
         true
     }
 
+    /// Title and `SHA256:` fingerprint of every loaded key, for a settings list (no key material).
+    pub fn identities(&self) -> Vec<(String, String)> {
+        self.with_keys(|keys| {
+            keys.iter()
+                .filter_map(|e| {
+                    confirm::fingerprint_of(&e.blob).map(|fp| (e.key.comment().to_owned(), fp))
+                })
+                .collect()
+        })
+    }
+
     /// Removes every key (host side; locking the vault calls this).
     pub fn clear(&self) {
         self.with_keys(|keys| keys.clear());

@@ -121,6 +121,10 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
 
     init(data: FakeData = FakeData()) { self.data = data }
 
+    /// The agent this session hands out (nil = the session has none).
+    var agent: (any SSHAgentControlling)?
+    func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { agent }
+
     // Script.
     var profileValue: Profile {
         get { lock.withLock { state.profile } }
@@ -401,4 +405,63 @@ func retainedStrings(in subject: Any, skipping skipped: Set<String> = ["app", "d
     }
     walk(subject, depth: 0)
     return found
+}
+
+
+/// An SSH agent that records what the app model asked of it.
+final class FakeSSHAgent: SSHAgentControlling, @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts = (starts: 0, stops: 0, reloads: 0)
+    private var running = false
+    private var store: [String: SSHKeySettings] = [:]
+    var startError: (any Error)?
+    var failSaving = false
+    let loaded: [(title: String, fingerprint: String)]
+
+    init(keys: [(String, String)] = [("deploy", "SHA256:aaa"), ("laptop", "SHA256:bbb")]) {
+        loaded = keys.map { (title: $0.0, fingerprint: $0.1) }
+    }
+
+    var identityAgentLine: String { "IdentityAgent \"/tmp/test.sock\"" }
+    var isRunning: Bool { lock.withLock { running } }
+    var starts: Int { lock.withLock { counts.starts } }
+    var stops: Int { lock.withLock { counts.stops } }
+    var reloads: Int { lock.withLock { counts.reloads } }
+
+    func start() async throws -> Int {
+        if let startError { throw startError }
+        lock.withLock { counts.starts += 1; running = true }
+        return loaded.count
+    }
+    func reloadKeys() async throws -> Int {
+        lock.withLock { counts.reloads += 1 }
+        return loaded.count
+    }
+    func stop() async { lock.withLock { counts.stops += 1; running = false } }
+    func keys() -> [SSHKeyInfo] {
+        lock.withLock {
+            loaded.map { SSHKeyInfo(title: $0.title, fingerprint: $0.fingerprint, settings: store[$0.fingerprint] ?? .default) }
+        }
+    }
+    func update(_ settings: SSHKeySettings, forFingerprint fingerprint: String) throws {
+        if failSaving { throw UrkeyError.invalid("save") }
+        lock.withLock { store[fingerprint] = settings }
+    }
+}
+
+private struct NoPrompt: SSHPrompter {
+    func ask(_ request: SSHRequest) async -> SSHAnswer { .deny }
+}
+private struct NoPresence: PresenceCheck {
+    func verify(reason: String) async -> Bool { false }
+}
+
+extension SSHAgentSetup {
+    /// A setup whose services are never called by the app-model tests.
+    static func forTests() -> SSHAgentSetup {
+        let settings = InMemorySSHSettingsStore()
+        return SSHAgentSetup(
+            policy: SSHConfirmPolicy(settings: settings, prompter: NoPrompt(), presence: NoPresence(), clock: ManualClock()),
+            settings: settings, namer: nil, socket: URL(fileURLWithPath: "/tmp/test.sock"))
+    }
 }

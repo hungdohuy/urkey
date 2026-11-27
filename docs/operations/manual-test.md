@@ -99,6 +99,15 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 - [ ] A **team-signed build** (copy `apps/apple/Config/Local.xcconfig.example` to `Local.xcconfig`, set your
       team id): run `scripts/apple.sh uitest`, then in Keychain Access look at the items of service
       `dev.urkey.app`: accessibility is "when unlocked, this device only" and they are not synced (R-MAC-2).
+- [ ] **SSH agent (R-SSH-5/7):** unlock, open Settings › SSH, copy the `IdentityAgent` line into a host entry of
+      `~/.ssh/config`, add an SSH key to the vault (or use one with "Offer to the SSH agent" on), then
+      `ssh <host>` from Terminal: the UrKey prompt appears without taking typing focus, names the key and
+      `ssh` (with its pid); **Deny** fails the login, **Allow** signs; "Allow for 5 minutes" skips the prompt
+      for the same key and program only. First time from Terminal macOS may ask to let it access data from
+      another app: note whether it does. A request while you do not answer for 30 s fails.
+- [ ] SSH agent with "Also require Touch ID" on: Allow asks for Touch ID; cancelling it fails the signature.
+      Lock the vault (⌘L) during a prompt: the prompt closes and the request fails; `ssh-add -l` then cannot
+      reach the agent.
 - [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
 
 ## When you're done

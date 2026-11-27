@@ -51,9 +51,20 @@ public protocol VaultSessionProviding: Sendable {
     func renameDevice(_ deviceId: String, to name: String) async throws
     func exportVault() async throws -> String
     func restoreExport(file: String, password: SecretBytes, secretKeyText: SecretBytes) async throws -> Int
+
+    /// The SSH agent host for this session (macOS app only; ADR 0023). Fakes return `nil`.
+    func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)?
+}
+
+extension VaultSessionProviding {
+    public func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { nil }
 }
 
 extension VaultSession: VaultSessionProviding {
+    public nonisolated func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? {
+        SSHAgentHost(core: core, policy: setup.policy, settings: setup.settings, namer: setup.namer, socket: setup.socket)
+    }
+
     public nonisolated var data: any VaultData { core }
 }
 

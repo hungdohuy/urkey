@@ -193,3 +193,56 @@ public final class DevicesModel {
         do { try await work() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
     }
 }
+
+
+/// Settings › SSH: the app's agent, its `~/.ssh/config` line and the per-key choices (ADR 0023).
+/// Choices are per device (design `ssh-confirm.md` §6).
+@MainActor
+@Observable
+public final class SSHAgentSettingsModel {
+    public private(set) var keys: [SSHKeyInfo] = []
+    public private(set) var identityAgentLine: String?
+    public private(set) var isRunning = false
+    public private(set) var errorMessage: String?
+
+    private unowned let app: AppModel
+
+    public init(app: AppModel) {
+        self.app = app
+        refresh()
+    }
+
+    /// Whether this build hosts an agent at all.
+    public var isAvailable: Bool { app.sshAgentSetup != nil }
+
+    public func refresh() {
+        let agent = app.sshAgent
+        keys = agent?.keys() ?? []
+        identityAgentLine = agent?.identityAgentLine
+        isRunning = agent?.isRunning ?? false
+        errorMessage = app.sshAgentError
+    }
+
+    public func setConfirmEachUse(_ on: Bool, for key: SSHKeyInfo) {
+        var settings = key.settings
+        settings.confirmEachUse = on
+        if !on { settings.requireTouchID = false }
+        save(settings, for: key)
+    }
+
+    public func setRequireTouchID(_ on: Bool, for key: SSHKeyInfo) {
+        var settings = key.settings
+        settings.requireTouchID = on && settings.confirmEachUse
+        save(settings, for: key)
+    }
+
+    private func save(_ settings: SSHKeySettings, for key: SSHKeyInfo) {
+        do {
+            try app.sshAgent?.update(settings, forFingerprint: key.fingerprint)
+            errorMessage = nil
+        } catch {
+            errorMessage = "The setting could not be saved."
+        }
+        keys = app.sshAgent?.keys() ?? keys
+    }
+}

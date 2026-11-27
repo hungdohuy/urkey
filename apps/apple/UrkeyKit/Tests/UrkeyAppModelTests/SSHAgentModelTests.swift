@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+@testable import UrkeyAppModel
+import UrkeyKit
+
+// The app model's SSH agent wiring and the Settings › SSH model (R-SSH-5; ADR 0023). Fakes only.
+
+@MainActor
+private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSHAgent? = FakeSSHAgent()) async -> (Harness, FakeSSHAgent?) {
+    let h = Harness(saved: true)
+    h.session.agent = agent
+    h.app.sshAgentSetup = setup
+    await h.app.launch()
+    h.session.setUnlocked(false)
+    let lock = LockModel(app: h.app)
+    lock.password = "test-only password"
+    await lock.unlock()
+    await settle()
+    return (h, agent)
+}
+
+@Test @MainActor func unlockingStartsTheAgentOnceAndLockingStopsIt() async {
+    let (h, agent) = await unlockedHarness()
+    let fake = try! #require(agent)
+    #expect(h.app.sshAgent != nil && fake.starts == 1 && fake.isRunning)
+    h.app.lock()
+    await h.app.waitForLock()
+    #expect(h.app.sshAgent == nil && fake.stops == 1 && !fake.isRunning, "the socket is gone while locked")
+}
+
+@Test @MainActor func aSecondUnlockStartsAFreshAgent() async {
+    let (h, agent) = await unlockedHarness()
+    let fake = try! #require(agent)
+    h.app.lock()
+    await h.app.waitForLock()
+    h.session.setUnlocked(false)
+    let lock = LockModel(app: h.app)
+    lock.password = "test-only password"
+    await lock.unlock()
+    await settle()
+    #expect(fake.starts == 2 && h.app.sshAgent != nil)
+}
+
+@Test @MainActor func withoutSetupOrAgentNothingStarts() async {
+    let (noSetup, agent) = await unlockedHarness(setup: nil)
+    #expect(noSetup.app.sshAgent == nil && agent?.starts == 0)
+    let (noAgent, _) = await unlockedHarness(agent: nil)
+    #expect(noAgent.app.sshAgent == nil && noAgent.app.sshAgentError == nil)
+    #expect(SSHAgentSettingsModel(app: noSetup.app).isAvailable == false)
+}
+
+@Test @MainActor func anAgentThatCannotStartLeavesTheVaultUsableAndSaysWhy() async {
+    let broken = FakeSSHAgent()
+    broken.startError = UrkeyError.invalid("agent socket")
+    let (h, _) = await unlockedHarness(agent: broken)
+    #expect(h.app.phase == .unlocked)
+    #expect(h.app.sshAgentError == "The SSH agent could not start.")
+    let model = SSHAgentSettingsModel(app: h.app)
+    #expect(model.errorMessage == "The SSH agent could not start.")
+}
+
+@Test @MainActor func aLocalEditReloadsTheAgentKeys() async {
+    let (h, agent) = await unlockedHarness()
+    let fake = try! #require(agent)
+    let before = fake.reloads   // the sync that follows an unlock may have reloaded already
+    h.app.localEditHappened()
+    await settle()
+    #expect(fake.reloads == before + 1)
+}
+
+@Test @MainActor func theSettingsModelListsKeysAndKeepsChoicesConsistent() async throws {
+    let (h, _) = await unlockedHarness()
+    let model = SSHAgentSettingsModel(app: h.app)
+    #expect(model.isAvailable && model.isRunning)
+    #expect(model.identityAgentLine == "IdentityAgent \"/tmp/test.sock\"")
+    #expect(model.keys.map(\.title) == ["deploy", "laptop"])
+    #expect(model.keys.allSatisfy { $0.settings == .default }, "safe defaults: confirm each use, no Touch ID")
+
+    let deploy = try #require(model.keys.first)
+    model.setRequireTouchID(true, for: deploy)
+    #expect(model.keys[0].settings == SSHKeySettings(confirmEachUse: true, requireTouchID: true))
+    model.setConfirmEachUse(false, for: model.keys[0])
+    #expect(model.keys[0].settings == SSHKeySettings(confirmEachUse: false, requireTouchID: false), "turning confirm off clears Touch ID")
+    model.setRequireTouchID(true, for: model.keys[0])
+    #expect(model.keys[0].settings.requireTouchID == false, "Touch ID needs confirm on")
+    #expect(model.keys[1].settings == .default, "the other key is untouched")
+}
+
+@Test @MainActor func aSettingThatCannotBeSavedShowsAMessage() async throws {
+    let agent = FakeSSHAgent()
+    agent.failSaving = true
+    let (h, _) = await unlockedHarness(agent: agent)
+    let model = SSHAgentSettingsModel(app: h.app)
+    model.setConfirmEachUse(false, for: try #require(model.keys.first))
+    #expect(model.errorMessage == "The setting could not be saved.")
+    #expect(model.keys[0].settings == .default)
+}

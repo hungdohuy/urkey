@@ -38,9 +38,13 @@ enum AppBootstrap {
 
         let secrets: any SecretStore
         let vault: any VaultStore
+        let sshSettings: any SSHSettingsStore
+        let sshSocket: URL?
         if testMode {
             secrets = InMemorySecretStore()
             vault = InMemoryVaultStore()
+            sshSettings = InMemorySSHSettingsStore()
+            sshSocket = try? VaultContainer.agentSocket()
         } else {
             // The shared groups exist only in a build signed with a team id (Local.xcconfig, O-18).
             let keychainGroup = Self.nonEmpty(info.object(forInfoDictionaryKey: "URKEY_KEYCHAIN_GROUP"))
@@ -51,7 +55,10 @@ enum AppBootstrap {
             let fallback = false  // a release build never falls back
             #endif
             secrets = KeychainSecretStore(accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
-            vault = FileVaultStore(directory: (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey"))
+            let directory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
+            vault = FileVaultStore(directory: directory)
+            sshSettings = FileSSHSettingsStore(directory: directory)
+            sshSocket = try? VaultContainer.agentSocket(appGroup: appGroup)
         }
 
         let environment = UrkeyEnvironment(
@@ -62,6 +69,13 @@ enum AppBootstrap {
             accounts: LiveAccounts(environment: environment),
             clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(), clock: ContinuousClock()),
             tools: CoreTools(), clock: ContinuousClock(), settings: UserDefaultsSettings())
+        // The SSH agent (ADR 0023): the prompt, Touch ID and process lookup are the app's part.
+        if let sshSocket {
+            app.sshAgentSetup = SSHAgentSetup(
+                policy: SSHConfirmPolicy(
+                    settings: sshSettings, prompter: PanelSSHPrompter(), presence: TouchIDCheck(), clock: ContinuousClock()),
+                settings: sshSettings, namer: ProcessInfoNamer(), socket: sshSocket)
+        }
         if autoLockSeconds > 0 { app.autoLockThresholdOverride = .seconds(autoLockSeconds) }
         // The AutoLock lives as long as the app model, which retains it.
         _ = app.makeAutoLock(

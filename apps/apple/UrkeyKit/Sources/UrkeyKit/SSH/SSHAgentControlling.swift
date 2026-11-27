@@ -1,0 +1,57 @@
+import Foundation
+
+/// A key the app's agent serves, with this device's settings for it.
+public struct SSHKeyInfo: Sendable, Equatable, Identifiable {
+    public var id: String { fingerprint }
+    public var title: String
+    public var fingerprint: String
+    public var settings: SSHKeySettings
+
+    public init(title: String, fingerprint: String, settings: SSHKeySettings) {
+        self.title = title
+        self.fingerprint = fingerprint
+        self.settings = settings
+    }
+}
+
+/// What the app model needs from the SSH agent host, so the models are tested with a fake and
+/// another platform can supply its own (design §1.1a). `SSHAgentHost` is the implementation.
+public protocol SSHAgentControlling: Sendable {
+    /// The line for `~/.ssh/config`.
+    var identityAgentLine: String { get }
+    var isRunning: Bool { get }
+    /// Loads the unlocked vault's agent keys and starts listening; returns the key count.
+    func start() async throws -> Int
+    func reloadKeys() async throws -> Int
+    /// Stops listening and forgets keys and grants.
+    func stop() async
+    func keys() -> [SSHKeyInfo]
+    func update(_ settings: SSHKeySettings, forFingerprint fingerprint: String) throws
+}
+
+/// The services a session needs to host the agent (built once by the app).
+public struct SSHAgentSetup: Sendable {
+    public var policy: SSHConfirmPolicy
+    public var settings: any SSHSettingsStore
+    public var namer: (any ProcessNamer)?
+    public var socket: URL
+
+    public init(policy: SSHConfirmPolicy, settings: any SSHSettingsStore, namer: (any ProcessNamer)?, socket: URL) {
+        self.policy = policy
+        self.settings = settings
+        self.namer = namer
+        self.socket = socket
+    }
+}
+
+extension SSHAgentHost: SSHAgentControlling {
+    public func keys() -> [SSHKeyInfo] {
+        lock.withLock { host?.keys() ?? [] }.map {
+            SSHKeyInfo(title: $0.title, fingerprint: $0.fingerprint, settings: settings.settings(for: $0.fingerprint))
+        }
+    }
+
+    public func update(_ new: SSHKeySettings, forFingerprint fingerprint: String) throws {
+        try settings.set(new, for: fingerprint)
+    }
+}

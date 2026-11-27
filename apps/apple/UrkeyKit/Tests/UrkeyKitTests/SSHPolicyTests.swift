@@ -244,10 +244,19 @@ private struct FixedNamer: ProcessNamer {
     await host.stop()
 }
 
+@Test func aSocketPathThatIsTooLongIsRefusedPlainly() async throws {
+    let rig = Rig([])
+    let core = CoreActor(deviceId: "AAAAAAAAAAAAAAAAAAAAAA", store: InMemoryVaultStore())
+    let long = URL(fileURLWithPath: "/tmp/" + String(repeating: "x", count: 120) + ".sock")
+    let host = SSHAgentHost(core: core, policy: rig.policy, socket: long)
+    await #expect(throws: UrkeyError.invalid("agent socket path too long")) { try await host.start() }
+}
+
 @Test func theAppAgentSocketIsNotTheCliAgentSocket() throws {
     let url = try VaultContainer.agentSocket()
-    #expect(url.lastPathComponent == "app-agent.sock")
-    #expect(url.deletingLastPathComponent().lastPathComponent == "urkey")
+    #expect(url.lastPathComponent == "urkey-agent.sock")
+    #expect(url.lastPathComponent != "agent.sock", "not the CLI agent's file")
+    #expect(url.deletingLastPathComponent().lastPathComponent == "Library")
     #if os(macOS)
     #expect(url.path.utf8.count <= 103, "fits sun_path on macOS")
     #endif

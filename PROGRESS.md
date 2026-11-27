@@ -9,12 +9,12 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (e) |
-| Current phase | **V1.1 — native macOS and iOS apps (N0, N1, N2 done; N3 SSH confirmation next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
+| Last updated | 2026-11-28 (f) |
+| Current phase | **V1.1 — native macOS and iOS apps (N0–N3 done; N4 iOS app + AutoFill next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
-| V1 requirements | 45 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment), 1 open (R-SSH-5, V1.1) |
+| V1 requirements | 46 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
 | Data | **Test data only** until M2. Nothing is deployed. |
 
@@ -26,18 +26,14 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app ✅** (2026-11-27, `docs/architecture/native-apps.md`): `scripts/apple.sh app` builds it,
-   `scripts/apple.sh uitest` runs 3 UI tests against a local Worker. Run it yourself: `scripts/dev.sh dev`, then open
+   `scripts/apple.sh uitest` runs 4 UI tests against a local Worker. Run it yourself: `scripts/dev.sh dev`, then open
    `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app` (test data only). Do the Mac checks of
-   `docs/operations/manual-test.md` §7. **Next (N3, ADR 0023):** SSH signing confirmation: a `Confirm` hook in
-   `crates/ssh-agent`, and the macOS app hosting the agent with a per-use prompt (R-SSH-5/7). Then N4 (iOS app +
-   AutoFill, ADR 0022) and N5 (biometric unlock, ADR 0021). Not done in N2: UI tests for TOTP / SSH import / Settings /
+   `docs/operations/manual-test.md` §7. **N3 (SSH confirmation, ADR 0023) ✅ 2026-11-28**
+   (`docs/architecture/ssh-confirm.md`; owner: the real-`ssh` rows of manual §7). **Next:** N4 (iOS app + AutoFill, ADR 0022)
+   and N5 (biometric unlock, ADR 0021). Not done in N2: UI tests for TOTP / SSH import / Settings /
    export, undo for delete.
 3. **Brand ✅** (2026-11-28, `docs/ux/brand.md`): the owner's UrKey logo, icons and palette are applied to the web
    app and the macOS app; user-visible text says "UrKey" (rule in `CLAUDE.md`). Owner: check the look (O-21).
-4. **N3 — SSH confirmation** (`docs/architecture/ssh-confirm.md`, approved 2026-11-28 with its defaults): **N3.1 ✅** (`Confirm` hook
-   in `crates/ssh-agent`), **N3.2 ✅** (`client-core` agent keys, `apple-ffi` `AgentHost` + Swift confirmer callback). **N3.3 ✅** (UrkeyKit
-   `SSHConfirmPolicy`, settings store, `SSHAgentHost`). Next: N3.4 (AppKit prompt panel, Touch ID check, Settings section, lock
-   wiring, UI test). The code can be written while locked; running it needs the unlocked Mac.
 5. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -70,6 +66,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
 | O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
+| O-22 | Run the SSH agent from real Terminal `ssh` (manual §7): does macOS ask Terminal for access to another app's data when it connects to the socket in the app container (an unsandboxed test process did not)? If it does, the socket should move to an App Group container (needs the team id, O-18) | R-SSH-5 usability | `docs/architecture/ssh-confirm.md` |
 | O-21 | Check the UrKey brand visually (web light/dark, macOS app, Dock icon) and, if you want sharper icons, add a 1024 px or vector master and rerun `scripts/brand/icons.sh` (today's icons are scaled up from about 300 px of the brand sheet). Also rerun `scripts/apple.sh uitest` while the screen is unlocked (2026-11-28 it could not activate the app: screen locked) | Visual check is yours (no UI capture); brand.md §2 | `docs/ux/brand.md` |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
@@ -145,7 +142,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-SSH-2 | SSH agent on a Unix socket | 🟡 | `cli_e2e.sh` with real sshd on Linux and (2026-11-27) on a real Mac; launchd install still to check (O-6) |
 | R-SSH-3 | Keys only while unlocked | ✅ | `cli_e2e.sh`: ssh fails after `urk lock` |
 | R-SSH-4 | CLI commands | ✅ | `urk init/account/login/unlock/lock/status/sync/item/ssh/device/agent/export/restore/forget` |
-| R-SSH-5 (S) | Per-use signing confirmation | ⬜ | V1.1 stage N3 (ADR 0023, accepted) |
+| R-SSH-5 (S) | Per-use signing confirmation | ✅ (almost) | V1.1 N3: Rust + Swift tests, UI test (prompt Deny/Allow/lock); manual: real `ssh` (§7) |
 
 ### Security
 | ID | Requirement | Status | Evidence |
@@ -175,30 +172,16 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-NAT-1 | ✅ | `client-core` shared by `wasm-bindings` and `apple-ffi`; web e2e unchanged and green |
 | R-NAT-2 | ✅ | `apple-ffi` has no function returning a VMK, DEK, KEK or key; secrets go in as bytes; `reveal` is the only path out for a concealed value |
 | R-NAT-3 | ✅ | Swift tests open the Secret Key vectors and RFC 6238 through the core, on macOS and the iOS simulator |
-| R-MAC-1 | ✅ (almost) | 3 UI tests + unit/e2e tests: create, sign in, recover, unlock, list/search/sort, view, edit, generator, delete, key changes, devices, export/restore. Gaps: TOTP / SSH import / Settings UI tests, undo for delete |
+| R-MAC-1 | ✅ (almost) | 4 UI tests + unit/e2e tests: create, sign in, recover, unlock, list/search/sort, view, edit, generator, delete, key changes, devices, export/restore. Gaps: TOTP / SSH import / Settings UI tests, undo for delete |
 | R-MAC-2 | 🟡 | Keychain store with the required attributes, tested for failure modes and the debug fallback. **Attribute test needs a team-signed build** (O-18): it skips without one |
 | R-MAC-3 | ⬜ | N5 (ADR 0021) |
 | R-MAC-4 | ✅ | Unit tests for every trigger; UI test: real idle auto-lock; manual: sleep / screen lock / user switch (§7 of the manual checklist) |
 | R-MAC-5 | ✅ (almost) | Unit tests of the clear logic and the `NSPasteboard` adapter, UI test of the copy toast. Manual: a clipboard manager skipping concealed copies |
-| R-SSH-5/7 | ⬜ | N3 (ADR 0023) |
+| R-SSH-5/7 | ✅ (almost) | N3 (ADR 0023): `Confirm` hook, hosted agent, prompt naming the key and the requesting program (pid + `proc_pidpath`), UI test; manual: real `ssh` and Touch ID (§7) |
 | R-IOS-1…6 | ⬜ | N4 / N5 |
 | R-REL-1 | 🟡 | CI macOS job builds, tests and builds the app; UI tests on request; **not run on GitHub yet** |
 | R-REL-2 | ⏸ | Owner: Apple account, signing, TestFlight (N6) |
 | R-REL-3 | ✅ | No third-party Swift packages; UniFFI (MPL-2.0) is the only new dependency family |
-
-## Waiting for the unlocked Mac (log, 2026-11-28)
-
-The Mac was locked from the brand work onward, so nothing that drives the app UI ran. When it is unlocked, tell me
-"resume" and I run these in order (none needs the owner beyond unlocking):
-
-1. `scripts/apple.sh uitest`: the 3 existing UI tests against the new brand/strings (identifiers `welcome.title`,
-   `vault.title`, `lock.title` were kept, but the sidebar title is now inside an `HStack`, so check it still resolves).
-2. After N3.4: one new UI test (agent prompt answered by a button click) and the N3.4 app build.
-3. Verify Q-N3-4 on the real app: the sandboxed app binds its agent socket and an unsandboxed `ssh` can connect; see
-   what `proc_pidpath` returns under the sandbox.
-4. Owner-only, any time: the visual check of the brand (O-21) and the manual checklist rows for ssh prompts (§7).
-
-Not blocked by the lock: writing N3.4 code (it can be built and unit-tested), docs, Rust and package tests (debug profile).
 
 ## Other open items
 
@@ -215,6 +198,11 @@ Not blocked by the lock: writing N3.4 code (it can be built and unit-tested), do
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-28 (f)** — Unlocked Mac: the 3 UI tests pass with the brand. N3.4 built: prompt panel, Touch ID, Settings ›
+  SSH, app-model wiring (`SSHAgentSettingsModel`), `SSHAgentUITests` (prompt Deny/Allow, lock with a pending request);
+  4 UI tests, `apple.sh test --debug` and Rust green. Q-N3-4 verified (sandboxed app binds, unsandboxed client connects;
+  the sandboxed UI-test runner cannot, so its entitlements file turns the sandbox off). Socket moved to
+  `Library/urkey-agent.sock` (path length). **N3 done.** Open: O-21/O-22 (owner checks).
 - **2026-11-28 (e)** — N3.3 built: `SSHConfirmPolicy`, `FileSSHSettingsStore`, `SSHAgentHost`, app socket path; 14 new
   tests, `apple.sh test --debug` green on macOS + iOS sim. Fixed a lost-wakeup race in `ManualClock` found by a flaky
   hang (cancel before register).

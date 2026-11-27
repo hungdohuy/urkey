@@ -14,6 +14,7 @@ struct SettingsView: View {
                 TabView {
                     GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
                     SecurityTab().tabItem { Label("Security", systemImage: "lock.shield") }
+                    SSHTab().tabItem { Label("SSH", systemImage: "terminal") }
                     DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
                     ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
                     AboutTab().tabItem { Label("About", systemImage: "info.circle") }
@@ -284,6 +285,78 @@ private struct KitSheetView: View {
     var body: some View {
         EmergencyKitView(model: model)
             .onChange(of: model.isDiscarded) { _, gone in if gone { dismiss() } }
+    }
+}
+
+// MARK: SSH
+
+/// The app's SSH agent: the `~/.ssh/config` line and the per-key choices (ADR 0023). Choices are
+/// per device. The agent runs only while the vault is unlocked.
+struct SSHTab: View {
+    @Environment(AppModel.self) private var app
+    @State private var model: SSHAgentSettingsModel?
+
+    var body: some View {
+        Form {
+            if let model, model.isAvailable {
+                if let message = model.errorMessage {
+                    Banner(kind: .warning, text: message)
+                }
+                if let line = model.identityAgentLine {
+                    Section("Use UrKey with ssh") {
+                        Text("Add this line to the host entries in ~/.ssh/config that should use your UrKey keys:")
+                            .font(.callout).foregroundStyle(Theme.text2)
+                        Text(line)
+                            .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            .accessibilityIdentifier("ssh.line")
+                        Button("Copy line") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(line, forType: .string)
+                        }
+                        .accessibilityIdentifier("ssh.copyLine")
+                    }
+                    Section("Keys") {
+                        if model.keys.isEmpty {
+                            Text("No SSH keys with “Offer to the SSH agent” on. Add one to your vault first.")
+                                .foregroundStyle(Theme.text2)
+                        }
+                        ForEach(Array(model.keys.enumerated()), id: \.element.id) { index, key in
+                            keyRow(model, key, index)
+                        }
+                    }
+                } else {
+                    Text("Unlock UrKey to use the SSH agent.").foregroundStyle(Theme.text2)
+                }
+            } else {
+                Text("The SSH agent is not available in this build.").foregroundStyle(Theme.text2)
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            let model = SSHAgentSettingsModel(app: app)
+            self.model = model
+            while !Task.isCancelled {
+                model.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func keyRow(_ model: SSHAgentSettingsModel, _ key: SSHKeyInfo, _ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: Theme.space1) {
+            Text(key.title).font(.headline)
+            Text(key.fingerprint).font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.text3)
+                .textSelection(.enabled)
+            Toggle("Ask before each use", isOn: Binding(
+                get: { key.settings.confirmEachUse }, set: { model.setConfirmEachUse($0, for: key) }))
+                .accessibilityIdentifier("ssh.confirm.\(index)")
+            Toggle("Also require Touch ID", isOn: Binding(
+                get: { key.settings.requireTouchID }, set: { model.setRequireTouchID($0, for: key) }))
+                .disabled(!key.settings.confirmEachUse)
+                .accessibilityIdentifier("ssh.touchid.\(index)")
+        }
+        .padding(.vertical, Theme.space1)
     }
 }
 

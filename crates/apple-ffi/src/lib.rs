@@ -24,7 +24,7 @@ use zeroize::Zeroize;
 uniffi::setup_scaffolding!();
 
 mod agent;
-pub use agent::{AgentHost, SshConfirmer, SshRequestInfo};
+pub use agent::{AgentHost, AgentKeyInfo, SshConfirmer, SshRequestInfo};
 
 /// A short, non-secret error code: `locked`, `decrypt`, `read_only` or `invalid: …`.
 #[derive(Debug, thiserror::Error, uniffi::Error)]

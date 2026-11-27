@@ -30,6 +30,15 @@ pub struct SshRequestInfo {
     pub destination_fingerprint: Option<String>,
 }
 
+/// A loaded key as listed in Settings. Public data only.
+#[derive(uniffi::Record)]
+pub struct AgentKeyInfo {
+    /// The key's title.
+    pub title: String,
+    /// `SHA256:…` fingerprint.
+    pub fingerprint: String,
+}
+
 /// Implemented in Swift: asks the user and blocks until they answer (Swift applies the timeout
 /// and answers `false` on it). Called on a connection thread, never on the main thread.
 #[uniffi::export(with_foreign)]
@@ -138,6 +147,15 @@ impl AgentHost {
         self.agent.clear();
     }
 
+    /// The loaded keys, title and fingerprint only.
+    pub fn keys(&self) -> Vec<AgentKeyInfo> {
+        self.agent
+            .identities()
+            .into_iter()
+            .map(|(title, fingerprint)| AgentKeyInfo { title, fingerprint })
+            .collect()
+    }
+
     /// Number of keys the agent holds.
     pub fn key_count(&self) -> u32 {
         u32::try_from(self.agent.len()).unwrap_or(u32::MAX)
@@ -215,11 +233,10 @@ mod tests {
         let host = AgentHost::new(fake.clone());
         let core = unlocked_core_with_keys();
 
-        assert_eq!(
-            host.load_keys(core.clone()).unwrap(),
-            1,
-            "the switched-off key is skipped"
-        );
+        // The switched-off key is skipped.
+        assert_eq!(host.load_keys(core.clone()).unwrap(), 1);
+        assert_eq!(host.keys().len(), 1);
+        assert_eq!(host.keys()[0].title, "deploy");
         host.start(sock.to_string_lossy().into_owned()).unwrap();
         assert!(host.is_running());
         assert!(

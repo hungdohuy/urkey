@@ -44,13 +44,18 @@ public final class SSHAgentHost: @unchecked Sendable {
     public let socket: URL
     private let core: CoreActor
     private let policy: SSHConfirmPolicy
+    let settings: any SSHSettingsStore
     private let namer: (any ProcessNamer)?
-    private let lock = NSLock()
-    private var host: AgentHost?
+    let lock = NSLock()
+    var host: AgentHost?
 
-    public init(core: CoreActor, policy: SSHConfirmPolicy, namer: (any ProcessNamer)? = nil, socket: URL) {
+    public init(
+        core: CoreActor, policy: SSHConfirmPolicy, settings: any SSHSettingsStore = InMemorySSHSettingsStore(),
+        namer: (any ProcessNamer)? = nil, socket: URL
+    ) {
         self.core = core
         self.policy = policy
+        self.settings = settings
         self.namer = namer
         self.socket = socket
     }
@@ -68,6 +73,8 @@ public final class SSHAgentHost: @unchecked Sendable {
         let (existing, bridge) = lock.withLock {
             (host, ConfirmBridge(policy: policy, namer: namer))
         }
+        // sun_path holds 103 bytes on macOS; say so plainly instead of a bind error.
+        guard socket.path.utf8.count <= 103 else { throw UrkeyError.invalid("agent socket path too long") }
         let agent = existing ?? AgentHost(confirmer: bridge)
         let count = try await core.loadAgentKeys(into: agent)
         if !agent.isRunning() {

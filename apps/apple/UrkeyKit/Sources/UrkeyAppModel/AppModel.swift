@@ -74,6 +74,14 @@ public final class AppModel {
     let settings: any SettingsStore
     private(set) var session: (any VaultSessionProviding)?
 
+    /// The services for the SSH agent; set once by the macOS app (ADR 0023). `nil` = no agent.
+    public var sshAgentSetup: SSHAgentSetup?
+    /// The running agent while the vault is unlocked.
+    public private(set) var sshAgent: (any SSHAgentControlling)?
+    /// Why the agent could not start (a short, non-secret message), if it could not.
+    public private(set) var sshAgentError: String?
+    private var agentStop: Task<Void, Never>?
+
     private var autoLock: AutoLock?
     private var syncLoop: Task<Void, Never>?
     private var debounced: Task<Void, Never>?
@@ -157,6 +165,28 @@ public final class AppModel {
         autoLock?.start()
         startSyncLoop()
         await vault?.reload()
+        await startSSHAgent()
+    }
+
+    private func startSSHAgent() async {
+        guard let setup = sshAgentSetup, let session, case .unlocked = phase else { return }
+        await agentStop?.value
+        guard let agent = session.sshAgent(setup) else { return }
+        sshAgent = agent
+        sshAgentError = nil
+        do {
+            _ = try await agent.start()
+        } catch {
+            sshAgentError = "The SSH agent could not start."
+        }
+        // Locked while it was starting: do not leave a socket behind.
+        if case .unlocked = phase {} else { await agent.stop() }
+    }
+
+    /// An item was added, changed or removed: the agent serves the new key set.
+    private func reloadSSHKeys() {
+        guard let agent = sshAgent else { return }
+        Task { _ = try? await agent.reloadKeys() }
     }
 
     // MARK: locking
@@ -174,7 +204,10 @@ public final class AppModel {
         lockTask = Task { await session?.lock() }
     }
 
-    public func waitForLock() async { await lockTask?.value }
+    public func waitForLock() async {
+        await lockTask?.value
+        await agentStop?.value
+    }
 
     private func discardUnlockedState() {
         syncLoop?.cancel()
@@ -182,6 +215,15 @@ public final class AppModel {
         syncLoop = nil
         debounced = nil
         autoLock?.stop()
+        if let agent = sshAgent {
+            sshAgent = nil
+            sshAgentError = nil
+            let previous = agentStop
+            agentStop = Task {
+                await previous?.value
+                await agent.stop()
+            }
+        }
         clipboard.clearIfOwned()
         vault?.discard()
         vault = nil
@@ -275,6 +317,7 @@ public final class AppModel {
 
     /// An item was saved or deleted: sync soon, after a short quiet period.
     func localEditHappened() {
+        reloadSSHKeys()
         debounced?.cancel()
         debounced = Task { [weak self, clock] in
             do { try await clock.sleep(for: Self.editDebounce) } catch { return }
@@ -300,6 +343,7 @@ public final class AppModel {
             let attention = counts.conflicts + counts.quarantined + counts.failed
             syncState = attention > 0 ? .needsAttention(attention) : .synced
             await vault?.reload()
+            reloadSSHKeys()
         case .coalesced:
             break
         case .keysChanged:

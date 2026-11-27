@@ -22,9 +22,15 @@ public enum VaultContainer {
     }
 
     /// The app's SSH agent socket (ADR 0023): a different file from the CLI agent's `agent.sock`, so
-    /// the two never fight over a path. Unix socket paths are limited to 103 bytes on macOS.
+    /// the two never fight over a path. Unix socket paths are limited to 103 bytes on macOS, and the
+    /// sandbox container's Application Support path is already about 97 bytes for a 3-letter user
+    /// name, so the socket sits directly in the container's `Library` (about 67 bytes) or the App
+    /// Group container.
     public static func agentSocket(appGroup: String? = nil, fileManager: FileManager = .default) throws -> URL {
-        try defaultDirectory(appGroup: appGroup, fileManager: fileManager)
-            .appendingPathComponent("app-agent.sock")
+        if let appGroup, let group = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            return group.appendingPathComponent("urkey-agent.sock")
+        }
+        let library = try fileManager.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        return library.appendingPathComponent("urkey-agent.sock")
     }
 }

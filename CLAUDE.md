@@ -163,7 +163,7 @@ scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (Urke
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
 scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
 scripts/apple.sh app               # build the macOS app, ad-hoc signed (no Apple account needed)
-scripts/apple.sh uitest            # app-hosted + UI tests (3 UI tests, ~85 s); needs macOS Developer Mode (`sudo DevToolsSecurity -enable`)
+scripts/apple.sh uitest            # app-hosted + UI tests (4 UI tests incl. the SSH agent prompt, ~2 min); needs macOS Developer Mode (`sudo DevToolsSecurity -enable`)
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume
