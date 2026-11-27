@@ -457,15 +457,66 @@ pub fn unwrap_vmk_recovery(
 /// Length of the kind 0x08 plaintext: `VMK (32) ‖ u64be(not_after) ‖ u64be(boot_time)`.
 pub const BIOMETRIC_PLAINTEXT_LEN: usize = 48;
 
-/// What a biometric wrap holds (spec §8.4). The time policy (`now ≤ not_after`, boot time) is
-/// checked by the caller one layer up; this layer only guarantees the bytes are authentic.
+/// How long a biometric wrap stays valid after the password unlock that sealed it (spec §8.4:
+/// 14 days). The single source of this number: sealing and the policy check both use it.
+pub const BIOMETRIC_RETENTION_SECS: u64 = 14 * 24 * 60 * 60;
+
+/// Clock-rollback tolerance (spec §8.4 policy rule, Q-N5-6): the wrap's seal time is
+/// `not_after - BIOMETRIC_RETENTION_SECS`; a clock that reads more than this earlier than the
+/// seal time is treated as rolled back and the wrap is refused.
+pub const BIOMETRIC_CLOCK_SKEW_SECS: u64 = 60 * 60;
+
+/// The `not_after` to seal for a wrap created at `now` (Unix seconds); `None` on overflow.
+pub fn biometric_not_after(now: u64) -> Option<u64> {
+    now.checked_add(BIOMETRIC_RETENTION_SECS)
+}
+
+/// What a biometric wrap holds (spec §8.4), authentic but not yet policy-checked. The fields are
+/// private and the VMK leaves only through [`Self::into_vmk_checked`], so no caller can use an
+/// authentic-but-expired wrap by forgetting the time and boot policy (review finding M1).
+/// Crypto-core has no clock: the caller passes `now` and the boot time as plain integers.
 pub struct BiometricWrapContents {
-    /// The vault master key.
-    pub vmk: VaultMasterKey,
-    /// Unix seconds after which the wrap must not be accepted.
-    pub not_after: u64,
-    /// System boot time (Unix seconds) at sealing.
-    pub boot_time: u64,
+    vmk: VaultMasterKey,
+    not_after: u64,
+    boot_time: u64,
+}
+
+impl BiometricWrapContents {
+    /// Releases the VMK only if the policy of spec §8.4 holds: `now <= not_after`,
+    /// `now >= not_after - 14 d - 1 h` (clock rollback) and `boot_time` equals the sealed one.
+    /// Every refusal is the same [`CryptoError::Decrypt`] (§10): the caller cannot tell expiry
+    /// from a reboot from a rollback.
+    pub fn into_vmk_checked(self, now: u64, boot_time: u64) -> Result<VaultMasterKey> {
+        let earliest = self
+            .not_after
+            .saturating_sub(BIOMETRIC_RETENTION_SECS + BIOMETRIC_CLOCK_SKEW_SECS);
+        // Evaluate every check, then decide once, so the outcome does not depend on which failed.
+        let ok = (now <= self.not_after) & (now >= earliest) & (self.boot_time == boot_time);
+        if ok {
+            Ok(self.vmk)
+        } else {
+            Err(CryptoError::Decrypt)
+        }
+    }
+
+    /// Sealed expiry (test vectors and unit tests only).
+    #[cfg(any(test, feature = "test-vectors"))]
+    pub fn not_after(&self) -> u64 {
+        self.not_after
+    }
+
+    /// Sealed boot time (test vectors and unit tests only).
+    #[cfg(any(test, feature = "test-vectors"))]
+    pub fn boot_time(&self) -> u64 {
+        self.boot_time
+    }
+
+    /// The VMK without the policy check (test vectors and unit tests only, to prove that an
+    /// authentic container still fails the policy).
+    #[cfg(any(test, feature = "test-vectors"))]
+    pub fn vmk_unchecked(&self) -> &VaultMasterKey {
+        &self.vmk
+    }
 }
 
 /// Wraps the VMK under the biometric unlock key (kind 0x08, Apple only, spec §8.4). The wrap
@@ -495,6 +546,7 @@ pub fn wrap_vmk_biometric(
 }
 
 /// Opens a biometric wrap. Context values come from trusted local state, never from the blob.
+/// The result must pass [`BiometricWrapContents::into_vmk_checked`] before the VMK is usable.
 /// Every failure, including a plaintext that is not exactly 48 bytes, is [`CryptoError::Decrypt`].
 pub fn unwrap_vmk_biometric(
     buk: &BiometricUnlockKey,
@@ -888,11 +940,49 @@ mod tests {
         assert_eq!(&w[..5], &[b'U', b'K', 1, 8, 1]);
         assert_eq!(&w[5..21], VMK_ID.as_bytes());
         let got = unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT).unwrap();
-        assert_eq!(got.vmk.expose_secret(), vmk.expose_secret());
-        assert_eq!(got.not_after, 1_700_000_000);
-        assert_eq!(got.boot_time, 1_690_000_000);
+        assert_eq!(got.vmk_unchecked().expose_secret(), vmk.expose_secret());
+        assert_eq!(got.not_after(), 1_700_000_000);
+        assert_eq!(got.boot_time(), 1_690_000_000);
         // Fresh nonce on every call.
         assert_ne!(w, bio_wrap(1_700_000_000, 1_690_000_000));
+    }
+
+    #[test]
+    fn biometric_policy_is_enforced_by_the_only_release_path() {
+        let (buk, vmk) = bio_parts();
+        let (na, boot) = (2_000_000_000u64, 1_990_000_000u64);
+        let w = bio_wrap(na, boot);
+        let open = |now, b| {
+            unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT)
+                .unwrap()
+                .into_vmk_checked(now, b)
+        };
+        let seal = na - BIOMETRIC_RETENTION_SECS;
+        let ok = open(na, boot).unwrap();
+        assert_eq!(ok.expose_secret(), vmk.expose_secret());
+        assert!(open(seal, boot).is_ok());
+        assert!(open(seal - BIOMETRIC_CLOCK_SKEW_SECS, boot).is_ok());
+        for r in [
+            open(na + 1, boot),
+            open(seal - BIOMETRIC_CLOCK_SKEW_SECS - 1, boot),
+            open(seal, boot + 1),
+            open(seal, boot - 1),
+        ] {
+            assert_eq!(r.err(), Some(CryptoError::Decrypt));
+        }
+        // The rule never underflows for small `not_after` values.
+        let small = |na, boot, now, b| {
+            let w = bio_wrap(na, boot);
+            unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT)
+                .unwrap()
+                .into_vmk_checked(now, b)
+        };
+        assert!(small(5, 1, 0, 1).is_ok());
+        assert!(small(0, 1, 0, 1).is_ok());
+        assert!(small(0, 1, 1, 1).is_err());
+        assert!(small(u64::MAX, 1, u64::MAX, 1).is_ok());
+        assert_eq!(biometric_not_after(10), Some(10 + BIOMETRIC_RETENTION_SECS));
+        assert_eq!(biometric_not_after(u64::MAX), None);
     }
 
     #[test]
@@ -974,7 +1064,7 @@ mod tests {
     fn biometric_wrap_rejects_other_kinds_algs_and_versions() {
         let (buk, vmk) = bio_parts();
         let w = bio_wrap(5, 6);
-        // Edited format_ver, kind or alg bytes must fail (the header is also in the AAD).
+        // Edited format_ver, kind or alg bytes must fail (header bytes are rejected by the §6.2 header pre-checks, before the AEAD runs).
         for (idx, val) in [(2usize, 2u8), (3, 1), (3, 9), (4, 2), (4, 0)] {
             let mut t = w.clone();
             t[idx] = val;
@@ -1023,7 +1113,7 @@ mod tests {
         for (na, bt) in [(0u64, 0u64), (u64::MAX, u64::MAX), (1, u64::MAX)] {
             let w = bio_wrap(na, bt);
             let got = unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT).unwrap();
-            assert_eq!((got.not_after, got.boot_time), (na, bt));
+            assert_eq!((got.not_after(), got.boot_time()), (na, bt));
         }
     }
 }

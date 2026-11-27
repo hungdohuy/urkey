@@ -223,9 +223,12 @@ fn biometric_unlock_vectors() {
         );
         if case["expect_crypto"] == "ok" {
             let got = r.unwrap();
-            assert_eq!(hex(got.vmk.expose_secret()), v["vmk"].as_str().unwrap());
-            assert_eq!(got.not_after, case["not_after"].as_u64().unwrap());
-            assert_eq!(got.boot_time, case["boot_time"].as_u64().unwrap());
+            assert_eq!(
+                hex(got.vmk_unchecked().expose_secret()),
+                v["vmk"].as_str().unwrap()
+            );
+            assert_eq!(got.not_after(), case["not_after"].as_u64().unwrap());
+            assert_eq!(got.boot_time(), case["boot_time"].as_u64().unwrap());
         } else {
             assert_eq!(r.err().unwrap(), crypto_core::CryptoError::Decrypt);
         }

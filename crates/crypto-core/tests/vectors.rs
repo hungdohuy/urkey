@@ -668,9 +668,12 @@ fn sealed_containers_open_with_the_typed_api() {
     let dev = DeviceId::from_bytes([0x44; 16]);
     let got =
         container::unwrap_vmk_biometric(&bio_key, &seal(&cases[6]), a, dev, VMK_ID, SALT).unwrap();
-    assert_eq!(got.vmk.expose_secret()[..], cases[6].plaintext[..32]);
-    assert_eq!(got.not_after, BIO_NOT_AFTER);
-    assert_eq!(got.boot_time, BIO_BOOT_TIME);
+    assert_eq!(
+        got.vmk_unchecked().expose_secret()[..],
+        cases[6].plaintext[..32]
+    );
+    assert_eq!(got.not_after(), BIO_NOT_AFTER);
+    assert_eq!(got.boot_time(), BIO_BOOT_TIME);
 
     for neg in negative_cases().as_array().unwrap() {
         let bytes = unhex(neg["container"].as_str().unwrap());
@@ -727,9 +730,12 @@ fn biometric_unlock_vectors_match_the_typed_api() {
         match c["expect_crypto"].as_str().unwrap() {
             "ok" => {
                 let got = r.unwrap();
-                assert_eq!(hex(got.vmk.expose_secret()), v["vmk"].as_str().unwrap());
-                assert_eq!(got.not_after, c["not_after"].as_u64().unwrap());
-                assert_eq!(got.boot_time, c["boot_time"].as_u64().unwrap());
+                assert_eq!(
+                    hex(got.vmk_unchecked().expose_secret()),
+                    v["vmk"].as_str().unwrap()
+                );
+                assert_eq!(got.not_after(), c["not_after"].as_u64().unwrap());
+                assert_eq!(got.boot_time(), c["boot_time"].as_u64().unwrap());
             }
             _ => assert_eq!(
                 r.err().unwrap(),

@@ -195,34 +195,9 @@ pub fn unlock(
     })
 }
 
-/// How long a biometric wrap stays valid after the password unlock that sealed it (crypto §8.4:
-/// 14 days).
-pub const BIOMETRIC_RETENTION_SECS: u64 = 14 * 24 * 60 * 60;
-
-/// Clock-rollback tolerance (crypto §8.4 policy rule, Q-N5-6): the wrap's seal time is
-/// `not_after - BIOMETRIC_RETENTION_SECS`; a clock that reads more than this earlier than the
-/// seal time is treated as rolled back and the wrap is refused.
-pub const BIOMETRIC_CLOCK_SKEW_SECS: u64 = 60 * 60;
-
-/// The time and boot policy of a biometric wrap (crypto §8.4). Accepts only when
-/// `now <= not_after`, `now >= not_after - 14 d - 1 h` (clock rollback) and the boot time equals
-/// the one sealed. Every refusal is the same [`crypto_core::CryptoError::Decrypt`] (§10): the
-/// caller cannot tell expiry from a reboot from a rollback.
-pub fn check_biometric_policy(
-    not_after: u64,
-    sealed_boot_time: u64,
-    now: u64,
-    current_boot_time: u64,
-) -> Result<()> {
-    let earliest = not_after.saturating_sub(BIOMETRIC_RETENTION_SECS + BIOMETRIC_CLOCK_SKEW_SECS);
-    // Evaluate every check, then decide once, so the outcome does not depend on which failed.
-    let ok = (now <= not_after) & (now >= earliest) & (sealed_boot_time == current_boot_time);
-    if ok {
-        Ok(())
-    } else {
-        Err(crypto_core::CryptoError::Decrypt.into())
-    }
-}
+/// The biometric wrap policy numbers live in crypto-core (spec §8.4), where the only path that
+/// releases the VMK enforces them; re-exported here for callers and tests.
+pub use crypto_core::container::{BIOMETRIC_CLOCK_SKEW_SECS, BIOMETRIC_RETENTION_SECS};
 
 /// Seals the unlocked vault key under a fresh biometric unlock key (crypto §8.4), right after a
 /// password unlock. `not_after = now + 14 days`; `boot_time` is the system boot time. The wrap
@@ -239,9 +214,7 @@ pub fn seal_biometric(
     if vault.account_id != material.account_id || vault.vmk_id != material.vmk_id {
         return Err(VaultError::Invalid("the vault key is changing"));
     }
-    let not_after = now
-        .checked_add(BIOMETRIC_RETENTION_SECS)
-        .ok_or(VaultError::Invalid("time"))?;
+    let not_after = container::biometric_not_after(now).ok_or(VaultError::Invalid("time"))?;
     Ok(container::wrap_vmk_biometric(
         buk,
         &vault.vmk,
@@ -255,7 +228,8 @@ pub fn seal_biometric(
 }
 
 /// Opens a biometric wrap with the context from trusted local state (`material`, own
-/// `device_id`) and applies the time policy. Any failure is the one
+/// `device_id`) and applies the time policy (inside
+/// `crypto_core::container::BiometricWrapContents::into_vmk_checked`). Any failure is the one
 /// [`crypto_core::CryptoError::Decrypt`]: wrong key, other account, device, vault-key generation
 /// or salt, tampering, expiry, reboot, clock rollback.
 pub fn open_biometric(
@@ -274,11 +248,12 @@ pub fn open_biometric(
         material.vmk_id,
         material.kdf_salt,
     )?;
-    check_biometric_policy(contents.not_after, contents.boot_time, now, boot_time)?;
+    // The policy (time, rollback, boot) is enforced inside crypto-core's only release path.
+    let vmk = contents.into_vmk_checked(now, boot_time)?;
     Ok(VaultKey {
         account_id: material.account_id,
         vmk_id: material.vmk_id,
-        vmk: contents.vmk,
+        vmk,
     })
 }
 
@@ -944,11 +919,6 @@ mod tests {
             open(0).err().unwrap(),
             VaultError::Crypto(CryptoError::Decrypt)
         );
-        // The rule never underflows for small `not_after` values.
-        assert!(check_biometric_policy(5, 1, 0, 1).is_ok());
-        assert!(check_biometric_policy(0, 1, 0, 1).is_ok());
-        assert!(check_biometric_policy(0, 1, 1, 1).is_err());
-        assert!(check_biometric_policy(u64::MAX, 1, u64::MAX, 1).is_ok());
     }
 
     #[test]

@@ -28,6 +28,7 @@ Accepted ADRs are binding; change one only with a new ADR that supersedes it.
 | [0021](0021-apple-key-storage-and-biometric-unlock.md) | Apple key storage and biometric unlock (crypto spec change) | V1.1 | Accepted |
 | [0022](0022-ios-autofill-extension.md) | iOS Password AutoFill extension | V1.1 | Accepted |
 | [0023](0023-ssh-signing-confirmation.md) | Per-use SSH signing confirmation in the macOS app | R-SSH-5 | Accepted |
+| [0024](0024-biometric-unlock-hardening.md) | Biometric unlock hardening (delete BUK on failure, extension deletes, pre-check copy) | R-MAC-3, R-IOS-5 | Proposed |
 
 D-10, D-11, D-12, D-14, D-15 and D-18 are recorded in the documents named in
 `docs/architecture/overview.md` §11 rather than as separate ADRs.
