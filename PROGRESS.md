@@ -25,11 +25,10 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `crates/apple-ffi` (UniFFI) are thin wrappers. `scripts/apple.sh` builds the xcframework;
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
-2. **N2 — macOS app** (ADR 0020), next: Xcode project `apps/apple/Urkey.xcodeproj` (SwiftUI,
-   macOS first) on `UrkeyCore`; then the `UrkeyKit` package (Keychain store, HTTP client, sync
-   loop, auto-lock) with tests, then screens per `docs/ux/`. Needs design thinking first (UrkeyKit
-   API, how the app persists the sync state and signs with the device key); write that down
-   before coding.
+2. **N2 — macOS app, design written** (`docs/architecture/native-apps.md`, draft, 10 ordered tasks).
+   **Owner:** approve it and the 5 open questions in its §8.2 (O-19; defaults: no team id yet, system-wide idle,
+   App Sandbox on, "Server" field under Advanced, restore-from-export included) and the R-MAC-2 evidence
+   proposal (§8.3). Then task 1: `apple-ffi` takes secrets as bytes (`Vec<u8>`), not `String` (matches ADR 0019 §3).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -61,6 +60,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | O-9 | Arrange the independent security review | Required before real credentials (M2) | crypto spec §13, threat model §6/§9a |
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
+| O-19 | Approve the N2 design `docs/architecture/native-apps.md` and its 5 open questions (§8.2), plus the R-MAC-2 test-evidence proposal (§8.3) | Gates N2 implementation | `docs/architecture/native-apps.md` |
 | O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
@@ -170,6 +170,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (o)** — N1 finished and committed (10 local commits). N2 design written by an Opus subagent:
+  `docs/architecture/native-apps.md` (UrkeyKit + UrkeyAppModel, CoreActor, CryptoKit device key, Keychain items, plain-file
+  persistence, all flows, test plan, 10 tasks). Found: `apple-ffi` passes secrets as `String` (task 1 fixes). Waiting on O-19.
 - **2026-11-27 (n)** — N1 part 2 started: `crates/apple-ffi` (UniFFI 0.33.0, MPL-2.0 exception for the uniffi crates in
   `deny.toml`, owner decision), `scripts/apple.sh build|test` (xcframework for macOS/iOS/simulator + Swift bindings; uses
   `DEVELOPER_DIR` if `xcode-select` points at the CLT), Swift package `apps/apple/UrkeyCore` with 4 tests (Secret Key
