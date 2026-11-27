@@ -9,7 +9,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (f) |
+| Last updated | 2026-11-28 (g) |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N3 done; N4 iOS app + AutoFill next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
@@ -29,8 +29,10 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `scripts/apple.sh uitest` runs 4 UI tests against a local Worker. Run it yourself: `scripts/dev.sh dev`, then open
    `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app` (test data only). Do the Mac checks of
    `docs/operations/manual-test.md` §7. **N3 (SSH confirmation, ADR 0023) ✅ 2026-11-28**
-   (`docs/architecture/ssh-confirm.md`; owner: the real-`ssh` rows of manual §7). **Next:** N4 (iOS app + AutoFill, ADR 0022)
-   and N5 (biometric unlock, ADR 0021). Not done in N2: UI tests for TOTP / SSH import / Settings /
+   (`docs/architecture/ssh-confirm.md`; owner: the real-`ssh` rows of manual §7). **Next:** N4 (iOS app + AutoFill, ADR 0022): design
+   `docs/architecture/ios-app.md` written 2026-11-28, tasks N4.1–N4.7, **built on its proposed defaults (Q-N4-1…8) because the
+   owner said "continue follow the plan"; please review them, esp. Q-N4-3 (no export on iOS) and the R-IOS-4 clarification (the
+   app, not the extension, writes the Quick fill identities)**; then N5 (biometric unlock, ADR 0021). Not done in N2: UI tests for TOTP / SSH import / Settings /
    export, undo for delete.
 3. **Brand ✅** (2026-11-28, `docs/ux/brand.md`): the owner's UrKey logo, icons and palette are applied to the web
    app and the macOS app; user-visible text says "UrKey" (rule in `CLAUDE.md`). Owner: check the look (O-21).
@@ -198,6 +200,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-28 (g)** — N4 design written (Opus agent): `docs/architecture/ios-app.md`; proceeding on its defaults.
 - **2026-11-28 (f)** — Unlocked Mac: the 3 UI tests pass with the brand. N3.4 built: prompt panel, Touch ID, Settings ›
   SSH, app-model wiring (`SSHAgentSettingsModel`), `SSHAgentUITests` (prompt Deny/Allow, lock with a pending request);
   4 UI tests, `apple.sh test --debug` and Rust green. Q-N3-4 verified (sandboxed app binds, unsandboxed client connects;
