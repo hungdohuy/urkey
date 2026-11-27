@@ -1,0 +1,276 @@
+# N5 design: biometric unlock on Apple devices (R-MAC-3, R-IOS-5, ADR 0021)
+
+Status: **design, written 2026-11-28 for V1.1 stage N5.** Binding inputs: ADR 0021 (accepted), crypto
+spec §4.4, §5.2, §6.1, §8.4, §10 (amendment approved 2026-11-27, O-16), threat model T-29, ADR 0022
+(AutoFill), `native-apps.md`, `ios-app.md` (§6.3, §6.5, §6.6). Where this document narrows or
+clarifies the amendment, the item is marked **[spec clarification]** and is listed in §8 for the
+owner; nothing here changes the container format, a key, or an algorithm.
+
+Not in scope: the Touch ID presence check for SSH signing (`ssh-confirm.md`, `TouchIDCheck` in
+`apps/apple/Urkey/SSHPrompt.swift`). That check confirms a person is present; it releases no key
+and stays as it is. Web and CLI: unchanged. They reject kind 0x08 like any kind they do not use.
+
+## 1. What the amendment specifies (summary, normative text is the crypto spec)
+
+| Element | Value |
+|---------|-------|
+| Key | `BUK ← RAND(32)`, OS CSPRNG. Used only to wrap the VMK in kind 0x08 (§4.4). |
+| Container | `UK ‖ 0x01 ‖ kind 0x08 ‖ alg 0x01 (XChaCha20-Poly1305) ‖ key_ref = vmk_id ‖ nonce(24) ‖ ct ‖ tag` |
+| AAD | `header_without_nonce ‖ account_id ‖ LP(device_id) ‖ kdf_salt` (§5.2), rebuilt by the reader from trusted local state, never from the blob |
+| Plaintext | `VMK (32) ‖ u64be(not_after_unix_s) ‖ u64be(boot_time_unix_s)`, exactly 48 bytes |
+| `not_after` | time of the password unlock + 14 days (1 209 600 s) |
+| `boot_time` | system boot time at sealing (seconds) |
+| Open checks | kind/alg/`key_ref` = current `vmk_id`, tag, plaintext length 48, `now ≤ not_after`, `boot_time` = current boot time. Any failure: one `DecryptError` (§10). |
+| Storage | wrap: local cache only, never uploaded or synced. `BUK`: Keychain, `WhenPasscodeSetThisDeviceOnly` + `.biometryCurrentSet`. |
+| Session | holds `VMK` only, never `U`, `KEK_unlock` or `auth_sk`. Step-up (§7.8) and export need the password. |
+| Versioning | `format_ver` 0x01 unchanged; kind 0x08 is new; a different wrapping (for example Secure Enclave ECIES, ADR 0021 alternatives) would be a new `alg` id by ADR. |
+
+The wrap goes stale by construction when the password or the Secret Key changes (new `kdf_salt`,
+§7.5/§7.6), when the VMK rotates (`key_ref`) and on another device (`device_id` in the AAD).
+
+## 2. Rust API (opaque handles, no raw keys over the FFI)
+
+### 2.1 `crypto-core`
+- `secret.rs`: `secret_bytes!(BiometricUnlockKey, 32)` (Zeroize, ZeroizeOnDrop, no `Clone`, no
+  `Debug`/`Display`); add it to the `assert_not_debug!` list in `no_debug.rs`.
+- `container.rs`: `Kind::LocalBiometricVmkWrap = 0x08` (alg XChaCha20-Poly1305 in `Kind::alg`,
+  `from_byte`), `Context::LocalBiometricVmkWrap { account_id, device_id, vmk_id, kdf_salt }` with
+  `key_ref = vmk_id` and `context_bytes = account_id ‖ push_lp(device_id) ‖ kdf_salt`.
+- Typed functions next to `wrap_vmk_unlock`:
+  ```rust
+  pub fn wrap_vmk_biometric(buk: &BiometricUnlockKey, vmk: &VaultMasterKey, account_id: AccountId,
+      device_id: DeviceId, vmk_id: VmkId, kdf_salt: KdfSalt, not_after: u64, boot_time: u64)
+      -> Result<Vec<u8>>;           // plaintext built in a Zeroizing<[u8; 48]>
+  pub fn unwrap_vmk_biometric(buk: &BiometricUnlockKey, wrap: &[u8], account_id: AccountId,
+      device_id: DeviceId, vmk_id: VmkId, kdf_salt: KdfSalt) -> Result<BiometricWrapContents>;
+  pub struct BiometricWrapContents { pub vmk: VaultMasterKey, pub not_after: u64, pub boot_time: u64 }
+  ```
+  `BiometricWrapContents` holds the VMK: no `Debug`, listed in `assert_not_debug!`. A plaintext that
+  is not exactly 48 bytes is `CryptoError::Decrypt`. The time checks are policy and live one layer up
+  (§2.2) so that the vectors can show a valid container whose policy check fails.
+- Fuzz: `fuzz/fuzz_targets/open_container.rs` also tries `unwrap_vmk_biometric`.
+
+### 2.2 `vault-core` and `client-core`
+- `vault-core::account`: `open_biometric(material, device_id, buk, wrap, now, boot_time) ->
+  Result<VaultKey>`: calls `unwrap_vmk_biometric` with `material.account_id`, `material.vmk_id`,
+  `material.kdf_salt`, then checks `now ≤ not_after` and `boot_time == stored`; every failure is the
+  one decrypt error. `seal_biometric(vault, material, device_id, buk, now, boot_time)` computes
+  `not_after = now + 14 d` (checked add). `vault_core::account::Unlocked` is **not** changed (the CLI
+  keeps using it).
+- `client-core::Core`: the unlocked state becomes
+  `enum Session { Full(Unlocked), VaultOnly(VaultKey) }`. `vault()` serves both; everything that
+  needs `auth_sk` or the Secret Key (`stepup_request`, `prepare_password_change`,
+  `prepare_secret_key_rotation`, `prepare_recovery_key`, `prepare_rekey`, `export_vault`,
+  `secret_key_text`) returns the new non-secret code **`password_required`** in a `VaultOnly`
+  session. `lock()` drops either. New methods:
+  - `seal_biometric(&self, buk: Vec<u8>, now_unix: u64, boot_time_unix: u64) -> Result<Vec<u8>>`:
+    only in a `Full` session (ADR 0021: right after a password unlock); returns the wrap
+    (ciphertext). `buk` is moved into `Zeroizing` immediately.
+  - `unlock_biometric(&mut self, buk: Vec<u8>, wrap: Vec<u8>, now_unix: u64, boot_time_unix: u64)
+    -> Result<()>`: uses only the cached account state and the core's own `device_id`; on success a
+    `VaultOnly` session, `secret_key` stays `None`.
+  - `has_password_session(&self) -> bool` (also in `status()` as `"session": "full" | "vault_only"`).
+  - A password `unlock()` while `VaultOnly` upgrades to `Full` (same code path as today).
+- `now` and `boot_time` come from Swift as plain integers: they are not secret, the core has no
+  clock and no `unsafe` (sysctl) access, and tests inject them. An attacker who controls the app's
+  inputs already controls the unlocked process (T-29 scope).
+- `wasm-bindings` exports none of these (web has no biometric unlock).
+
+### 2.3 `apple-ffi` (UniFFI)
+`Core.seal_biometric(buk: Vec<u8>, now_unix: u64, boot_time_unix: u64) -> Vec<u8>`,
+`Core.unlock_biometric(buk: Vec<u8>, wrap: Vec<u8>, now_unix: u64, boot_time_unix: u64)`,
+`Core.has_password_session() -> bool`. `buk` arrives as Swift `Data` that Swift overwrites after the
+call (the existing `SecretBytes` pattern); Rust wipes its `Vec` on every path, including length
+errors. Nothing returns `BUK` or the VMK (R-NAT-2). `CoreError+Code.swift` / `UrkeyError` gain
+`passwordRequired`.
+
+### 2.4 Test vectors (crypto §12, R-NAT-3)
+- `tests/fixtures/crypto-v1/containers.json`: one `local_biometric_vmk_wrap` case (fixed test key,
+  nonce, ids, salt; plaintext with `not_after`/`boot_time`) plus negative cases (wrong `device_id`,
+  wrong `kdf_salt`, wrong `vmk_id`/`key_ref`, flipped header byte, truncated), so the "each kind"
+  rule of §12 holds.
+- New **`tests/fixtures/crypto-v1/biometric-unlock.json`** (TEST-ONLY label): policy cases on a
+  validly sealed wrap: `now = not_after` opens; `now = not_after + 1` fails; boot time ±1 fails; a
+  correctly sealed 32-byte and 56-byte plaintext fails the length rule; `not_after = seal_time +
+  1 209 600`. Generated by `URKEY_WRITE_VECTORS=1 … --test vectors` (a spec change, owner review).
+- Consumers: `crates/crypto-core/tests/vectors.rs` (native), `tests/wasm.rs` (its kind match learns
+  0x08), `tests/interop/python/verify_crypto_v1.py` (`KINDS` + `key_ref_and_context` gain the kind,
+  new `verify_biometric_unlock`), and a `UrkeyCoreTests` case that opens the 0x08 vector through
+  the Swift binding (R-NAT-3).
+
+## 3. Keychain item, lifecycle and when the password is still needed
+
+### 3.1 The `BUK` item
+| Attribute | Value | Why |
+|-----------|-------|-----|
+| class / service / account | generic password, `dev.urkey.app`, `buk:<account_id>` (`SecretName.biometricUnlockKey`, already reserved in `native-apps.md` §1.1) | same naming as `ask:`/`device-seed:` |
+| access control | `SecAccessControlCreateWithFlags(kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet)` | spec §8.4. **Not** `.biometryAny` (an added finger/face must not open it, T-29), no `.devicePasscode`/`.userPresence` fallback (the device passcode must not replace the master password), no `.watch` |
+| synchronizable | `false`; `kSecUseDataProtectionKeychain = true` | never in iCloud Keychain; biometric ACLs need the data protection keychain |
+| access group | the shared group `$(AppIdentifierPrefix)dev.urkey.shared` (ios-app.md §2) | the AutoFill extension reads it |
+| label | "UrKey biometric unlock key" | non-secret |
+
+Writes are delete-then-add (no prompt: adding and deleting an ACL item needs no authentication);
+reads pass an `LAContext` with `localizedReason` ("Unlock UrKey") and `localizedFallbackTitle =
+"Use Password"` (our field, not the system passcode). A non-prompting existence check uses
+`LAContext.interactionNotAllowed = true` (`errSecInteractionNotAllowed` = present). The legacy-keychain
+fallback of `KeychainSecretStore` cannot hold biometric ACLs, so builds without a team id (ad-hoc
+`scripts/apple.sh app`, CI) report biometric unlock as unavailable instead of storing a weaker item.
+
+### 3.2 Where the wrap lives
+`VaultStore` gains `readBiometricWrap() -> Data?`, `writeBiometricWrap(_:)` (atomic),
+`deleteBiometricWrap()`; `FileVaultStore` keeps it as `urkey/biometric-unlock.bin` next to
+`profile.json` in the App Group container (iOS) / app container (macOS); `deleteAll()` removes it;
+`ReadOnlyVaultStore` allows the read only. `Profile` gains `biometricUnlock: Bool` (key
+`biometric_unlock`, absent = `false`): the user's setting, which outlives an expired wrap.
+
+### 3.3 Lifecycle
+1. **Enable** (Settings, §4): password confirmation → `Full` session → Swift draws `BUK` with
+   `SecRandomCopyBytes` → `seal_biometric` → write wrap (temp + rename) → write `BUK` item →
+   `profile.biometricUnlock = true` → wipe `BUK`. A crash between the steps leaves a mismatch that
+   simply fails and asks for the password.
+2. **Every password unlock in the app** while the setting is on re-seals **with a new `BUK`**
+   (replaces the item, no prompt) and a new `not_after`. **[spec clarification C-1]**: ADR 0021 says
+   "re-seals with a fresh nonce"; re-using the old `BUK` would need a biometric prompt right after the
+   password, so a new `BUK` is drawn each time (strictly stronger, same construction).
+3. **Key changes made on this device** (password, Secret Key, vault key; all already need the
+   password) re-seal right after `commit` stores the new account state (`VaultSession+KeyChanges`).
+4. **Biometric unlock**: preconditions checked first (setting on, wrap present, `needsSecretKey` false,
+   `pendingAccount == nil`, `account != nil`, not revoked, biometry available) → read `BUK` (prompt)
+   → `unlock_biometric(now, bootTime)` → `VaultOnly` session → wipe `BUK`. Sync and session refresh
+   then run as after a password unlock (device key, crypto §7.9).
+5. **Disable**, **sign-out**, `removeLocalAccount`, **revocation** (`handleRevoked`) and the
+   recovery path (it starts from `removeLocalAccount`): delete wrap and `BUK` item.
+
+### 3.4 Failure handling and the uniform-error rule
+| Outcome | What happens | User sees |
+|---------|--------------|-----------|
+| User cancels the prompt / taps "Use Password" | nothing deleted | password field, no error |
+| `unlock_biometric` fails (`decrypt`: expired, rebooted, stale salt or vmk_id, tampered) | delete wrap (app only, see C-2); `BUK` item stays until the next password unlock replaces it | "Enter your master password." (one text for every cause) |
+| Item unreadable although profile says on (`errSecItemNotFound`/auth failure: enrolment changed or passcode removed) | delete wrap and item, **turn the setting off** (Q-N5-2) | "Touch ID / Face ID changed. Unlock with your password, then turn it on again in Settings." |
+| System biometric lockout (`LAError.biometryLockout`), biometry not enrolled/available | nothing deleted | password field; the button is hidden while unavailable |
+
+The message never says which check failed (crypto §10); the "changed" text is driven only by the
+Keychain result, not by anything decrypted. No own failure counter: the system locks biometry after
+its own limit and our item has no passcode fallback, so lockout means "password" (Q-N5-4).
+**[spec clarification C-3]**: "any failure → delete the wrap" applies to failures of the wrap and
+its checks, not to a user cancel or a system lockout.
+
+### 3.5 When the master password is still required
+Setting off (default); the first unlock after enabling is the enabling password itself; 14 days
+after the last password unlock; after every restart; after a password, Secret Key or vault-key change
+on another device (stale context) and `needsSecretKey`/`pendingAccount` (vault key changed elsewhere:
+the rotation path needs the old envelope opened with the password, `VaultSession.unlockOntoNewVaultKey`);
+after an enrolment change or passcode removal; during system biometric lockout; after revocation,
+sign-out or recovery (everything deleted); for every step-up operation (password change, Secret Key
+rotation, Recovery Key replacement, vault-key rotation, device revocation), export, and showing the
+Emergency Kit / Secret Key (`password_required` → the app asks once and upgrades the session to `Full`).
+
+## 4. Settings
+- macOS Settings › Security (`SecurityTab` in `apps/apple/Urkey/SettingsView.swift`) and iOS Settings
+  (`apps/apple/Urkey/iOS/SettingsList.swift`): a row "Unlock with Touch ID" / "Face ID" (name from
+  `LAContext.biometryType`), off by default, with the help text "Anyone whose fingerprint or face is
+  enrolled on this device can open UrKey. Your master password is still needed every 14 days, after a
+  restart and for security changes."
+- Turning on opens a sheet "Confirm with your master password"; a wrong password shows the usual
+  unlock error and stores nothing. Turning off needs no password (Q-N5-1) and deletes both at once.
+- Unavailable (no biometry, not enrolled, no device passcode, build without team id): the row is
+  disabled with the reason; nothing is stored.
+- Model: `SettingsModel` (`UrkeyAppModel/SettingsModels.swift`) gains `biometricUnlock` state,
+  `enableBiometricUnlock(password:)`, `disableBiometricUnlock()`; a small `PasswordConfirmModel`
+  serves every `passwordRequired` case (export, replace Recovery Key, revoke device, show kit).
+
+## 5. UI flows
+- **`AppModel` / `LockModel`** (`UrkeyAppModel/AppModel.swift`, `OnboardingModels.swift`): `LockModel`
+  gains `biometricOption: BiometricOption?` (`.touchID`, `.faceID`; nil when §3.3 step 4's preconditions
+  fail) and `unlockWithBiometrics()`. Auto-prompt **once** each time the lock screen appears for a
+  manual/idle/background/sleep/screen-lock/user-switch lock (macOS: when the window is key; iOS: when the
+  scene becomes active); never after `keysChanged`, never again after a cancel in the same appearance.
+- **macOS lock screen** (`apps/apple/Urkey/LockView.swift`): "Unlock with Touch ID" button above the
+  password field; the field stays usable at all times; the error line uses §3.4 texts.
+- **iOS lock screen** (same `LockView`, iOS layout): "Unlock with Face ID" (or Touch ID on iPad);
+  `PrivacyCover` unchanged; `NSFaceIDUsageDescription` added to `Config/Urkey-iOS-Info.plist` and
+  `Config/UrkeyAutoFill-Info.plist`.
+- **AutoFill extension**: `AutoFillUnlockMethod` (`UrkeyAppModel/AutoFillModel.swift`) gains
+  `case biometric(BiometricOption)`; `unlockMethods` becomes computed from `AutoFillProviding`
+  (new `availableUnlockMethods()` and `unlockWithBiometrics()` on `AutoFillSession`). The sheet shows
+  "Unlock with Face ID" first and auto-prompts once; the password field below is unchanged. The
+  biometric path does **no Argon2id**, so the memory guard (ios-app.md §6.3) applies to the password
+  path only; with biometric unlock the extension needs roughly the core plus UI, which removes the
+  main risk behind O-23 for users who enable it (O-23 still measures the password path).
+- Extension rules stay (ios-app.md §6.5): it reads the wrap and `BUK`, never writes. **[spec
+  clarification C-2]**: on a failed open the extension does not delete the wrap (rule 1 "never
+  writes"); the app deletes it at its next failed attempt or replaces it at the next password unlock.
+  A password unlock inside the extension does not re-seal either. A stale wrap cannot be opened, so
+  leaving it is hygiene only.
+- After the extension finishes, `lock()` drops the `VaultOnly` session as today (R-IOS-3).
+
+## 6. Swift seams and testing (no screen capture, no real biometrics in automated tests)
+New UrkeyKit types (folder `Sources/UrkeyKit/Biometrics/`), each with a fake in the test targets:
+- `BiometricAuthenticating`: `availability() -> BiometricAvailability` (`.available(.touchID | .faceID)`,
+  `.notEnrolled`, `.lockedOut`, `.noPasscode`, `.unavailable`); real `LABiometrics` wraps `LAContext`.
+- `BiometricKeyStore`: `store(_ buk: SecretBytes, accountId:)`, `read(accountId:reason:) async throws
+  -> SecretBytes` (throws `.cancelled`, `.lockedOut`, `.invalidated`), `exists(accountId:) -> Bool`,
+  `delete(accountId:)`; real `KeychainBiometricKeyStore` (§3.1). Separate from `SecretStore`, whose
+  `read` is synchronous and never prompts.
+- `BootTimeSource`: `bootTimeUnixSeconds() -> UInt64` (`sysctlbyname("kern.boottime")`); wall time comes
+  from the existing `UrkeyEnvironment.now`. `UrkeyEnvironment` gains `biometrics`, `biometricKeys`,
+  `bootTime` with "unavailable" defaults so existing call sites and tests do not change.
+- `BiometricUnlockService` (internal, used by `VaultSession` and `AutoFillSession`): enable, disable,
+  reseal, unlock, cleanup; the only place that touches the wrap and `BUK`.
+
+| Layer | Tests (automated) |
+|-------|-------------------|
+| Rust | crypto-core unit + vectors (native, WASM, Python); client-core: seal needs `Full`; `VaultOnly` can list/reveal/save/sync but every step-up/export/kit call is `password_required`; password upgrade; lock wipes; stale salt/vmk_id/device, expiry boundary, boot mismatch all `decrypt`; `assert_not_debug!`; apple-ffi round trip and refusal of a 31-byte `BUK` (wiped) |
+| UrkeyKit (`swift test`, macOS + iOS sim) | `BiometricUnlockTests` with `FakeBiometricKeyStore` (scripted success/cancel/lockout/invalidated), `FakeBootTime`, `ManualClock`/`now`, real core with fast KDF: enable writes item + wrap + flag; reseal draws a new `BUK`; reboot/expiry delete the wrap; cancel deletes nothing; invalidated turns the setting off; sign-out/revoke/remove delete both; key change reseals; `pendingAccount`/`needsSecretKey` refuse; `AutoFillSession` biometric path with a `FileVaultStore` whose files stay byte-for-byte unchanged on success and failure, memory probe not consulted |
+| UrkeyAppModel | `LockModel` offers/hides the option, auto-prompts once, cancel shows no error, §3.4 texts; `SettingsModel` enable needs the password, disable does not; `PasswordConfirmModel` upgrade then retries the operation; `AutoFillModel.unlockMethods` |
+| App-hosted (`UrkeyTests`, simulator) | extend `KeychainHostedTests`: the `BUK` item has `kSecAttrAccessControl`, accessibility `akpu` (`WhenPasscodeSetThisDeviceOnly`), not synchronizable, the shared access group; a non-interactive read returns `errSecInteractionNotAllowed`. If the simulator refuses `akpu` items without a passcode, the test records it and the row moves to the owner list (as with R-MAC-2) |
+| UI tests | existing UI-test mode injects a fake that succeeds or cancels: button visible, unlock succeeds, cancel falls back to the field (accessibility identifiers `lock.biometric`, `settings.biometric`, `autofill.biometric`); no screenshots or recordings |
+
+**Only a real device can prove** (owner rows in `docs/operations/manual-test.md` §7 and §8, needs a
+team id, O-18): the Touch ID / Face ID prompt and its texts; that an added finger/face or a removed
+passcode makes the item unreadable; that a restart and the 14-day limit ask for the password; system
+lockout behaviour; Face ID inside the AutoFill sheet in Safari and one app; extension memory on the
+biometric path; and that `kern.boottime` stays equal over days of sleep and NTP adjustments (R-4).
+
+## 7. Work breakdown (one task per session)
+| Task | Scope and files | Done when |
+|------|-----------------|-----------|
+| **N5.1** ⏸ owner crypto review | crypto spec change-log entries for C-1…C-3 (no format change); `crypto-core` `secret.rs`, `container.rs`, `no_debug.rs`, fuzz target; vectors in `containers.json` + new `biometric-unlock.json`, `tests/fixtures/crypto-v1/README.md`, `tests/vectors.rs`, `tests/wasm.rs`, `verify_crypto_v1.py` | native, WASM and Python vector checks green; `cargo test -p crypto-core --features test-vectors`; listed in PROGRESS as waiting on owner review (CLAUDE.md: crypto changes need vectors and owner review) |
+| **N5.2** ⏸ owner review (key handling) | `vault-core/src/account.rs` (`seal_biometric`, `open_biometric`), `client-core/src/lib.rs` (`Session`, `password_required`, new methods, `status`) + tests | §6 Rust rows green; `scripts/dev.sh check` green (web unaffected) |
+| **N5.3** | `apple-ffi/src/lib.rs` + its tests, `scripts/apple.sh build`, `UrkeyCore` `CoreError+Code.swift`, `UrkeyCoreTests` vector case | R-NAT-2 review note in the PR; `scripts/apple.sh test` green |
+| **N5.4** | UrkeyKit `Biometrics/` protocols + real types, `SecretStore.swift` (`biometricUnlockKey`), `VaultStore.swift`/`FileVaultStore.swift`/`ReadOnlyVaultStore.swift` (wrap file), `Profile.swift` (flag), `UrkeyEnvironment.swift`, `CoreActor.swift` wrappers; `KeychainHostedTests` | storage + hosted attribute tests green or the simulator limit recorded |
+| **N5.5** | `BiometricUnlockService`, `VaultSession.swift` (unlock, cleanup in `removeLocalAccount`/`handleRevoked`, `reauthenticate(password:)`), `VaultSession+KeyChanges.swift` (reseal after commit), `AutoFillSession.swift`; `BiometricUnlockTests`, `AutoFillSessionTests` | UrkeyKit rows of §6 green on macOS and the iOS simulator |
+| **N5.6** | `AppModel.swift`, `OnboardingModels.swift` (`LockModel`), `SettingsModels.swift`, `AutoFillModel.swift`, `PasswordConfirmModel`; `ModelTests`, `AutoFillModelTests` | UrkeyAppModel rows green |
+| **N5.7** | macOS: `LockView.swift`, `SettingsView.swift`, password-confirm sheet, `Bootstrap.swift` (real stores only with a team id), UI-test fake wiring; `CreateLockUnlockUITests` case | `scripts/apple.sh app` and `uitest` green |
+| **N5.8** | iOS + extension: `LockView` iOS layout, `iOS/SettingsList.swift`, `IOSLockWiring.swift` (prompt on activation), `UrkeyAutoFill/AutoFillView.swift`, `ExtensionBootstrap.swift`, both Info.plists; `IOSUITests` case | `scripts/apple.sh test` + iOS UI tests green; appex still embeds with expected keys |
+| **N5.9** | wrap-up: `native-apps.md`, `ios-app.md` §6.3 (memory note), threat model T-29 note, `data-model.md` (wrap file, profile flag), manual checklist rows, `PROGRESS.md` (R-MAC-3, R-IOS-5 evidence, O-23 update, owner items) | `scripts/dev.sh check` and `scripts/apple.sh test` green; owner rows listed |
+
+N5.1 and N5.2 can be built and committed before review, but N5.3 onward builds on their API; the
+owner's review of N5.1/N5.2 is a gate for M2, not for continuing N5 with test data.
+
+## 8. Questions for the owner (proposed default in bold; I proceed with it unless you object)
+- **Q-N5-1** Turning biometric unlock **off**: **no password needed** (it only removes access).
+- **Q-N5-2** Enrolment changed / passcode removed: **turn the setting off and say so**; the user turns
+  it on again with the password. Alternative: keep it on and re-seal at the next password unlock.
+- **Q-N5-3** C-1: **a new `BUK` at every password unlock** instead of re-sealing under the old one.
+- **Q-N5-4** Failure counter: **none of our own**; rely on the system's biometric lockout (the item has
+  no passcode fallback).
+- **Q-N5-5** C-2: the AutoFill extension **never deletes** a failed wrap and never re-seals.
+- **Q-N5-6** Clock rolled back: **also reject `now < not_after − 14 d − 1 h`** (seal time is derivable,
+  no format change; a policy addition to §8.4). Alternative: rely on the boot-time binding only.
+- **Q-N5-7** Emergency Kit / Secret Key display in a biometric session: **needs the password**, like
+  step-up (the ASK is not loaded into a `VaultOnly` core).
+- **Q-N5-8** Auto-prompt: **once per lock-screen appearance**, not after `keysChanged` or a cancel.
+- **Q-N5-9** Biometric unlock without a team id (ad-hoc builds): **unavailable**; no legacy-keychain
+  fallback for `BUK`.
+
+## 9. Risks
+| # | Risk | Mitigation |
+|---|------|-----------|
+| R-1 | T-29: someone with an enrolled biometric opens the vault | opt-in, `.biometryCurrentSet`, 14 days, restart, no step-up/export (accepted with ADR 0021) |
+| R-2 | Simulator/CI cannot exercise a real prompt or enrolment change | protocol seams + fakes; hosted attribute test; device rows for the owner (§6) |
+| R-3 | A `VaultOnly` session reaches a step-up path that forgets to check | the core refuses (`password_required`) regardless of the Swift side; tests per method |
+| R-4 | `kern.boottime` shifts when the wall clock is corrected, causing spurious "password needed" | fails safe (asks for the password); owner measures on devices; if it is common, a spec change (tolerance or a boot-session id) goes to the owner |
+| R-5 | Swift copies of `BUK` (`Data` from `SecItemCopyMatching`) | wiped right after the FFI call (`SecretBytes`), as for `ask:` today |
+| R-6 | Extension reads a wrap the app is replacing | atomic rename; a mismatch fails and asks for the password |
+| R-7 | macOS clamshell or a keyboard without Touch ID | availability check hides the button; password always works |
