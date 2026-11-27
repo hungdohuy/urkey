@@ -41,10 +41,13 @@ public enum SyncUIState: Sendable, Equatable {
 /// User settings that outlive a run. The app uses `UserDefaults`; tests use memory.
 public protocol SettingsStore: AnyObject {
     var autoLockMinutes: Int { get set }
+    /// iOS Quick fill (ios-app.md §6.7): off by default.
+    var autoFillQuickFill: Bool { get set }
 }
 
 public final class InMemorySettings: SettingsStore {
     public var autoLockMinutes = SettingsModel.defaultAutoLockMinutes
+    public var autoFillQuickFill = false
     public init() {}
 }
 
@@ -72,6 +75,8 @@ public final class AppModel {
     let tools: any VaultTools
     let clock: any Clock<Duration>
     let settings: any SettingsStore
+    /// Quick fill's writer to the system identity store; `nil` where there is none (macOS).
+    public private(set) var quickFill: QuickFillCoordinator?
     private(set) var session: (any VaultSessionProviding)?
 
     /// The services for the SSH agent; set once by the macOS app (ADR 0023). `nil` = no agent.
@@ -94,13 +99,20 @@ public final class AppModel {
 
     public init(
         accounts: any AccountProviding, clipboard: ClipboardService, tools: any VaultTools = CoreTools(),
-        clock: any Clock<Duration> = ContinuousClock(), settings: any SettingsStore = InMemorySettings()
+        clock: any Clock<Duration> = ContinuousClock(), settings: any SettingsStore = InMemorySettings(),
+        identityStore: (any CredentialIdentityStoring)? = nil
     ) {
         self.accounts = accounts
         self.clipboard = clipboard
         self.tools = tools
         self.clock = clock
         self.settings = settings
+        if let identityStore {
+            quickFill = QuickFillCoordinator(store: identityStore, settings: settings) { [weak self] in
+                guard let session = await self?.session else { return [] }
+                return try await session.data.credentialIdentities()
+            }
+        }
     }
 
     // MARK: launch
@@ -166,6 +178,7 @@ public final class AppModel {
         startSyncLoop()
         await vault?.reload()
         await startSSHAgent()
+        await quickFill?.refresh()
     }
 
     private func startSSHAgent() async {
@@ -234,6 +247,7 @@ public final class AppModel {
     /// `device_revoked`: wipe the keys and show the revoked screen.
     public func deviceWasRevoked() async {
         discardUnlockedState()
+        quickFill?.removeAll()
         let pending = await session?.handleRevoked() ?? 0
         phase = .revoked(pending: pending)
     }
@@ -242,6 +256,7 @@ public final class AppModel {
     /// returns to the welcome screen. Unsynced changes are lost.
     public func removeLocalAccount() async throws {
         discardUnlockedState()
+        quickFill?.removeAll()
         try await session?.removeLocalAccount()
         session = nil
         finishSetupNeeded = false
@@ -252,6 +267,7 @@ public final class AppModel {
     /// Signs out on the server (best effort), then removes the local account.
     public func signOut() async throws {
         discardUnlockedState()
+        quickFill?.removeAll()
         try await session?.signOut()
         session = nil
         phase = .welcome
@@ -325,6 +341,7 @@ public final class AppModel {
         debounced = Task { [weak self, clock] in
             do { try await clock.sleep(for: Self.editDebounce) } catch { return }
             await self?.syncNow()
+            await self?.quickFill?.refresh()
         }
     }
 
@@ -347,6 +364,7 @@ public final class AppModel {
             syncState = attention > 0 ? .needsAttention(attention) : .synced
             await vault?.reload()
             reloadSSHKeys()
+            await quickFill?.refresh()
         case .coalesced:
             break
         case .keysChanged:

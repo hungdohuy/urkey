@@ -98,6 +98,7 @@ private final class StubData: VaultData, @unchecked Sendable {
          SecurityEvent(seq: 2, event: .init(kind: "device_enrolled", deviceId: nil, createdAt: 1_790_000_000_000), acknowledged: true)]
     }
     func acknowledgeEvent(_ seq: UInt64) async throws {}
+    func credentialIdentities() async throws -> [CredentialIdentity] { [] }
 }
 
 @MainActor

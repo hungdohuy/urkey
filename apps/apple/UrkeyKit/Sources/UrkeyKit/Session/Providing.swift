@@ -21,6 +21,8 @@ public protocol VaultData: Sendable {
     func resolveConflict(_ id: String, _ choice: ConflictChoice) async throws
     func events() async throws -> [SecurityEvent]
     func acknowledgeEvent(_ seq: UInt64) async throws
+    /// Site, username and item id of each login, for Quick fill (never a secret).
+    func credentialIdentities() async throws -> [CredentialIdentity]
 }
 
 extension CoreActor: VaultData {}

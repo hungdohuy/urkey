@@ -256,3 +256,51 @@ public final class SSHAgentSettingsModel {
         keys = app.sshAgent?.keys() ?? keys
     }
 }
+
+/// Settings › AutoFill on iOS (ios-app.md §6.7): whether iOS lets UrKey fill, and the Quick fill switch.
+@MainActor
+@Observable
+public final class AutoFillSettingsModel {
+    public private(set) var providerState: IdentityStoreState = .unknown
+    public private(set) var isBusy = false
+
+    private unowned let app: AppModel
+
+    /// `nil` where the platform has no identity store (macOS).
+    public init?(app: AppModel) {
+        guard app.quickFill != nil else { return nil }
+        self.app = app
+        providerState = app.quickFill?.providerState ?? .unknown
+    }
+
+    /// The text beside the switch: exactly what is registered (ios-app.md §6.7).
+    public static let quickFillExplanation =
+        "Quick fill shows your usernames above the keyboard. To do that, UrKey gives iOS the website, the username and an internal item id of each login. iOS stores them outside your encrypted vault. Passwords, one-time code secrets, titles and notes are never shared. Turning this off, or signing out, removes them."
+    public static let enableGuidance = "Turn on UrKey in iOS Settings > Passwords > Password Options."
+
+    public var quickFillOn: Bool { app.quickFill?.isOn ?? false }
+    public var needsSystemSetup: Bool { providerState == .disabled }
+    public var statusText: String {
+        switch providerState {
+        case .enabled: "UrKey is turned on as a password provider."
+        case .disabled: "UrKey is not turned on as a password provider."
+        case .unknown: "Checking…"
+        }
+    }
+    public var failureNote: String? {
+        app.quickFill?.lastOperationFailed == true ? "Quick fill could not update the list iOS keeps." : nil
+    }
+
+    public func refresh() async {
+        await app.quickFill?.refreshStatus()
+        providerState = app.quickFill?.providerState ?? .unknown
+    }
+
+    public func setQuickFill(_ on: Bool) async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        await app.quickFill?.setOn(on)
+        providerState = app.quickFill?.providerState ?? providerState
+    }
+}

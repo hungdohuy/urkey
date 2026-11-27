@@ -14,6 +14,12 @@ final class UserDefaultsSettings: SettingsStore {
         get { defaults.object(forKey: "autoLockMinutes") as? Int ?? SettingsModel.defaultAutoLockMinutes }
         set { defaults.set(newValue, forKey: "autoLockMinutes") }
     }
+
+    /// iOS Quick fill: off unless the user turned it on (ios-app.md §6.7).
+    var autoFillQuickFill: Bool {
+        get { defaults.bool(forKey: "autoFillQuickFill") }
+        set { defaults.set(newValue, forKey: "autoFillQuickFill") }
+    }
 }
 
 /// Builds the app model with the real services (design §5.1).
@@ -75,10 +81,17 @@ enum AppBootstrap {
             secrets: secrets, vault: vault, transport: URLSessionTransport(), apiOrigin: origin,
             clientVersion: version, platform: Self.clientPlatform, fastKDF: testMode)
 
+        #if os(iOS)
+        // Test mode must not touch the real system store of the simulator.
+        let identityStore: (any CredentialIdentityStoring)? = testMode ? nil : SystemIdentityStore()
+        #else
+        let identityStore: (any CredentialIdentityStoring)? = nil
+        #endif
         let app = AppModel(
             accounts: LiveAccounts(environment: environment),
             clipboard: ClipboardService(pasteboard: Self.makePasteboard(), clock: ContinuousClock()),
-            tools: CoreTools(), clock: ContinuousClock(), settings: UserDefaultsSettings())
+            tools: CoreTools(), clock: ContinuousClock(), settings: UserDefaultsSettings(),
+            identityStore: identityStore)
         #if os(macOS)
         // The SSH agent (ADR 0023): the prompt, Touch ID and process lookup are the app's part.
         if let sshSocket {

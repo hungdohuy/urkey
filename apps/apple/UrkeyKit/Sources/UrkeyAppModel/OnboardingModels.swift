@@ -98,6 +98,7 @@ public final class OnboardingModel {
 
     /// Step 1: proves the Recovery Key and opens the recovery envelope.
     public func beginRecovery() async {
+        app.quickFill?.removeAll()   // recovery replaces the account: nothing of the old one stays registered
         guard !isBusy else { return }
         problem = validateEmailAndDevice()
         if problem == nil && recoveryKeyText.trimmingCharacters(in: .whitespaces).isEmpty { problem = .recoveryKeyMissing }

@@ -31,6 +31,7 @@ final class FakeData: VaultData, @unchecked Sendable {
         var deleted: [String] = []
         var resolved: [(String, ConflictChoice)] = []
         var totpCode = "123456"
+        var identities: [CredentialIdentity] = []
     }
 
     var items: [ItemSummary] {
@@ -95,6 +96,11 @@ final class FakeData: VaultData, @unchecked Sendable {
     }
     func events() async throws -> [SecurityEvent] { [] }
     func acknowledgeEvent(_ seq: UInt64) async throws {}
+    var identities: [CredentialIdentity] {
+        get { lock.withLock { state.identities } }
+        set { lock.withLock { state.identities = newValue } }
+    }
+    func credentialIdentities() async throws -> [CredentialIdentity] { identities }
 }
 
 /// A scripted account session that records what the app model asked of it.
@@ -363,7 +369,7 @@ struct Harness {
     let idle = FakeIdle()
     let events = FakeLockEvents()
 
-    init(saved: Bool = false, profile: Profile? = nil) {
+    init(saved: Bool = false, profile: Profile? = nil, identityStore: (any CredentialIdentityStoring)? = nil) {
         data = FakeData()
         session = FakeSession(data: data)
         accounts = FakeAccounts(newSession: session)
@@ -374,12 +380,12 @@ struct Harness {
         settings = InMemorySettings()
         app = AppModel(
             accounts: accounts, clipboard: ClipboardService(pasteboard: board, clock: clock), tools: FakeTools(),
-            clock: clock, settings: settings)
+            clock: clock, settings: settings, identityStore: identityStore)
     }
 
     /// Launches and unlocks a saved account, leaving the app in `.unlocked`.
-    static func unlocked() async -> Harness {
-        let h = Harness(saved: true)
+    static func unlocked(identityStore: (any CredentialIdentityStoring)? = nil) async -> Harness {
+        let h = Harness(saved: true, identityStore: identityStore)
         await h.app.launch()
         h.session.setUnlocked(false)
         let lock = LockModel(app: h.app)
