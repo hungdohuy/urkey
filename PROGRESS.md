@@ -26,9 +26,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–5 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   for its §8.2 questions apply). **Tasks 1–6 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
    `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 6** — sync + key changes (`SyncEngine`, step-up helper, password / Secret Key / Recovery Key / vault key changes, devices list/rename/revoke, export/restore). No app/UI exists until task 9 (Xcode project).
+   17 tests, log-hygiene lint). **Next: task 7** — `AutoLock` and `ClipboardService` with AppKit adapters (`#if os(macOS)`). No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -169,6 +169,15 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (u)** — N2 task 6: `SyncEngine` (pull/push cycle, 410 resync, coalescing, lock-epoch checks), `VaultSession`
+  sync/outcomes, keyset-change unlock onto a new vault key (persistence stays suspended until finished), step-up helper with
+  lost-answer resolution, the four key changes, devices (list/rename/revoke), re-register (N-2), export/restore, new Secret
+  Key entry. 100 unit tests + 2 real-Worker e2e scenarios pass (e2e run 3 times). **The real Worker caught a bug the fake
+  could not:** a new device was told it needed a rotated Secret Key because it replayed old rotation events; fixed with a
+  rule keyed to the device's own `device_enrolled` event (design §4.6). **Mutation checks:** my first "lock during a cycle"
+  test passed even with the engine's lock check removed (the core refuses locked calls anyway); reworked around `beginResync`
+  (which the core allows when locked) so it now fails without the check. `CoreActor.lock()` no longer re-enables saving
+  during a pending keyset change.
 - **2026-11-27 (t)** — N2 task 5: `AccountService` (create, sign in, recovery via `RecoveryAttempt`), `VaultSession`
   (open/unlock/lock, kit confirmation, refresh account, sign-out, revocation handling + offline export of unsynced
   changes), `CoreActor` account methods, `EmergencyKit` (unprintable), `Environment` now carries secrets/vault/transport.

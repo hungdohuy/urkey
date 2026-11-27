@@ -12,6 +12,7 @@ final class FakeAccountServer: @unchecked Sendable {
         var recoveryEnv: String
         var devices: Set<String> = []
         var revoked: Set<String> = []
+        var deviceInfo: [String: [String: JSONValue]] = [:]
     }
 
     private struct Token {
@@ -29,14 +30,47 @@ final class FakeAccountServer: @unchecked Sendable {
     // Knobs.
     var rejectLogins = false
     var rateLimitCreation = false
+    /// All requests fail as if offline.
+    var down = false
+    /// The next N sync pulls answer `410 resync_required`.
+    var resyncRequired = 0
+    /// Step-up requests are applied but the answer is lost (`500`), or refused with a status.
+    var loseStepUpAnswers = false
+    var refuseStepUp: Int?
     private(set) var createSignatureChecks: [Bool] = []
+    private(set) var stepUpChecks: [String: Bool] = [:]   // operation -> signatures verified
     private(set) var logoutCalls = 0
+    private(set) var pulls: [String] = []                 // query strings of GET /v1/sync/changes
+    private var feed: [(seq: Int, kind: String, deviceId: String)] = []
+
+    /// Adds a security event to the change feed (sync.md §2).
+    func appendEvent(kind: String, deviceId: String) {
+        feed.append((seq: feed.count + 1, kind: kind, deviceId: deviceId))
+    }
 
     var transport: FakeTransport { FakeTransport { [self] in handle($0) } }
 
     func handle(_ request: URLRequest) -> FakeTransport.Reply {
-        lock.withLock { route(request) }
+        lock.withLock { down ? .failure(.notConnectedToInternet) : route(request) }
     }
+
+    /// A restored server (review N-2): the same accounts, but no device is known any more.
+    func copyAccounts(from other: FakeAccountServer, withoutDevices: Bool) {
+        let copied = other.lock.withLock { other.accounts }
+        lock.withLock {
+            accounts = copied
+            if withoutDevices {
+                for id in accounts.keys {
+                    accounts[id]?.devices = []
+                    accounts[id]?.revoked = []
+                    accounts[id]?.deviceInfo = [:]
+                }
+            }
+        }
+    }
+
+    /// Knobs are set from tests; this keeps them in step with the handler's lock.
+    func set(_ change: (FakeAccountServer) -> Void) { lock.withLock { change(self) } }
 
     // MARK: routing (called with the lock held)
 
@@ -57,6 +91,11 @@ final class FakeAccountServer: @unchecked Sendable {
             logoutCalls += 1
             return .response(status: 204, body: Data())
         case ("GET", "/v1/account"): return account(bearer: bearer)
+        case ("GET", "/v1/sync/changes"): return changes(request, bearer: bearer)
+        case ("POST", "/v1/account/unlock-keys"): return stepUp(body, bearer: bearer, operation: "change_unlock_keys")
+        case ("POST", "/v1/account/recovery-key"): return stepUp(body, bearer: bearer, operation: "replace_recovery_key")
+        case ("POST", "/v1/devices/revoke"): return stepUp(body, bearer: bearer, operation: "revoke_device")
+        case ("POST", "/v1/devices/rename"): return rename(body, bearer: bearer)
         default: return error(404, "not_found")
         }
     }
@@ -90,6 +129,7 @@ final class FakeAccountServer: @unchecked Sendable {
         state["min_client_version"] = .string("0.0.0")
         var account = Account(state: state, recoveryEnv: payload["recovery_env"]?.stringValue ?? "")
         account.devices.insert(deviceId)
+        remember(device: device, in: &account)
         accounts[accountId] = account
         return session(accountId: accountId, deviceId: deviceId, scope: "full")
     }
@@ -110,7 +150,20 @@ final class FakeAccountServer: @unchecked Sendable {
             let deviceId = body?["device"]?["device_id"]?.stringValue
         else { return error(401, "unauthorized") }
         accounts[accountId]?.devices.insert(deviceId)
+        if var found = accounts[accountId], let device = body?["device"] {
+            remember(device: device, in: &found)
+            accounts[accountId] = found
+        }
         return session(accountId: accountId, deviceId: deviceId, scope: "full")
+    }
+
+    private func remember(device: JSONValue, in account: inout Account) {
+        guard let id = device["device_id"]?.stringValue else { return }
+        account.deviceInfo[id] = [
+            "device_id": .string(id), "name": device["name"] ?? .string(""), "platform": device["platform"] ?? .string(""),
+            "client_version": device["client_version"] ?? .string(""), "created_at": .number(1_700_000_000_000),
+            "last_seen_at": .number(1_700_000_000_000),
+        ]
     }
 
     private func refresh(_ body: JSONValue?) -> FakeTransport.Reply {
@@ -157,8 +210,100 @@ final class FakeAccountServer: @unchecked Sendable {
         guard let bearer, let token = tokens[bearer], token.scope == "full", let account = accounts[token.accountId]
         else { return error(401, "unauthorized") }
         if account.revoked.contains(token.deviceId) { return error(401, "device_revoked") }
+        return ok(accountJSON(account))
+    }
+
+    private func accountJSON(_ account: Account) -> String {
         let state = (try? JSONValue.object(account.state).jsonText()) ?? "{}"
-        return ok(#"{"account":\#(state),"devices":[]}"#)
+        let devices: [JSONValue] = account.deviceInfo.sorted { $0.key < $1.key }.map { id, info in
+            var entry = info
+            if account.revoked.contains(id) { entry["revoked_at"] = .number(1_700_000_100_000) }
+            return .object(entry)
+        }
+        let list = (try? JSONValue.array(devices).jsonText()) ?? "[]"
+        return #"{"account":\#(state),"devices":\#(list)}"#
+    }
+
+    // MARK: sync, step-up, devices
+
+    private func changes(_ request: URLRequest, bearer: String?) -> FakeTransport.Reply {
+        guard let bearer, let token = tokens[bearer], token.scope == "full", let account = accounts[token.accountId]
+        else { return error(401, "unauthorized") }
+        if account.revoked.contains(token.deviceId) { return error(401, "device_revoked") }
+        pulls.append(request.url?.query ?? "")
+        if resyncRequired > 0 {
+            resyncRequired -= 1
+            return error(410, "resync_required")
+        }
+        let state = account.state
+        var keyset = 1
+        if case .number(let n)? = state["keyset_version"] { keyset = Int(n) }
+        let vmkId = state["vmk_id"]?.stringValue ?? ""
+        let since = Int(request.url?.query?.components(separatedBy: "&").first { $0.hasPrefix("since=") }?.dropFirst(6) ?? "0") ?? 0
+        let due = feed.filter { $0.seq > since }
+        let changes = due.map {
+            #"{"type":"event","seq":\#($0.seq),"event":{"kind":"\#($0.kind)","device_id":"\#($0.deviceId)","created_at":1}}"#
+        }.joined(separator: ",")
+        let next = due.last?.seq ?? since
+        return ok(#"{"vault_seq":0,"keyset_version":\#(keyset),"vmk_id":"\#(vmkId)","changes":[\#(changes)],"next":\#(next),"has_more":false}"#)
+    }
+
+    /// Verifies the account signature over the step-up message of crypto §7.8 and applies the change.
+    private func stepUp(_ body: JSONValue?, bearer: String?, operation: String) -> FakeTransport.Reply {
+        guard let bearer, let token = tokens[bearer], token.scope == "full", var account = accounts[token.accountId],
+            !account.revoked.contains(token.deviceId),
+            let payloadBytes = body?["payload"]?.stringValue.flatMap(B64URL.decode),
+            let payload = try? JSONDecoder().decode(JSONValue.self, from: payloadBytes),
+            let signature = body?["sig_account"]?.stringValue.flatMap(B64URL.decode),
+            let authPK = account.state["auth_pk"]?.stringValue.flatMap(B64URL.decode),
+            let accountId = account.state["account_id"]?.stringValue.flatMap(B64URL.decode)
+        else { return error(401, "unauthorized") }
+        if let status = refuseStepUp { return error(status, "refused") }
+
+        let message = Data(lengthPrefixed: Data("urkey/v1/sig/stepup".utf8)) + accountId
+            + Data(repeating: 7, count: 32) + Data(lengthPrefixed: Data(operation.utf8)) + Data(SHA256.hash(data: payloadBytes))
+        var valid = (try? Curve25519.Signing.PublicKey(rawRepresentation: authPK))?
+            .isValidSignature(signature, for: message) ?? false
+        if operation == "change_unlock_keys" {
+            // Proof of possession of the new key (api.md).
+            let newPK = payload["auth_pk"]?.stringValue.flatMap(B64URL.decode)
+            let proof = body?["sig_new"]?.stringValue.flatMap(B64URL.decode)
+            valid = valid && (newPK.flatMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
+                .map { key in proof.map { key.isValidSignature($0, for: message) } ?? false } ?? false)
+        }
+        stepUpChecks[operation] = valid
+        if !valid { return error(401, "unauthorized") }
+
+        switch operation {
+        case "change_unlock_keys":
+            for key in ["kdf_salt", "kdf_params", "auth_pk", "unlock_env"] { account.state[key] = payload[key] }
+            bumpKeyset(&account)
+        case "replace_recovery_key":
+            account.state["rauth_pk"] = payload["rauth_pk"]
+            account.recoveryEnv = payload["recovery_env"]?.stringValue ?? account.recoveryEnv
+            bumpKeyset(&account)
+        case "revoke_device":
+            if let id = payload["device_id"]?.stringValue { account.revoked.insert(id) }
+        default: return error(400, "invalid_request")
+        }
+        accounts[token.accountId] = account
+        if loseStepUpAnswers { return error(500, "internal_error") }
+        return ok(accountJSON(account))
+    }
+
+    private func bumpKeyset(_ account: inout Account) {
+        if case .number(let version)? = account.state["keyset_version"] {
+            account.state["keyset_version"] = .number(version + 1)
+        }
+    }
+
+    private func rename(_ body: JSONValue?, bearer: String?) -> FakeTransport.Reply {
+        guard let bearer, let token = tokens[bearer], var account = accounts[token.accountId],
+            let id = body?["device_id"]?.stringValue, account.deviceInfo[id] != nil
+        else { return error(404, "not_found") }
+        account.deviceInfo[id]?["name"] = body?["name"]
+        accounts[token.accountId] = account
+        return ok(accountJSON(account))
     }
 
     // MARK: replies

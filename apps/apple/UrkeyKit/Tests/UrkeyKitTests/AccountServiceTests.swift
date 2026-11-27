@@ -4,34 +4,6 @@ import Testing
 
 // Account flows against the fake Worker. Real Rust core (fast KDF), real envelopes. Test data only.
 
-private let password = "test-only master password"
-
-private struct Device {
-    let environment: Environment
-    let secrets: InMemorySecretStore
-    let vault: InMemoryVaultStore
-    let transport: FakeTransport
-
-    init(server: FakeAccountServer, transport custom: FakeTransport? = nil) {
-        secrets = InMemorySecretStore()
-        vault = InMemoryVaultStore()
-        transport = custom ?? server.transport
-        environment = Environment(
-            secrets: secrets, vault: vault, transport: transport,
-            apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
-    }
-
-    var service: AccountService { AccountService(environment: environment) }
-}
-
-private func secret(_ text: String) -> SecretBytes { SecretBytes(utf8: text) }
-
-private func create(_ device: Device, email: String = "Alice@Example.test ") async throws
-    -> (session: VaultSession, kit: EmergencyKit)
-{
-    try await device.service.createAccount(email: email, password: secret(password), deviceName: "Test Mac")
-}
-
 // MARK: create
 
 @Test func creatingAnAccountSignsInAndKeepsWhatItMustKeep() async throws {
@@ -306,8 +278,3 @@ func aRefusedCreationLeavesNothingBehind(status: Int, code: String, expected: Ur
     #expect(await session.isUnlocked == false)
 }
 
-// MARK: helpers
-
-private func parseSecretKeyBytes(_ text: String) throws -> Data {
-    try UrkeyCoreParse.secretKey(text)
-}

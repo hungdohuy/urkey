@@ -359,6 +359,12 @@ satisfied, app becomes active. One loop: `SyncEngine` has an `isSyncing` flag an
    `rollback`, `unread_events` → UI sync state (§5.2).
 `epoch` check after every await (§1.2). Errors end the cycle; the next trigger retries.
 
+**`secret_key_rotated` rule (found by the e2e, task 6).** A device that signs in pulls the whole
+feed, including old rotations, although it just typed the current Secret Key. A rotation event
+sets `needs_secret_key` only if its `seq` is greater than this device's own `device_enrolled`
+event (the server records one for every device, including the first). Without an enrolment event
+of its own (after a server restore) only events new in that pull count.
+
 ### 4.7 Keyset change / vault-key rotation elsewhere (sync.md §8.4)
 1. On `keyset_changed` (pull outcome or push report): `→ GET /v1/account` →
    `F.profile.pending_account = account`; `C.suspendPersistence()`; stop sync; `C.lock()`.
@@ -578,7 +584,7 @@ rate-limited (10/hour/IP); `e2e:server` wipes state per run.
 | 3 ✅ | **Storage + device key**: `SecretStore` (Keychain with §2.2 attributes, DEBUG legacy fallback, in-memory), `DeviceIdentity`, `DeviceSigner`, `FileVaultStore`, container locator | `UrkeyKit/Sources/UrkeyKit/{Storage,Device}/*` + tests | §6.1 rows 3–5 pass; attribute test passes on the iOS simulator |
 | 4 ✅ | **Network + session**: `HTTPTransport`, `URLSessionTransport` (ephemeral, no cache/cookies, 60 s), `APIClient`, `SessionManager`, `FakeTransport` | `UrkeyKit/Sources/UrkeyKit/Network/*`, `Session/*` + tests | §6.1 `SessionManager` row passes |
 | 5 ✅ | **Account flows + e2e harness**: `AccountService` (create, sign-in, recovery), `VaultSession` (unlock, lock, sign-out, revoked handling), `apple.sh e2e` | `UrkeyKit/Sources/UrkeyKit/Account/*`, `Tests/UrkeyE2ETests`, `scripts/apple.sh` | unit tests for each flow; `scripts/apple.sh e2e` passes create → sign-in on a 2nd device → revoke. **Done as:** create → sign-in on a 2nd device → wrong password / unknown email → recovery on a 3rd → the first two are `revoked` → sign-out. Revoking one device from another needs the step-up helper (§4.5), which is task 6; its e2e step is added there. |
-| 6 | **Sync + key changes**: `SyncEngine` (§4.6–4.7, 4.10), `keyChange`/step-up, password / Secret Key / Recovery Key / vault key, devices list/rename/revoke, export/restore | `UrkeyKit/Sources/UrkeyKit/{Sync,Account}/*` + tests | §6.1 `SyncEngine`, `keyChange` rows pass; full e2e scenario (§6.3) passes |
+| 6 ✅ | **Sync + key changes**: `SyncEngine` (§4.6–4.7, 4.10), `keyChange`/step-up, password / Secret Key / Recovery Key / vault key, devices list/rename/revoke, export/restore | `UrkeyKit/Sources/UrkeyKit/{Sync,Account}/*` + tests | §6.1 `SyncEngine`, `keyChange` rows pass; full e2e scenario (§6.3) passes. **Done:** the e2e covers item sync between two devices, an offline conflict resolved with "keep both", password and Secret Key changes seen by the other device, Recovery Key replacement, device list and revocation by step-up, and a vault-key rotation while a third device holds an unsynced edit. |
 | 7 | **AutoLock + Clipboard** with AppKit adapters (`#if os(macOS)`) | `UrkeyKit/Sources/UrkeyKit/{Lock,Clipboard}/*` + tests | §6.1 rows pass; adapters compile for macOS, no-op stubs for iOS |
 | 8 | **UrkeyAppModel**: `AppModel` phase machine, onboarding/lock/vault/detail/editor/generator/settings/devices/conflict models | `UrkeyKit/Sources/UrkeyAppModel/*` + tests | §6.2 passes; every transition of §5.2 has a test |
 | 9 | **Xcode project + shell**: `Urkey.xcodeproj` (folder-synchronized groups, objectVersion 77, so later tasks only add files), `Base.xcconfig` + optional git-ignored `Local.xcconfig` for the team id, entitlements, sandbox; Welcome, create wizard + kit, sign in, lock, recovery, revoked; ⌘L; `Theme`; UI test: create → lock → unlock | `apps/apple/Urkey.xcodeproj`, `apps/apple/Urkey/**`, `apps/apple/UrkeyUITests/*`, `.gitignore`, `scripts/apple.sh uitest` | `xcodebuild build` and the first UI test pass ad-hoc signed |

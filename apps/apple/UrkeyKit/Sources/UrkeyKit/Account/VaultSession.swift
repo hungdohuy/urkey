@@ -4,16 +4,19 @@ import Foundation
 /// confirmation, sign-out, and what to do when this device is revoked. Sync, key changes and
 /// devices are added by task 6.
 public actor VaultSession {
-    public private(set) var profile: Profile
+    public internal(set) var profile: Profile
     public nonisolated let core: CoreActor
     public nonisolated let session: SessionManager
-    private let environment: Environment
+    /// The sync loop (design §4.6). Use `sync()` rather than this directly.
+    nonisolated let syncEngine: SyncEngine
+    let environment: Environment
 
     init(profile: Profile, environment: Environment, core: CoreActor, session: SessionManager) {
         self.profile = profile
         self.environment = environment
         self.core = core
         self.session = session
+        self.syncEngine = SyncEngine(core: core, session: session, deviceId: profile.deviceId)
     }
 
     /// Opens the account saved by a previous run, or `nil` if there is none. The vault stays
@@ -26,6 +29,9 @@ public actor VaultSession {
     static func assemble(profile: Profile, environment: Environment) async throws -> VaultSession {
         let core = CoreActor(deviceId: profile.deviceId, store: environment.vault)
         try await core.load(account: try profile.accountJSON())
+        // A keyset change from another device is waiting: keep the saved state untouched until the
+        // user unlocks onto the new vault key (design §4.7).
+        if profile.pendingAccount != nil { await core.suspendPersistence() }
         let manager = SessionManager(
             api: environment.api(origin: profile.apiOrigin), accountId: profile.accountId,
             deviceId: profile.deviceId,
@@ -45,7 +51,27 @@ public actor VaultSession {
         else { throw UrkeyError.secretKeyMissing }
         // A freshly created account whose first account fetch was offline has no cached state yet.
         if profile.account == nil { try await refreshAccount() }
-        try await core.unlock(password: password, secretKey: secretKey)
+        if let pending = profile.pendingAccount, let old = profile.account {
+            try await unlockOntoNewVaultKey(password: password, secretKey: secretKey, old: old, new: pending)
+        } else {
+            try await core.unlock(password: password, secretKey: secretKey)
+        }
+    }
+
+    /// Design §4.7: another device rotated the vault key. Opens the old envelope to keep unsynced
+    /// edits, switches to the new one, pulls everything under the new key and rebases the edits.
+    private func unlockOntoNewVaultKey(
+        password: SecretBytes, secretKey: SecretBytes, old: JSONValue, new: JSONValue
+    ) async throws {
+        try await core.unlockWithRotation(
+            password: password, secretKey: secretKey, old: try old.jsonText(), new: try new.jsonText())
+        _ = try await syncEngine.pullOnly()
+        try await core.finishRotation()
+        profile.account = new
+        profile.pendingAccount = nil
+        try environment.vault.writeProfile(profile)
+        await core.resumePersistence()
+        try await core.saveSyncState()
     }
 
     /// Saves the sync state, wipes every key and drops the session token (R-ACC-5). No server call.

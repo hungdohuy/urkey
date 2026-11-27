@@ -159,3 +159,17 @@ public struct RecoverySetupMaterial: Sendable {
     public let payload: JSONValue
     public let kit: EmergencyKit
 }
+
+// MARK: conflicts
+
+/// Both sides of a conflict, with concealed values withheld.
+public struct ConflictDetail: Codable, Sendable, Equatable {
+    public var server: JSONValue
+    public var local: JSONValue
+    public var reason: String?
+}
+
+/// How to settle a conflict: keep the server's version, this device's, or both as two items.
+public enum ConflictChoice: String, Sendable, Equatable {
+    case server, local, both
+}

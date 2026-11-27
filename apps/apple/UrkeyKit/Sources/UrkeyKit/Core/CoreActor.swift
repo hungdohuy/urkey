@@ -58,11 +58,13 @@ public actor CoreActor {
 
     public var isUnlocked: Bool { core.isUnlocked() }
 
-    /// Saves the sync state, then wipes every key from memory (R-ACC-5).
+    /// Saves the sync state (unless saving is suspended), then wipes every key from memory
+    /// (R-ACC-5). Suspension survives a lock on purpose: while a keyset change waits for the user
+    /// to unlock again, nothing may overwrite the saved state (sync.md §8.4); `resumePersistence()`
+    /// ends it.
     public func lock() {
         if !persistSuspended { try? persist() }
         core.lock()
-        persistSuspended = false
         lockEpoch &+= 1
     }
 
@@ -293,6 +295,115 @@ public actor CoreActor {
     public func exportVault(now: Date) throws -> String {
         try call { try core.exportVault(nowMs: Int64(now.timeIntervalSince1970 * 1000)) }
     }
+
+    // MARK: step-up key changes (design §4.5, §4.9)
+
+    /// The signed step-up request for `operation` (crypto §7.8). A pending unlock-key change adds
+    /// the new key's proof signature.
+    public func stepupRequest(operation: String, payload: String, challengeId: String, nonce: String) throws -> Data {
+        Data(
+            try call {
+                try core.stepupRequest(
+                    operation: operation, payloadJson: payload, challengeId: challengeId, nonce: nonce)
+            }.utf8)
+    }
+
+    /// Prepares a master password change (R-ACC-6). Returns the payload JSON.
+    public func preparePasswordChange(newPassword: SecretBytes) throws -> String {
+        try call { try newPassword.withData { try core.preparePasswordChange(newPassword: $0) } }
+    }
+
+    /// Prepares a Secret Key rotation (R-ACC-7): the payload and the new Secret Key's text.
+    public func prepareSecretKeyRotation(password: SecretBytes) throws -> (payload: String, secretKeyText: String) {
+        let out = try call { try password.withData { try core.prepareSecretKeyRotation(password: $0) } }
+        struct Rotation: Decodable {
+            var payload: JSONValue
+            var secretKeyText: String
+        }
+        let r = try decode(Rotation.self, out)
+        return (try r.payload.jsonText(), r.secretKeyText)
+    }
+
+    /// Prepares a Recovery Key replacement (R-REC-3): the payload and the new Recovery Key's text.
+    public func prepareRecoveryKey() throws -> (payload: String, recoveryKeyText: String) {
+        let out = try call { try core.prepareRecoveryKey() }
+        struct Replacement: Decodable {
+            var payload: JSONValue
+            var recoveryKeyText: String
+        }
+        let r = try decode(Replacement.self, out)
+        return (try r.payload.jsonText(), r.recoveryKeyText)
+    }
+
+    /// Prepares a vault-key rotation (R-DEV-3) over every item this device has. Sync first.
+    public func prepareRekey(password: SecretBytes, expectedVaultSeq: UInt64) throws -> (payload: String, recoveryKeyText: String) {
+        let out = try call {
+            try password.withData { try core.prepareRekey(password: $0, expectedVaultSeq: expectedVaultSeq) }
+        }
+        struct Rekey: Decodable {
+            var payload: JSONValue
+            var recoveryKeyText: String
+        }
+        let r = try decode(Rekey.self, out)
+        return (try r.payload.jsonText(), r.recoveryKeyText)
+    }
+
+    /// Drops a prepared change the server did not accept.
+    public func discardChange() throws { try call { try core.discardChange() } }
+
+    // MARK: more account and item operations
+
+    /// Login request for a device the server no longer knows (review N-2, sync.md §7.1), signed with
+    /// the unlocked session's account key. The caller adds `sig_device` by signing `message`.
+    public func prepareRelogin(
+        preloginJSON: String, challengeId: String, nonce: String, deviceJSON: String, origin: String
+    ) throws -> RecoveryLoginMaterial {
+        let out = try call {
+            try core.prepareRelogin(
+                preloginJson: preloginJSON, challengeId: challengeId, nonce: nonce, deviceJson: deviceJSON,
+                origin: origin)
+        }
+        struct Prepared: Decodable {
+            var request: JSONValue
+            var message: String
+        }
+        let prepared = try decode(Prepared.self, out)
+        guard let message = B64URL.decode(prepared.message) else { throw UrkeyError.invalid("unexpected core output") }
+        return RecoveryLoginMaterial(request: prepared.request, message: message)
+    }
+
+    /// Opens an encrypted export and adds its items to this vault as new items (ADR 0017).
+    public func restoreExport(
+        file: String, password: SecretBytes, secretKeyText: SecretBytes, now: Date
+    ) throws -> Int {
+        let count = try call {
+            try password.withData { pw in
+                try secretKeyText.withData { text in
+                    try core.restoreExport(jsonText: file, password: pw, secretKeyText: text, now: now.ISO8601Format())
+                }
+            }
+        }
+        try persistAfterMutation()
+        return Int(count)
+    }
+
+    /// Both versions of a conflict, concealed values withheld (sync.md §6).
+    public func openConflict(_ id: String) throws -> ConflictDetail {
+        try decode(ConflictDetail.self, try call { try core.openConflict(id: id) })
+    }
+
+    public func resolveConflict(_ id: String, _ choice: ConflictChoice) throws {
+        try call { try core.resolveConflict(id: id, choice: choice.rawValue) }
+        try persistAfterMutation()
+    }
+
+    public func acknowledgeEvent(_ seq: UInt64) throws {
+        try call { try core.ackEvent(seq: seq) }
+        try persistAfterMutation()
+    }
+
+    /// Starts saving the sync state again after a keyset change was finished.
+    public func resumePersistence() { persistSuspended = false }
 
     /// Saves the sync state now (after `load`, so a new account's empty state exists on disk).
     public func saveSyncState() throws { try persist() }
