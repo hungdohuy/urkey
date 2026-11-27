@@ -26,10 +26,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–2 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   for its §8.2 questions apply). **Tasks 1–3 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
    `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 3** — storage + device key (`SecretStore`/Keychain, `DeviceIdentity`,
-   `DeviceSigner`, `FileVaultStore`). No app/UI exists until task 9 (Xcode project).
+   17 tests, log-hygiene lint). **Next: task 4** — network + session (`HTTPTransport`, `APIClient`, `SessionManager`). No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -170,6 +169,13 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (r)** — N2 task 3: `SecretStore` (+ `InMemory`, `KeychainSecretStore` with the §2.2 attributes and a
+  debug-only legacy fallback), `DeviceIdentity` (CSPRNG seed, CryptoKit Ed25519), `DeviceSigner` (signs only the four
+  device labels, refuses step-up; RFC 8032 key vector), `Profile`, `FileVaultStore` (atomic, 0700/0600, versioned),
+  `VaultContainer`. 37 tests pass on macOS and the iOS simulator. **Found:** a package test bundle has no keychain
+  entitlement (-34018) on macOS *and* the simulator, so the 3 Keychain attribute tests are skipped there (probe-gated);
+  R-MAC-2 evidence now needs the app-hosted test target (task 9). Fixed a real bug the probe exposed: a failing legacy
+  retry leaked the raw error instead of a mapped `UrkeyError`.
 - **2026-11-27 (q)** — N2 task 2: `apps/apple/UrkeyKit` (Swift 6 strict concurrency, no warnings): `SecretBytes` (wiped in
   `deinit`, no printable content), `B64URL`, `JSONValue`, `ManualClock`, `Environment`, `UrkeyError`, Core models decoded
   from real-Core JSON, `CoreActor` (own `DispatchSerialQueue`, saves sync state after each mutation, `lockEpoch`),

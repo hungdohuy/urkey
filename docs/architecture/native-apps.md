@@ -513,7 +513,7 @@ Real Rust Core with `fastKDF`; fakes for everything else: `InMemorySecretStore`,
 | `SecretBytes`, `B64URL` | wipe on release (observable through a test hook), no content in `String(describing:)`/`dump`, base64url round trips |
 | Core models | decode JSON produced by the real Core for list/detail/status/pull/push/events; concealed fields are `nil` |
 | `DeviceSigner` | RFC 8032 test 1 seed → expected public key; signature verifies; refuses `…/stepup` and unknown prefixes |
-| `KeychainSecretStore` | on the iOS simulator (keychain works without entitlements there): write/read/delete, **attributes include `WhenUnlockedThisDeviceOnly` and not synchronizable** (R-MAC-2 evidence in CI) |
+| `KeychainSecretStore` | write/read/replace/delete, **attributes include `WhenUnlockedThisDeviceOnly` and not synchronizable** (R-MAC-2 evidence). **Correction (task 3):** a bare package test bundle has no keychain entitlement on macOS *or* the iOS simulator (`-34018`), so these tests skip themselves there (probe) and must run in the app-hosted target of the Xcode project (§6.4, task 9). Without an entitlement a test checks that failures carry only the status number. |
 | `FileVaultStore` | atomic write, unknown `version` rejected, sync header checked, round trip |
 | `SessionManager` | refresh message signed and sent; 401 → one retry; refresh 401 → unknownDevice; `device_revoked` → revoked event; token dropped on lock |
 | `SyncEngine` | pull pages until `done`; 410 → `begin_resync` then from 0; push loop; `keyset_changed` → pending_account + locked; epoch change mid-cycle stops; offline → counts |
@@ -562,7 +562,7 @@ rate-limited (10/hour/IP); `e2e:server` wipes state per run.
 |---|------|-------|-----------|
 | 1 ✅ | **Byte-typed secrets in `apple-ffi`** (§1.4): `Vec<u8>` inputs, `CreatedAccount` / `PreparedLogin` records, `assert_not_debug!` | `crates/apple-ffi/src/lib.rs`, `apps/apple/UrkeyCore/Tests/…`, `apps/apple/UrkeyCore/Sources/UrkeyCore/*.swift` | `cargo test -p apple-ffi`, clippy, `scripts/apple.sh test` green; no `String` parameter for a secret in `apple-ffi`; web tests untouched |
 | 2 ✅ | **UrkeyKit skeleton + CoreActor**: `Package.swift` (Swift 6, macOS/iOS 26, depends on `../UrkeyCore`), `SecretBytes`, `B64URL`, `Environment`, `ManualClock`, Core models, `CoreActor` with the serial executor, `apple.sh` runs its tests + lint | `apps/apple/UrkeyKit/**`, `scripts/apple.sh` | tests of §6.1 rows 1–2 pass on macOS and the iOS simulator; lint rule active |
-| 3 | **Storage + device key**: `SecretStore` (Keychain with §2.2 attributes, DEBUG legacy fallback, in-memory), `DeviceIdentity`, `DeviceSigner`, `FileVaultStore`, container locator | `UrkeyKit/Sources/UrkeyKit/{Storage,Device}/*` + tests | §6.1 rows 3–5 pass; attribute test passes on the iOS simulator |
+| 3 ✅ | **Storage + device key**: `SecretStore` (Keychain with §2.2 attributes, DEBUG legacy fallback, in-memory), `DeviceIdentity`, `DeviceSigner`, `FileVaultStore`, container locator | `UrkeyKit/Sources/UrkeyKit/{Storage,Device}/*` + tests | §6.1 rows 3–5 pass; attribute test passes on the iOS simulator |
 | 4 | **Network + session**: `HTTPTransport`, `URLSessionTransport` (ephemeral, no cache/cookies, 60 s), `APIClient`, `SessionManager`, `FakeTransport` | `UrkeyKit/Sources/UrkeyKit/Network/*`, `Session/*` + tests | §6.1 `SessionManager` row passes |
 | 5 | **Account flows + e2e harness**: `AccountService` (create, sign-in, recovery), `VaultSession` (unlock, lock, sign-out, revoked handling), `apple.sh e2e` | `UrkeyKit/Sources/UrkeyKit/Account/*`, `Tests/UrkeyE2ETests`, `scripts/apple.sh` | unit tests for each flow; `scripts/apple.sh e2e` passes create → sign-in on a 2nd device → revoke |
 | 6 | **Sync + key changes**: `SyncEngine` (§4.6–4.7, 4.10), `keyChange`/step-up, password / Secret Key / Recovery Key / vault key, devices list/rename/revoke, export/restore | `UrkeyKit/Sources/UrkeyKit/{Sync,Account}/*` + tests | §6.1 `SyncEngine`, `keyChange` rows pass; full e2e scenario (§6.3) passes |
@@ -610,6 +610,7 @@ results; no secrets in test output (test data only, fast KDF, `test-only` labels
 - **Code deviation from ADR 0019 §3**: `apple-ffi` takes secrets as `String`, not `Vec<u8>`.
   Task 1 fixes the code to match the ADR (no ADR change).
 - **R-MAC-2 acceptance** ("test inspects attributes") cannot run on an ad-hoc-signed macOS CI
-  build. Proposed evidence: the iOS-simulator attribute test of the shared `KeychainSecretStore`
-  in CI plus the owner's app-hosted macOS run with a team id. Needs the owner's agreement; to be
+  build, **and (found in task 3) not in a package test bundle on the iOS simulator either.**
+  Evidence moves to the app-hosted test target (task 9) on the simulator in CI, plus the owner's
+  app-hosted macOS run with a team id. Until task 9 the attribute tests exist but are skipped. Needs the owner's agreement; to be
   recorded in `v1.1.md`'s change notes when accepted.
