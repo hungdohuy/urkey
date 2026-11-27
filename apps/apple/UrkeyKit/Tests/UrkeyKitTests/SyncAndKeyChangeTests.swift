@@ -61,7 +61,7 @@ private func signedIn(_ server: FakeAccountServer, clock: any Clock<Duration> = 
     let (device, session, _) = try await signedIn(server)
     // The server was restored from a backup without this device: a fresh server knows no devices.
     let restored = FakeAccountServer()
-    let environment = Environment(
+    let environment = UrkeyEnvironment(
         secrets: device.secrets, vault: device.vault, transport: restored.transport,
         apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
     await session.lock()
@@ -102,7 +102,7 @@ private func signedIn(_ server: FakeAccountServer, clock: any Clock<Duration> = 
 
     let device = Device(server: server)
     let (session, _) = try await create(device)
-    let environment = Environment(
+    let environment = UrkeyEnvironment(
         secrets: device.secrets, vault: device.vault,
         transport: Gated(inner: server.transport, reached: reached.continuation, gate: gate.stream),
         apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
@@ -243,7 +243,7 @@ private func signedIn(_ server: FakeAccountServer, clock: any Clock<Duration> = 
         if request.url?.path == "/v1/account/unlock-keys" { flip.down = true; return .failure(.networkConnectionLost) }
         return reply
     }
-    let environment = Environment(
+    let environment = UrkeyEnvironment(
         secrets: device.secrets, vault: device.vault, transport: flaky, clock: ImmediateClock(),
         apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
     await session.lock()
@@ -325,7 +325,7 @@ private func signedIn(_ server: FakeAccountServer, clock: any Clock<Duration> = 
     // A restored server that knows the account but not this device.
     let restored = FakeAccountServer()
     restored.copyAccounts(from: server, withoutDevices: true)
-    let environment = Environment(
+    let environment = UrkeyEnvironment(
         secrets: device.secrets, vault: device.vault, transport: restored.transport,
         apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
     await session.lock()

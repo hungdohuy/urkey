@@ -1,0 +1,80 @@
+import AppKit
+import Foundation
+import UrkeyAppModel
+import UrkeyKit
+
+/// `UserDefaults`-backed settings that outlive a run.
+final class UserDefaultsSettings: SettingsStore {
+    private let defaults: UserDefaults
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var autoLockMinutes: Int {
+        get { defaults.object(forKey: "autoLockMinutes") as? Int ?? 10 }
+        set { defaults.set(newValue, forKey: "autoLockMinutes") }
+    }
+}
+
+/// Builds the app model with the real services (design §5.1).
+@MainActor
+enum AppBootstrap {
+    static func makeApp() -> AppModel {
+        let defaults = UserDefaults.standard
+        let info = Bundle.main
+
+        // DEBUG-only launch arguments for the UI tests (design §6.4): in-memory secrets and files,
+        // the local API, a short auto-lock. Compiled out of release builds.
+        #if DEBUG
+        let testMode = defaults.bool(forKey: "UrkeyTestMode")
+        let originOverride = defaults.string(forKey: "UrkeyAPI")
+        let autoLockSeconds = defaults.integer(forKey: "UrkeyAutoLockSeconds")
+        #else
+        let testMode = false
+        let originOverride: String? = nil
+        let autoLockSeconds = 0
+        #endif
+
+        let origin = originOverride ?? (info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String) ?? "http://localhost:8787"
+        let version = (info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.0.0"
+
+        let secrets: any SecretStore
+        let vault: any VaultStore
+        if testMode {
+            secrets = InMemorySecretStore()
+            vault = InMemoryVaultStore()
+        } else {
+            // The shared groups exist only in a build signed with a team id (Local.xcconfig, O-18).
+            let keychainGroup = Self.nonEmpty(info.object(forInfoDictionaryKey: "URKEY_KEYCHAIN_GROUP"))
+            let appGroup = Self.nonEmpty(info.object(forInfoDictionaryKey: "URKEY_APP_GROUP"))
+            #if DEBUG
+            let fallback = true   // no team id: the login keychain, like the CLI (design §2.2)
+            #else
+            let fallback = false  // a release build never falls back
+            #endif
+            secrets = KeychainSecretStore(accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
+            vault = FileVaultStore(directory: (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey"))
+        }
+
+        let environment = UrkeyEnvironment(
+            secrets: secrets, vault: vault, transport: URLSessionTransport(), apiOrigin: origin,
+            clientVersion: version, fastKDF: testMode)
+
+        let app = AppModel(
+            accounts: LiveAccounts(environment: environment),
+            clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(), clock: ContinuousClock()),
+            tools: CoreTools(), clock: ContinuousClock(), settings: UserDefaultsSettings())
+        if autoLockSeconds > 0 { app.autoLockThresholdOverride = .seconds(autoLockSeconds) }
+        // The AutoLock lives as long as the app model, which retains it.
+        _ = app.makeAutoLock(
+            idle: SystemIdleSource(), events: WorkspaceLockEvents(),
+            pollInterval: autoLockSeconds > 0 ? .seconds(1) : .seconds(15))
+        return app
+    }
+
+    /// A name for this Mac to prefill the device name field.
+    static var defaultDeviceName: String { Host.current().localizedName ?? "My Mac" }
+
+    private static func nonEmpty(_ value: Any?) -> String? {
+        guard let text = value as? String, !text.isEmpty, !text.contains("$(") else { return nil }
+        return text
+    }
+}

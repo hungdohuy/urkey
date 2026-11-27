@@ -77,9 +77,9 @@ public protocol AccountProviding: Sendable {
 }
 
 public struct LiveAccounts: AccountProviding {
-    private let environment: Environment
+    private let environment: UrkeyEnvironment
 
-    public init(environment: Environment) { self.environment = environment }
+    public init(environment: UrkeyEnvironment) { self.environment = environment }
 
     public func openSaved() async throws -> (any VaultSessionProviding)? {
         try await VaultSession.open(environment: environment)

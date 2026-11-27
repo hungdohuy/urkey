@@ -7,7 +7,7 @@ let password = "test-only master password"
 
 /// One simulated Mac: its own secret store, vault files and transport.
 struct Device {
-    let environment: Environment
+    let environment: UrkeyEnvironment
     let secrets: InMemorySecretStore
     let vault: InMemoryVaultStore
     let transport: FakeTransport
@@ -16,7 +16,7 @@ struct Device {
         secrets = InMemorySecretStore()
         vault = InMemoryVaultStore()
         transport = custom ?? server.transport
-        environment = Environment(
+        environment = UrkeyEnvironment(
             secrets: secrets, vault: vault, transport: transport, clock: clock,
             apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
     }

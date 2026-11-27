@@ -7,6 +7,8 @@
 #   scripts/apple.sh lint              log hygiene: no print/dump/NSLog in Sources (CLAUDE.md)
 #   scripts/apple.sh e2e               UrkeyKit against a real local Worker (cf dev on :8787, fresh D1):
 #                                      create, sign in on a 2nd device, recovery, revocation
+#   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed
+#   scripts/apple.sh uitest            the app's UI tests (create → lock → unlock) against a local Worker
 #
 # Output (git-ignored): apps/apple/UrkeyCore/Frameworks/UrkeyFFI.xcframework and
 # apps/apple/UrkeyCore/Sources/UrkeyCore/Generated/urkey_ffi.swift.
@@ -140,8 +142,8 @@ stop_e2e_worker() {
   [[ -n "$E2E_LOG" ]] && rm -f "$E2E_LOG" || true
 }
 
-# End to end against the real Worker (design §6.3). Test data only; the local D1 is wiped first.
-cmd_e2e() {
+# Starts the local Worker (fresh D1) and waits for it; the EXIT trap stops it again.
+start_worker() {
   use_xcode
   local port=$E2E_PORT api="$ROOT/cloud/workers/api" ok=1 i
   E2E_LOG=$(mktemp)
@@ -158,11 +160,45 @@ cmd_e2e() {
     sleep 1
   done
   if [[ $ok -ne 0 ]]; then cat "$E2E_LOG" >&2; die "the Worker did not start (needs the Node version in .nvmrc: nvm use)"; fi
+}
+
+# End to end against the real Worker (design §6.3). Test data only; the local D1 is wiped first.
+cmd_e2e() {
+  start_worker
   build_if_needed
   step "UrkeyKit end-to-end tests"
-  (cd "$ROOT/apps/apple/UrkeyKit" && URKEY_E2E_API="http://localhost:$port" swift test --filter UrkeyE2ETests) \
+  (cd "$ROOT/apps/apple/UrkeyKit" && URKEY_E2E_API="http://localhost:$E2E_PORT" swift test --filter UrkeyE2ETests) \
     || die "end-to-end tests failed"
   ok "end-to-end tests passed against the real Worker"
+}
+
+APP_PROJECT="$ROOT/apps/apple/Urkey.xcodeproj"
+APP_DERIVED="$ROOT/target/apple/DerivedData-Urkey"
+
+# The macOS app, ad-hoc signed ("Sign to Run Locally"); no Apple account is needed.
+cmd_app() {
+  use_xcode
+  build_if_needed
+  step "Urkey.app (macOS, ad-hoc signed)"
+  # The Rust builds export both deployment targets; xcodebuild refuses to see them together.
+  env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild build -quiet -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" || die "the app did not build"
+  ok "built $APP_DERIVED/Build/Products/Debug/Urkey.app"
+}
+
+# UI tests drive the real app through the accessibility API. macOS asks once to let the test runner
+# control the computer (System Settings › Privacy & Security › Accessibility).
+cmd_uitest() {
+  start_worker
+  build_if_needed
+  step "app-hosted tests and UI tests"
+  # TEST_RUNNER_ variables reach the UI test runner with the prefix removed.
+  TEST_RUNNER_URKEY_UITEST_API="http://localhost:$E2E_PORT" \
+    env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild test -quiet -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" || die "app tests failed"
+  ok "app-hosted tests and UI tests passed"
 }
 
 # The tests need the xcframework and bindings; build them if they are missing.
@@ -183,6 +219,8 @@ case "$cmd" in
   build) cmd_build ;;
   lint) cmd_lint ;;
   e2e) cmd_e2e ;;
+  app) cmd_app ;;
+  uitest) cmd_uitest ;;
   test) cmd_test ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,17p' "$0"; exit 1 ;;
 esac

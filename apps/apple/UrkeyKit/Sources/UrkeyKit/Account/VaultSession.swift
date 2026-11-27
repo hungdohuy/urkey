@@ -9,9 +9,9 @@ public actor VaultSession {
     public nonisolated let session: SessionManager
     /// The sync loop (design §4.6). Use `sync()` rather than this directly.
     nonisolated let syncEngine: SyncEngine
-    let environment: Environment
+    let environment: UrkeyEnvironment
 
-    init(profile: Profile, environment: Environment, core: CoreActor, session: SessionManager) {
+    init(profile: Profile, environment: UrkeyEnvironment, core: CoreActor, session: SessionManager) {
         self.profile = profile
         self.environment = environment
         self.core = core
@@ -21,12 +21,12 @@ public actor VaultSession {
 
     /// Opens the account saved by a previous run, or `nil` if there is none. The vault stays
     /// locked; `unlock` opens it.
-    public static func open(environment: Environment) async throws -> VaultSession? {
+    public static func open(environment: UrkeyEnvironment) async throws -> VaultSession? {
         guard let profile = try environment.vault.readProfile() else { return nil }
         return try await assemble(profile: profile, environment: environment)
     }
 
-    static func assemble(profile: Profile, environment: Environment) async throws -> VaultSession {
+    static func assemble(profile: Profile, environment: UrkeyEnvironment) async throws -> VaultSession {
         let core = CoreActor(deviceId: profile.deviceId, store: environment.vault)
         try await core.load(account: try profile.accountJSON())
         // A keyset change from another device is waiting: keep the saved state untouched until the

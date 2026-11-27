@@ -101,7 +101,7 @@ func aRefusedCreationLeavesNothingBehind(status: Int, code: String, expected: Ur
     _ = try await create(a)
 
     // A new run of the app: same stores, no network at all.
-    let offline = Environment(
+    let offline = UrkeyEnvironment(
         secrets: a.secrets, vault: a.vault, transport: FakeTransport { _ in .failure(.notConnectedToInternet) },
         apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true)
     let reopened = try #require(try await VaultSession.open(environment: offline))

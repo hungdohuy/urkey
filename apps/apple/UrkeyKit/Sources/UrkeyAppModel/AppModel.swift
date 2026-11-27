@@ -223,14 +223,24 @@ public final class AppModel {
 
     // MARK: auto-lock
 
+    /// A fixed idle threshold that replaces the minutes setting. For UI tests only: the app sets it
+    /// from a DEBUG-only launch argument and it is never set in a release build.
+    public var autoLockThresholdOverride: Duration? {
+        didSet { applyAutoLockSettings() }
+    }
+
     /// Wires an `AutoLock` to this model: it locks the app, and starts and stops with it.
-    public func makeAutoLock(idle: any IdleSource, events: any LockEventSource) -> AutoLock {
+    public func makeAutoLock(
+        idle: any IdleSource, events: any LockEventSource, pollInterval: Duration = .seconds(15)
+    ) -> AutoLock {
         let autoLock = AutoLock(
-            idle: idle, events: events, clock: clock, threshold: .seconds(settings.autoLockMinutes * 60)
+            idle: idle, events: events, clock: clock, threshold: autoLockThreshold, pollInterval: pollInterval
         ) { [weak self] reason in self?.lock(reason: reason) }
         self.autoLock = autoLock
         return autoLock
     }
+
+    private var autoLockThreshold: Duration { autoLockThresholdOverride ?? .seconds(settings.autoLockMinutes * 60) }
 
     /// Settings › General: the idle time before locking (1, 5, 10, 30 or 60 minutes).
     public func setAutoLockMinutes(_ minutes: Int) {
@@ -239,7 +249,7 @@ public final class AppModel {
     }
 
     private func applyAutoLockSettings() {
-        autoLock?.setThreshold(.seconds(settings.autoLockMinutes * 60))
+        autoLock?.setThreshold(autoLockThreshold)
     }
 
     // MARK: sync (design §4.6)

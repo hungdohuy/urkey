@@ -1,0 +1,24 @@
+// Build settings shared by every target of Urkey.xcodeproj (docs/architecture/native-apps.md, ADR 0020).
+// A team-signed build copies Local.xcconfig.example to Local.xcconfig (git-ignored) and sets the
+// team id there; without it the app is ad-hoc signed and runs sandboxed with the debug fallbacks.
+
+MACOSX_DEPLOYMENT_TARGET = 26.0
+SWIFT_VERSION = 6.0
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+PRODUCT_BUNDLE_IDENTIFIER = dev.urkey.app
+
+// The API the app talks to. `//` starts a comment in xcconfig, hence the `$()`.
+URKEY_API_ORIGIN = http:/$()/localhost:8787
+
+// Shared containers exist only in a build signed with a team id (see Local.xcconfig.example).
+URKEY_KEYCHAIN_GROUP =
+URKEY_APP_GROUP =
+
+// Ad-hoc signing by default ("Sign to Run Locally").
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+CODE_SIGN_ENTITLEMENTS = $(SRCROOT)/Config/Urkey.entitlements
+
+#include? "Local.xcconfig"

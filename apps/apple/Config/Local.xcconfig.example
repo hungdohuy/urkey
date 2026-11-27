@@ -1,0 +1,11 @@
+// Copy this file to Config/Local.xcconfig (git-ignored) for a build signed with your Apple team.
+// It switches on the shared Keychain access group and App Group (R-MAC-2, ADR 0021) and makes
+// the app-hosted Keychain tests run. Never commit Local.xcconfig.
+
+DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_ENTITLEMENTS = $(SRCROOT)/Config/Urkey.team.entitlements
+
+URKEY_KEYCHAIN_GROUP = $(AppIdentifierPrefix)dev.urkey.shared
+URKEY_APP_GROUP = $(TeamIdentifierPrefix)dev.urkey.shared

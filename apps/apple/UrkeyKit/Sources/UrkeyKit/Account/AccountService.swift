@@ -9,9 +9,9 @@ import Foundation
 /// - After the server accepted, the Secret Key and the profile are stored before anything that can
 ///   fail on the network, so a lost connection cannot lose the Secret Key.
 public actor AccountService {
-    private let environment: Environment
+    private let environment: UrkeyEnvironment
 
-    public init(environment: Environment) {
+    public init(environment: UrkeyEnvironment) {
         self.environment = environment
     }
 
@@ -180,7 +180,7 @@ public actor AccountService {
     }
 
     static func makeSession(
-        environment: Environment, profile: Profile, identity: DeviceIdentity, origin: String
+        environment: UrkeyEnvironment, profile: Profile, identity: DeviceIdentity, origin: String
     ) -> SessionManager {
         SessionManager(
             api: environment.api(origin: origin), accountId: profile.accountId, deviceId: identity.deviceId,
@@ -209,7 +209,7 @@ public actor AccountService {
     }
 
     /// Whether this device's profile already exists (the server accepted the account).
-    private static func serverAccepted(email: String, environment: Environment) async -> Bool {
+    private static func serverAccepted(email: String, environment: UrkeyEnvironment) async -> Bool {
         ((try? environment.vault.readProfile()) ?? nil) != nil
     }
 }
@@ -217,7 +217,7 @@ public actor AccountService {
 /// A recovery that has proven the Recovery Key and opened the envelope, waiting for the new
 /// master password (design §4.11 steps 3 to 6). Finishing signs every other device out.
 public actor RecoveryAttempt {
-    private let environment: Environment
+    private let environment: UrkeyEnvironment
     private let origin: String
     private let email: String
     private let accountId: String
@@ -227,7 +227,7 @@ public actor RecoveryAttempt {
     private let recoveryToken: String
 
     init(
-        environment: Environment, origin: String, email: String, accountId: String, deviceName: String,
+        environment: UrkeyEnvironment, origin: String, email: String, accountId: String, deviceName: String,
         identity: DeviceIdentity, core: CoreActor, recoveryToken: String
     ) {
         self.environment = environment

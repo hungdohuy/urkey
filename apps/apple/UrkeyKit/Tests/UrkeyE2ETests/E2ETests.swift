@@ -10,13 +10,13 @@ private let apiOrigin = ProcessInfo.processInfo.environment["URKEY_E2E_API"]
 private let enabled = apiOrigin != nil
 
 private struct Device {
-    let environment: Environment
+    let environment: UrkeyEnvironment
     let secrets = InMemorySecretStore()
     let vault = InMemoryVaultStore()
 
     init(_ name: String) {
         // The Worker's API_ORIGIN is signed into login messages and must match exactly.
-        environment = Environment(
+        environment = UrkeyEnvironment(
             secrets: secrets, vault: vault, transport: URLSessionTransport(),
             apiOrigin: apiOrigin ?? "", clientVersion: "0.1.0", fastKDF: true)
     }

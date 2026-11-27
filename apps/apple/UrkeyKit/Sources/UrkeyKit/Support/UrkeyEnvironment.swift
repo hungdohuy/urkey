@@ -2,7 +2,7 @@ import Foundation
 
 /// Dependencies injected into the services, so tests replace the clock, network and storage and a
 /// future platform (iOS, Linux, Windows) brings its own (design §1.1, §1.1a).
-public struct Environment: Sendable {
+public struct UrkeyEnvironment: Sendable {
     public var secrets: any SecretStore
     public var vault: any VaultStore
     public var transport: any HTTPTransport
