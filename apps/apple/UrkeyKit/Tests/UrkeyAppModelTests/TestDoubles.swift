@@ -1,0 +1,404 @@
+import Foundation
+@testable import UrkeyAppModel
+@testable import UrkeyKit
+
+// Plain fakes for the app model's dependencies. No crypto, no network, no real time. Test data only.
+
+func text(_ secret: SecretBytes) -> String { secret.withData { String(decoding: $0, as: UTF8.self) } }
+
+let zeroCounts = SyncCounts(pending: 0, conflicts: 0, quarantined: 0, failed: 0, rollback: false, unreadEvents: 0)
+
+func summary(
+    _ id: String, _ title: String, type: String = "login", favorite: Bool = false, tags: [String] = [],
+    conflict: Bool = false, updatedAt: String = "2026-11-27T10:00:00Z"
+) -> ItemSummary {
+    ItemSummary(
+        id: id, type: type, title: title, subtitle: "", favorite: favorite, tags: tags, pending: false,
+        conflict: conflict, editable: true, hasTotp: false, host: "", updatedAt: updatedAt)
+}
+
+/// A locked-down stand-in for the unlocked vault.
+final class FakeData: VaultData, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state = State()
+
+    private struct State {
+        var items: [ItemSummary] = []
+        var secrets: [String: String] = [:]          // "<id>|<field name>" -> value
+        var searchIds: [String] = []
+        var conflicts: [ConflictSummary] = []
+        var saved: [(id: String?, item: EditableItem)] = []
+        var deleted: [String] = []
+        var resolved: [(String, ConflictChoice)] = []
+        var totpCode = "123456"
+    }
+
+    var items: [ItemSummary] {
+        get { lock.withLock { state.items } }
+        set { lock.withLock { state.items = newValue } }
+    }
+    var searchIds: [String] {
+        get { lock.withLock { state.searchIds } }
+        set { lock.withLock { state.searchIds = newValue } }
+    }
+    var conflictList: [ConflictSummary] {
+        get { lock.withLock { state.conflicts } }
+        set { lock.withLock { state.conflicts = newValue } }
+    }
+    var saved: [(id: String?, item: EditableItem)] { lock.withLock { state.saved } }
+    var deleted: [String] { lock.withLock { state.deleted } }
+    var resolved: [(String, ConflictChoice)] { lock.withLock { state.resolved } }
+    func setSecret(_ id: String, _ field: ConcealedField, _ value: String) {
+        lock.withLock { state.secrets["\(id)|\(field.coreName)"] = value }
+    }
+
+    func listItems() async throws -> [ItemSummary] { items }
+    func search(_ query: String) async throws -> [String] { searchIds }
+    func item(_ id: String) async throws -> ItemDetail {
+        guard let found = items.first(where: { $0.id == id }) else { throw UrkeyError.invalid("invalid: unknown item") }
+        return ItemDetail(id: id, type: found.type, title: found.title, editable: true, notes: nil, tags: nil, favorite: nil, fields: nil)
+    }
+    func itemForEdit(_ id: String) async throws -> EditableItem {
+        guard let found = items.first(where: { $0.id == id }) else { throw UrkeyError.invalid("invalid: unknown item") }
+        return EditableItem(document: .object([
+            "schema": .number(1), "type": .string(found.type), "title": .string(found.title),
+            "fields": .object(["username": .string("alice"), "password": .string("old-secret")]),
+        ]))
+    }
+    func reveal(_ id: String, _ field: ConcealedField) async throws -> String {
+        guard let value = lock.withLock({ state.secrets["\(id)|\(field.coreName)"] }) else { throw UrkeyError.invalid("invalid: field") }
+        return value
+    }
+    func save(id: String?, item: EditableItem, now: Date) async throws -> String {
+        lock.withLock { state.saved.append((id, item)) }
+        return id ?? "new-id"
+    }
+    func delete(_ id: String) async throws {
+        lock.withLock {
+            state.deleted.append(id)
+            state.items.removeAll { $0.id == id }
+        }
+    }
+    func totp(_ id: String, at date: Date) async throws -> TotpCode {
+        TotpCode(code: lock.withLock { state.totpCode }, secondsRemaining: 17, period: 30)
+    }
+    func status() async throws -> SyncCounts { zeroCounts }
+    func conflicts() async throws -> [ConflictSummary] { conflictList }
+    func openConflict(_ id: String) async throws -> ConflictDetail {
+        ConflictDetail(server: .object(["title": .string("server")]), local: .object(["title": .string("local")]), reason: "edited_elsewhere")
+    }
+    func resolveConflict(_ id: String, _ choice: ConflictChoice) async throws {
+        lock.withLock {
+            state.resolved.append((id, choice))
+            state.conflicts.removeAll { $0.id == id }
+        }
+    }
+    func events() async throws -> [SecurityEvent] { [] }
+    func acknowledgeEvent(_ seq: UInt64) async throws {}
+}
+
+/// A scripted account session that records what the app model asked of it.
+final class FakeSession: VaultSessionProviding, @unchecked Sendable {
+    let data: any VaultData
+    private let lock = NSLock()
+    private var state = State()
+
+    private struct State {
+        var profile = Profile(accountId: "ACC", email: "alice@example.test", deviceId: "DEV", deviceName: "Mac", apiOrigin: "http://localhost:8787", kitConfirmed: true)
+        var unlocked = true
+        var unlockError: UrkeyError?
+        var syncOutcomes: [SyncOutcome] = []
+        var pendingOnRevoke = 0
+        var passwords: [String] = []
+        var secretKeysEntered: [String] = []
+        var calls: [String] = []
+        var keyChangeResult: KeyChangeResult = .applied
+        var changeError: UrkeyError?
+        var deviceList: [DeviceRecord] = []
+        var syncGate: AsyncStream<Void>?
+        var syncReached: AsyncStream<Void>.Continuation?
+    }
+
+    init(data: FakeData = FakeData()) { self.data = data }
+
+    // Script.
+    var profileValue: Profile {
+        get { lock.withLock { state.profile } }
+        set { lock.withLock { state.profile = newValue } }
+    }
+    var unlockError: UrkeyError? {
+        get { lock.withLock { state.unlockError } }
+        set { lock.withLock { state.unlockError = newValue } }
+    }
+    var pendingOnRevoke: Int {
+        get { lock.withLock { state.pendingOnRevoke } }
+        set { lock.withLock { state.pendingOnRevoke = newValue } }
+    }
+    var keyChangeResult: KeyChangeResult {
+        get { lock.withLock { state.keyChangeResult } }
+        set { lock.withLock { state.keyChangeResult = newValue } }
+    }
+    var changeError: UrkeyError? {
+        get { lock.withLock { state.changeError } }
+        set { lock.withLock { state.changeError = newValue } }
+    }
+    var deviceList: [DeviceRecord] {
+        get { lock.withLock { state.deviceList } }
+        set { lock.withLock { state.deviceList = newValue } }
+    }
+    /// Makes the next `sync()` wait: `reached` fires when it has started, the test releases it.
+    func holdNextSync() -> (reached: AsyncStream<Void>, release: AsyncStream<Void>.Continuation) {
+        let reached = AsyncStream<Void>.makeStream()
+        let gate = AsyncStream<Void>.makeStream()
+        lock.withLock {
+            state.syncGate = gate.stream
+            state.syncReached = reached.continuation
+        }
+        return (reached.stream, gate.continuation)
+    }
+    func queue(_ outcomes: SyncOutcome...) { lock.withLock { state.syncOutcomes.append(contentsOf: outcomes) } }
+    func setUnlocked(_ value: Bool) { lock.withLock { state.unlocked = value } }
+
+    // Record.
+    var calls: [String] { lock.withLock { state.calls } }
+    var passwords: [String] { lock.withLock { state.passwords } }
+    var secretKeysEntered: [String] { lock.withLock { state.secretKeysEntered } }
+    func count(_ call: String) -> Int { calls.filter { $0 == call }.count }
+    private func record(_ call: String) { lock.withLock { state.calls.append(call) } }
+    private func remember(_ secret: SecretBytes) { let value = text(secret); lock.withLock { state.passwords.append(value) } }
+
+    var profile: Profile { get async { profileValue } }
+    var isUnlocked: Bool { get async { lock.withLock { state.unlocked } } }
+
+    func unlock(password: SecretBytes) async throws {
+        record("unlock")
+        remember(password)
+        if let error = unlockError { throw error }
+        setUnlocked(true)
+    }
+    func lock() async { record("lock"); setUnlocked(false) }
+    func confirmKit() async throws {
+        record("confirmKit")
+        lock.withLock { state.profile.kitConfirmed = true }
+    }
+    func sync() async -> SyncOutcome {
+        record("sync")
+        let held = lock.withLock { () -> (AsyncStream<Void>, AsyncStream<Void>.Continuation)? in
+            guard let gate = state.syncGate, let reached = state.syncReached else { return nil }
+            state.syncGate = nil
+            state.syncReached = nil
+            return (gate, reached)
+        }
+        if let (gate, reached) = held {
+            reached.yield()
+            for await _ in gate { break }
+        }
+        return lock.withLock { state.syncOutcomes.isEmpty ? .synced(zeroCounts, needsSecretKey: false) : state.syncOutcomes.removeFirst() }
+    }
+    func handleRevoked() async -> Int { record("handleRevoked"); setUnlocked(false); return pendingOnRevoke }
+    func exportUnsyncedChanges(password: SecretBytes) async throws -> String { record("exportUnsynced"); remember(password); return "{\"export\":true}" }
+    func removeLocalAccount() async throws { record("removeLocalAccount"); setUnlocked(false) }
+    func signOut() async throws { record("signOut"); setUnlocked(false) }
+    func enterNewSecretKey(_ key: SecretBytes) async throws {
+        record("enterNewSecretKey")
+        let value = text(key)
+        lock.withLock { state.secretKeysEntered.append(value); state.profile.needsSecretKey = false }
+    }
+    func reregister() async throws { record("reregister") }
+
+    func changePassword(current: SecretBytes, new: SecretBytes) async throws -> KeyChangeResult {
+        record("changePassword"); remember(current); remember(new)
+        if let error = changeError { throw error }
+        return keyChangeResult
+    }
+    func rotateSecretKey(password: SecretBytes) async throws -> (result: KeyChangeResult, secretKeyText: String) {
+        record("rotateSecretKey"); remember(password)
+        if let error = changeError { throw error }
+        return (keyChangeResult, "UK1-NEW-SECRET-KEY")
+    }
+    func replaceRecoveryKey() async throws -> (result: KeyChangeResult, recoveryKeyText: String) {
+        record("replaceRecoveryKey")
+        if let error = changeError { throw error }
+        return (keyChangeResult, "UKR1-NEW-RECOVERY-KEY-WXYZ")
+    }
+    func rotateVaultKey(password: SecretBytes) async throws -> (result: KeyChangeResult, recoveryKeyText: String) {
+        record("rotateVaultKey"); remember(password)
+        if let error = changeError { throw error }
+        return (keyChangeResult, "UKR1-ROTATED-KEY-ABCD")
+    }
+    func devices() async throws -> [DeviceRecord] { record("devices"); return deviceList }
+    func revokeDevice(_ deviceId: String) async throws {
+        record("revokeDevice:\(deviceId)")
+        lock.withLock { state.deviceList = state.deviceList.map { var d = $0; if d.deviceId == deviceId { d.revokedAt = 1 }; return d } }
+    }
+    func renameDevice(_ deviceId: String, to name: String) async throws {
+        record("renameDevice:\(deviceId):\(name)")
+        lock.withLock { state.deviceList = state.deviceList.map { var d = $0; if d.deviceId == deviceId { d.name = name }; return d } }
+    }
+    func exportVault() async throws -> String { record("exportVault"); return "{\"export\":\"all\"}" }
+    func restoreExport(file: String, password: SecretBytes, secretKeyText: SecretBytes) async throws -> Int {
+        record("restoreExport"); remember(password); remember(secretKeyText)
+        return 3
+    }
+}
+
+/// Account flows with scripted results.
+final class FakeAccounts: AccountProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    var saved: (any VaultSessionProviding)?
+    var openError: UrkeyError?
+    var createError: UrkeyError?
+    var signInError: UrkeyError?
+    var beginRecoveryError: UrkeyError?
+    let newSession: FakeSession
+    let recovery: FakeRecovery
+    private(set) var created: [(email: String, password: String, device: String, origin: String?)] = []
+    private(set) var signIns: [(email: String, password: String, key: String, origin: String?)] = []
+    private(set) var recoveries: [(email: String, key: String)] = []
+
+    init(newSession: FakeSession = FakeSession()) {
+        self.newSession = newSession
+        self.recovery = FakeRecovery(session: newSession)
+    }
+
+    func openSaved() async throws -> (any VaultSessionProviding)? {
+        if let openError { throw openError }
+        return saved
+    }
+    func createAccount(email: String, password: SecretBytes, deviceName: String, origin: String?) async throws
+        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    {
+        lock.withLock { created.append((email, text(password), deviceName, origin)) }
+        if let createError { throw createError }
+        return (newSession, EmergencyKit(secretKeyText: "UK1-AAAAAA-BBBBB", recoveryKeyText: "UKR1-AAAA-BBBB-CCCC-D3F9"))
+    }
+    func signIn(email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String, origin: String?) async throws
+        -> any VaultSessionProviding
+    {
+        lock.withLock { signIns.append((email, text(password), text(secretKeyText), origin)) }
+        if let signInError { throw signInError }
+        return newSession
+    }
+    func beginRecovery(email: String, recoveryKeyText: SecretBytes, deviceName: String, origin: String?) async throws
+        -> any RecoveryAttempting
+    {
+        lock.withLock { recoveries.append((email, text(recoveryKeyText))) }
+        if let beginRecoveryError { throw beginRecoveryError }
+        return recovery
+    }
+}
+
+final class FakeRecovery: RecoveryAttempting, @unchecked Sendable {
+    private let lock = NSLock()
+    let session: FakeSession
+    var finishError: UrkeyError?
+    private(set) var newPasswords: [String] = []
+    private(set) var cancelled = false
+
+    init(session: FakeSession) { self.session = session }
+
+    func finish(newPassword: SecretBytes) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit) {
+        lock.withLock { newPasswords.append(text(newPassword)) }
+        if let finishError { throw finishError }
+        return (session, EmergencyKit(secretKeyText: "UK1-NEWKEY-CCCCC", recoveryKeyText: "UKR1-NEW-RECOVERY-9999"))
+    }
+    func cancel() async { lock.withLock { cancelled = true } }
+}
+
+struct FakeTools: VaultTools {
+    var validKey = "UK1-VALID-KEY"
+    func generatePassword(_ options: PasswordOptions) throws -> GeneratedSecret { GeneratedSecret(value: "generated-pw-\(options.length)", bits: 120) }
+    func generatePassphrase(_ options: PassphraseOptions) throws -> GeneratedSecret { GeneratedSecret(value: "correct-horse-\(options.words)", bits: 77) }
+    func totpPreview(configJSON: String, at date: Date) throws -> TotpCode { TotpCode(code: "000000", secondsRemaining: 1, period: 30) }
+    func parseOtpauth(_ uri: String) throws -> JSONValue { .object(["secret": .string("S")]) }
+    func importSSH(pem: SecretBytes, passphrase: SecretBytes) throws -> JSONValue {
+        guard text(pem).contains("PRIVATE KEY") else { throw UrkeyError.invalid("invalid: ssh key") }
+        return .object(["key_type": .string("ed25519"), "private_key": .string("imported")])
+    }
+    func isValidSecretKey(_ text: String) -> Bool { text == validKey }
+}
+
+@MainActor
+final class FakeBoard: SystemPasteboard {
+    private(set) var changeCount = 0
+    private(set) var contents: String?
+    /// Off for tests that dump object graphs, so the fake clipboard's copy is not mistaken for a leak.
+    var retainsContents = true
+    func writeConcealed(_ value: String) -> Int { changeCount += 1; contents = retainsContents ? value : nil; return changeCount }
+    func clear() { changeCount += 1; contents = nil }
+    func foreignCopy(_ value: String) { changeCount += 1; contents = value }
+}
+
+final class FakeIdle: IdleSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds: TimeInterval = 0
+    func set(_ value: TimeInterval) { lock.withLock { seconds = value } }
+    func secondsSinceLastInput() -> TimeInterval { lock.withLock { seconds } }
+}
+
+final class FakeLockEvents: LockEventSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuations: [AsyncStream<LockEvent>.Continuation] = []
+    var events: AsyncStream<LockEvent> { AsyncStream { c in lock.withLock { continuations.append(c) } } }
+    func send(_ event: LockEvent) { for c in lock.withLock({ continuations }) { c.yield(event) } }
+}
+
+/// Lets tasks started by the app model reach their `sleep` or finish before the test looks.
+func settle() async { try? await Task.sleep(for: .milliseconds(40)) }
+
+/// The app model wired to fakes.
+@MainActor
+struct Harness {
+    let app: AppModel
+    let accounts: FakeAccounts
+    let session: FakeSession
+    let data: FakeData
+    let board: FakeBoard
+    let clock: ManualClock
+    let settings: InMemorySettings
+    let idle = FakeIdle()
+    let events = FakeLockEvents()
+
+    init(saved: Bool = false, profile: Profile? = nil) {
+        data = FakeData()
+        session = FakeSession(data: data)
+        accounts = FakeAccounts(newSession: session)
+        if saved { accounts.saved = session }
+        if let profile { session.profileValue = profile }
+        board = FakeBoard()
+        clock = ManualClock()
+        settings = InMemorySettings()
+        app = AppModel(
+            accounts: accounts, clipboard: ClipboardService(pasteboard: board, clock: clock), tools: FakeTools(),
+            clock: clock, settings: settings)
+    }
+
+    /// Launches and unlocks a saved account, leaving the app in `.unlocked`.
+    static func unlocked() async -> Harness {
+        let h = Harness(saved: true)
+        await h.app.launch()
+        h.session.setUnlocked(false)
+        let lock = LockModel(app: h.app)
+        lock.password = "test-only password"
+        await lock.unlock()
+        await settle()
+        return h
+    }
+}
+
+/// Every `String` reachable from a model's own state. Dependencies (the app model, the data source,
+/// the clock, the tools) are skipped: they legitimately hold test data, and the question is whether
+/// the model itself kept a secret.
+func retainedStrings(in subject: Any, skipping skipped: Set<String> = ["app", "data", "session", "clock", "tools"]) -> [String] {
+    var found: [String] = []
+    func walk(_ value: Any, depth: Int) {
+        guard depth < 12 else { return }
+        if let string = value as? String { found.append(string); return }
+        for child in Mirror(reflecting: value).children {
+            if let label = child.label, skipped.contains(label) { continue }
+            walk(child.value, depth: depth + 1)
+        }
+    }
+    walk(subject, depth: 0)
+    return found
+}

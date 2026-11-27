@@ -159,7 +159,7 @@ cargo run -p urkey-cli -- --version   # the `urk` binary
 
 # Apple (macOS only, full Xcode; ADR 0019/0020)
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
-scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit) on macOS + an iOS simulator
+scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit incl. UrkeyAppModel) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
 scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
 

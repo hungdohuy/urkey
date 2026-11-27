@@ -26,9 +26,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–7 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   for its §8.2 questions apply). **Tasks 1–8 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
    `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 8** — `UrkeyAppModel` (the app state machine and view models, no SwiftUI), the last piece before the visible app. No app/UI exists until task 9 (Xcode project).
+   17 tests, log-hygiene lint). **Next: task 9** — the Xcode project and app shell (`Urkey.xcodeproj`, the first window you can see). Needs your team id question (O-18) only for Keychain/App Group; works without it (debug legacy keychain). No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -169,6 +169,15 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (w)** — N2 task 8: `UrkeyAppModel` target (Observation only, no SwiftUI): `AppModel` (phases, sync state,
+  60 s / 2 s-debounced sync, lock at once then wipe, revoked, sign-out, auto-lock wiring) and view models (onboarding with
+  create / sign-in / recovery, kit, lock, vault list with filter/search/sort, item detail with 30 s re-hide and clipboard
+  copy, editor, generator, conflicts, settings with the four key changes, devices). A protocol layer in UrkeyKit
+  (`VaultSessionProviding`, `VaultData`, `AccountProviding`, `VaultTools`) lets the tests use plain fakes and keeps the
+  models portable. 51 tests cover every §5.2 transition and the security properties; 6 mutation checks (copy keeps the
+  value, password field kept, detail not re-hidden on lock, clipboard not cleared on lock, late sync answer applied after a
+  lock, vault model kept on lock) each fail the intended test. macOS 170 tests (8 repeats), iOS simulator passes
+  (`apple.sh` now uses the `UrkeyKit-Package` scheme so it includes the new target), real-Worker e2e still passes. No UI yet.
 - **2026-11-27 (v)** — N2 task 7: `AutoLock` (idle polled on the injected clock against a threshold; sleep, screen lock and
   user switch always lock; one lock per `start()`), `LockEventSource`/`IdleSource` protocols with macOS adapters
   (`CGEventSource` system-wide idle, `NSWorkspace` + distributed notifications) and no-op iOS stubs, `ClipboardService`

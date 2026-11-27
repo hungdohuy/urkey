@@ -11,6 +11,7 @@ let package = Package(
     platforms: [.macOS("26.0"), .iOS("26.0")],
     products: [
         .library(name: "UrkeyKit", targets: ["UrkeyKit"]),
+        .library(name: "UrkeyAppModel", targets: ["UrkeyAppModel"]),
     ],
     dependencies: [
         .package(path: "../UrkeyCore"),
@@ -20,7 +21,11 @@ let package = Package(
             name: "UrkeyKit",
             dependencies: [.product(name: "UrkeyCore", package: "UrkeyCore")]
         ),
+        // The app's state machine and view models: Observation only, no SwiftUI, so they are unit
+        // tested (design §1, §5.2, §6.2). Depends on UrkeyKit's protocols, not on its actors.
+        .target(name: "UrkeyAppModel", dependencies: ["UrkeyKit"]),
         .testTarget(name: "UrkeyKitTests", dependencies: ["UrkeyKit"]),
+        .testTarget(name: "UrkeyAppModelTests", dependencies: ["UrkeyAppModel", "UrkeyKit"]),
         // Runs against a real local Worker, only when URKEY_E2E_API is set: `scripts/apple.sh e2e`.
         .testTarget(name: "UrkeyE2ETests", dependencies: ["UrkeyKit"]),
     ],

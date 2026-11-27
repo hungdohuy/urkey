@@ -1,0 +1,121 @@
+import Foundation
+
+// The protocols the app model (UrkeyAppModel) depends on instead of the concrete actors, so the
+// state machine and the view models are tested with plain fakes (design §6.2) and a future
+// client on another platform can reuse them (design §1.1a). The real types conform below.
+
+/// Reading and writing the unlocked vault. `CoreActor` is the implementation.
+public protocol VaultData: Sendable {
+    func listItems() async throws -> [ItemSummary]
+    func search(_ query: String) async throws -> [String]
+    func item(_ id: String) async throws -> ItemDetail
+    func itemForEdit(_ id: String) async throws -> EditableItem
+    /// The only path out of the core for a concealed value.
+    func reveal(_ id: String, _ field: ConcealedField) async throws -> String
+    func save(id: String?, item: EditableItem, now: Date) async throws -> String
+    func delete(_ id: String) async throws
+    func totp(_ id: String, at date: Date) async throws -> TotpCode
+    func status() async throws -> SyncCounts
+    func conflicts() async throws -> [ConflictSummary]
+    func openConflict(_ id: String) async throws -> ConflictDetail
+    func resolveConflict(_ id: String, _ choice: ConflictChoice) async throws
+    func events() async throws -> [SecurityEvent]
+    func acknowledgeEvent(_ seq: UInt64) async throws
+}
+
+extension CoreActor: VaultData {}
+
+/// One configured account on this device. `VaultSession` is the implementation.
+public protocol VaultSessionProviding: Sendable {
+    var data: any VaultData { get }
+    var profile: Profile { get async }
+    var isUnlocked: Bool { get async }
+
+    func unlock(password: SecretBytes) async throws
+    func lock() async
+    func confirmKit() async throws
+    func sync() async -> SyncOutcome
+    func handleRevoked() async -> Int
+    func exportUnsyncedChanges(password: SecretBytes) async throws -> String
+    func removeLocalAccount() async throws
+    func signOut() async throws
+    func enterNewSecretKey(_ text: SecretBytes) async throws
+    func reregister() async throws
+
+    func changePassword(current: SecretBytes, new: SecretBytes) async throws -> KeyChangeResult
+    func rotateSecretKey(password: SecretBytes) async throws -> (result: KeyChangeResult, secretKeyText: String)
+    func replaceRecoveryKey() async throws -> (result: KeyChangeResult, recoveryKeyText: String)
+    func rotateVaultKey(password: SecretBytes) async throws -> (result: KeyChangeResult, recoveryKeyText: String)
+    func devices() async throws -> [DeviceRecord]
+    func revokeDevice(_ deviceId: String) async throws
+    func renameDevice(_ deviceId: String, to name: String) async throws
+    func exportVault() async throws -> String
+    func restoreExport(file: String, password: SecretBytes, secretKeyText: SecretBytes) async throws -> Int
+}
+
+extension VaultSession: VaultSessionProviding {
+    public nonisolated var data: any VaultData { core }
+}
+
+/// A recovery waiting for the new master password. `RecoveryAttempt` is wrapped by `LiveAccounts`.
+public protocol RecoveryAttempting: Sendable {
+    func finish(newPassword: SecretBytes) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    func cancel() async
+}
+
+/// The flows that start without a signed-in account. `LiveAccounts` is the implementation.
+public protocol AccountProviding: Sendable {
+    /// The account saved by a previous run, locked, or `nil`.
+    func openSaved() async throws -> (any VaultSessionProviding)?
+    func createAccount(email: String, password: SecretBytes, deviceName: String, origin: String?) async throws
+        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    func signIn(
+        email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String, origin: String?
+    ) async throws -> any VaultSessionProviding
+    func beginRecovery(email: String, recoveryKeyText: SecretBytes, deviceName: String, origin: String?) async throws
+        -> any RecoveryAttempting
+}
+
+public struct LiveAccounts: AccountProviding {
+    private let environment: Environment
+
+    public init(environment: Environment) { self.environment = environment }
+
+    public func openSaved() async throws -> (any VaultSessionProviding)? {
+        try await VaultSession.open(environment: environment)
+    }
+
+    public func createAccount(email: String, password: SecretBytes, deviceName: String, origin: String?) async throws
+        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    {
+        let created = try await AccountService(environment: environment)
+            .createAccount(email: email, password: password, deviceName: deviceName, origin: origin)
+        return (created.session, created.kit)
+    }
+
+    public func signIn(
+        email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String, origin: String?
+    ) async throws -> any VaultSessionProviding {
+        try await AccountService(environment: environment).signIn(
+            email: email, password: password, secretKeyText: secretKeyText, deviceName: deviceName, origin: origin)
+    }
+
+    public func beginRecovery(email: String, recoveryKeyText: SecretBytes, deviceName: String, origin: String?)
+        async throws -> any RecoveryAttempting
+    {
+        LiveRecovery(
+            attempt: try await AccountService(environment: environment).beginRecovery(
+                email: email, recoveryKeyText: recoveryKeyText, deviceName: deviceName, origin: origin))
+    }
+
+    private struct LiveRecovery: RecoveryAttempting {
+        let attempt: RecoveryAttempt
+
+        func finish(newPassword: SecretBytes) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit) {
+            let done = try await attempt.finish(newPassword: newPassword)
+            return (done.session, done.kit)
+        }
+
+        func cancel() async { await attempt.cancel() }
+    }
+}

@@ -1,0 +1,307 @@
+import Foundation
+import Observation
+import UrkeyKit
+
+/// Where the app is (design §5.2). The vault being usable while syncing, offline or in conflict is
+/// a `SyncUIState`, not a phase (R-SYNC-2).
+public enum AppPhase {
+    case launching
+    case welcome
+    /// The Emergency Kit is shown once, right after creating an account or recovering.
+    case emergencyKit(KitModel)
+    case locked(LockReason?)
+    case unlocked
+    /// `device_revoked`: this device was removed. `pending` unsynced changes can be exported.
+    case revoked(pending: Int)
+}
+
+extension AppPhase: Equatable {
+    public static func == (lhs: AppPhase, rhs: AppPhase) -> Bool {
+        switch (lhs, rhs) {
+        case (.launching, .launching), (.welcome, .welcome), (.unlocked, .unlocked): true
+        case (.emergencyKit(let a), .emergencyKit(let b)): a === b
+        case (.locked(let a), .locked(let b)): a == b
+        case (.revoked(let a), .revoked(let b)): a == b
+        default: false
+        }
+    }
+}
+
+/// The sync indicator of the sidebar footer (R-UX-3).
+public enum SyncUIState: Sendable, Equatable {
+    case synced
+    case syncing
+    case offline(pending: Int)
+    case needsAttention(Int)
+    case error
+    case updateRequired
+    case unknownDevice
+}
+
+/// User settings that outlive a run. The app uses `UserDefaults`; tests use memory.
+public protocol SettingsStore: AnyObject {
+    var autoLockMinutes: Int { get set }
+}
+
+public final class InMemorySettings: SettingsStore {
+    public var autoLockMinutes = 10
+    public init() {}
+}
+
+/// The app's state machine and the owner of everything that exists only while unlocked
+/// (design §5.2). Locking discards the vault model, so no decrypted title or value stays
+/// referenced (R-ACC-5); the clipboard is cleared if it still holds what we copied.
+@MainActor
+@Observable
+public final class AppModel {
+    public private(set) var phase: AppPhase = .launching
+    public private(set) var syncState: SyncUIState = .synced
+    /// Exists only while the vault is unlocked.
+    public private(set) var vault: VaultModel?
+    /// The last counts a sync cycle reported.
+    public private(set) var counts: SyncCounts?
+    /// Another device rotated the Secret Key: the next unlock asks for the new one.
+    public private(set) var needsNewSecretKey = false
+    /// The Emergency Kit was never confirmed (the app quit during setup): offer a new Recovery Key.
+    public private(set) var finishSetupNeeded = false
+    /// Why the saved account could not be opened at launch, if it could not.
+    public private(set) var launchError: UrkeyError?
+
+    let accounts: any AccountProviding
+    let clipboard: ClipboardService
+    let tools: any VaultTools
+    let clock: any Clock<Duration>
+    let settings: any SettingsStore
+    private(set) var session: (any VaultSessionProviding)?
+
+    private var autoLock: AutoLock?
+    private var syncLoop: Task<Void, Never>?
+    private var debounced: Task<Void, Never>?
+    private var lockTask: Task<Void, Never>?
+
+    /// The period of the background sync (design §4.6).
+    static let syncInterval: Duration = .seconds(60)
+    /// A local edit syncs after this quiet period.
+    static let editDebounce: Duration = .seconds(2)
+
+    public init(
+        accounts: any AccountProviding, clipboard: ClipboardService, tools: any VaultTools = CoreTools(),
+        clock: any Clock<Duration> = ContinuousClock(), settings: any SettingsStore = InMemorySettings()
+    ) {
+        self.accounts = accounts
+        self.clipboard = clipboard
+        self.tools = tools
+        self.clock = clock
+        self.settings = settings
+    }
+
+    // MARK: launch
+
+    /// Opens the saved account, if any: locked (or `welcome` when there is none).
+    public func launch() async {
+        guard case .launching = phase else { return }
+        do {
+            guard let saved = try await accounts.openSaved() else { return phase = .welcome }
+            session = saved
+            let profile = await saved.profile
+            finishSetupNeeded = !profile.kitConfirmed
+            needsNewSecretKey = profile.needsSecretKey
+            phase = .locked(profile.pendingAccount != nil ? .keysChanged : nil)
+        } catch let error as UrkeyError {
+            launchError = error
+            phase = .welcome
+        } catch {
+            launchError = .invalid("launch")
+            phase = .welcome
+        }
+    }
+
+    // MARK: entering the app
+
+    /// Account creation or recovery succeeded: show the kit once, then continue unlocked.
+    func completeSetup(session: any VaultSessionProviding, kit: EmergencyKit) {
+        self.session = session
+        phase = .emergencyKit(KitModel(app: self, session: session, kit: kit))
+    }
+
+    /// Sign-in succeeded: the vault is already unlocked.
+    func completeSignIn(session: any VaultSessionProviding) async {
+        self.session = session
+        await enterUnlocked()
+    }
+
+    /// The new Secret Key was stored: the next unlock can proceed.
+    func secretKeyEntered() async { needsNewSecretKey = false }
+
+    /// The kit was confirmed: continue into the unlocked app.
+    func kitConfirmed() async { await enterUnlocked() }
+
+    /// Unlocks the saved account (the lock screen's action). Throws `couldNotUnlock`,
+    /// `secretKeyMissing` or a network error; the phase changes only on success.
+    func unlock(password: SecretBytes) async throws {
+        guard let session else { throw UrkeyError.locked }
+        await lockTask?.value   // a lock still wiping keys finishes first
+        try await session.unlock(password: password)
+        let profile = await session.profile
+        finishSetupNeeded = !profile.kitConfirmed
+        needsNewSecretKey = false
+        await enterUnlocked()
+    }
+
+    private func enterUnlocked() async {
+        guard let session else { return }
+        vault = VaultModel(app: self, session: session)
+        phase = .unlocked
+        syncState = .synced
+        applyAutoLockSettings()
+        autoLock?.start()
+        startSyncLoop()
+        await vault?.reload()
+    }
+
+    // MARK: locking
+
+    /// Locks at once: the models are gone and the clipboard cleared before this returns; the core
+    /// then wipes its keys (`waitForLock()` waits for that).
+    public func lock(reason: LockReason = .manual) {
+        switch phase {
+        case .unlocked, .emergencyKit: break
+        default: return
+        }
+        discardUnlockedState()
+        phase = .locked(reason)
+        let session = session
+        lockTask = Task { await session?.lock() }
+    }
+
+    public func waitForLock() async { await lockTask?.value }
+
+    private func discardUnlockedState() {
+        syncLoop?.cancel()
+        debounced?.cancel()
+        syncLoop = nil
+        debounced = nil
+        autoLock?.stop()
+        clipboard.clearIfOwned()
+        vault?.discard()
+        vault = nil
+    }
+
+    // MARK: revocation and removal
+
+    /// `device_revoked`: wipe the keys and show the revoked screen.
+    public func deviceWasRevoked() async {
+        discardUnlockedState()
+        let pending = await session?.handleRevoked() ?? 0
+        phase = .revoked(pending: pending)
+    }
+
+    /// Removes this account from this Mac (revoked screen, "Forgot password?", Settings) and
+    /// returns to the welcome screen. Unsynced changes are lost.
+    public func removeLocalAccount() async throws {
+        discardUnlockedState()
+        try await session?.removeLocalAccount()
+        session = nil
+        finishSetupNeeded = false
+        needsNewSecretKey = false
+        phase = .welcome
+    }
+
+    /// Signs out on the server (best effort), then removes the local account.
+    public func signOut() async throws {
+        discardUnlockedState()
+        try await session?.signOut()
+        session = nil
+        phase = .welcome
+    }
+
+    /// Writes unsynced changes of a revoked device into an encrypted export (design §4.8).
+    public func exportUnsynced(password: SecretBytes) async throws -> String {
+        guard let session else { throw UrkeyError.locked }
+        return try await session.exportUnsyncedChanges(password: password)
+    }
+
+    // MARK: auto-lock
+
+    /// Wires an `AutoLock` to this model: it locks the app, and starts and stops with it.
+    public func makeAutoLock(idle: any IdleSource, events: any LockEventSource) -> AutoLock {
+        let autoLock = AutoLock(
+            idle: idle, events: events, clock: clock, threshold: .seconds(settings.autoLockMinutes * 60)
+        ) { [weak self] reason in self?.lock(reason: reason) }
+        self.autoLock = autoLock
+        return autoLock
+    }
+
+    /// Settings › General: the idle time before locking (1, 5, 10, 30 or 60 minutes).
+    public func setAutoLockMinutes(_ minutes: Int) {
+        settings.autoLockMinutes = minutes
+        applyAutoLockSettings()
+    }
+
+    private func applyAutoLockSettings() {
+        autoLock?.setThreshold(.seconds(settings.autoLockMinutes * 60))
+    }
+
+    // MARK: sync (design §4.6)
+
+    /// Runs one sync cycle now. Triggers: unlock, every 60 s, a local edit, the network coming
+    /// back, the app becoming active.
+    public func syncNow() async {
+        guard case .unlocked = phase, let session else { return }
+        syncState = .syncing
+        let outcome = await session.sync()
+        // Locked or revoked while the cycle ran: its answer no longer matters.
+        guard case .unlocked = phase else { return }
+        await apply(outcome)
+    }
+
+    /// An item was saved or deleted: sync soon, after a short quiet period.
+    func localEditHappened() {
+        debounced?.cancel()
+        debounced = Task { [weak self, clock] in
+            do { try await clock.sleep(for: Self.editDebounce) } catch { return }
+            await self?.syncNow()
+        }
+    }
+
+    private func startSyncLoop() {
+        syncLoop?.cancel()
+        syncLoop = Task { [weak self, clock] in
+            while !Task.isCancelled {
+                await self?.syncNow()
+                do { try await clock.sleep(for: Self.syncInterval) } catch { return }
+            }
+        }
+    }
+
+    private func apply(_ outcome: SyncOutcome) async {
+        switch outcome {
+        case .synced(let counts, let needsSecretKey):
+            self.counts = counts
+            needsNewSecretKey = needsSecretKey
+            let attention = counts.conflicts + counts.quarantined + counts.failed
+            syncState = attention > 0 ? .needsAttention(attention) : .synced
+            await vault?.reload()
+        case .coalesced:
+            break
+        case .keysChanged:
+            // The session already locked the core; show the lock screen with its reason.
+            discardUnlockedState()
+            phase = .locked(.keysChanged)
+        case .revoked:
+            await deviceWasRevoked()
+        case .offline:
+            syncState = .offline(pending: counts?.pending ?? 0)
+        case .updateRequired: syncState = .updateRequired
+        case .unknownDevice: syncState = .unknownDevice
+        case .rateLimited, .failed: syncState = .error
+        }
+    }
+
+    /// The server did not know this device: sign in again with the unlocked session's key.
+    public func reregister() async throws {
+        guard let session else { throw UrkeyError.locked }
+        try await session.reregister()
+        await syncNow()
+    }
+}

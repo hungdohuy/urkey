@@ -1,0 +1,295 @@
+import Foundation
+import Observation
+import UrkeyKit
+
+/// Why a form was not submitted: checked on the device, before anything is sent.
+public enum FormProblem: Sendable, Equatable {
+    case emailMissing
+    case passwordTooShort
+    case passwordsDoNotMatch
+    case secretKeyInvalid
+    case recoveryKeyMissing
+    case deviceNameMissing
+}
+
+/// The welcome screen and the create, sign-in and recovery flows (screens.md §3.1 to §3.5).
+///
+/// Every secret the user types is a `String` only while it is in a text field: `submit` turns it into
+/// `SecretBytes` and empties the field before anything is awaited, whether the attempt succeeds or
+/// not, so no password or key stays in this model.
+@MainActor
+@Observable
+public final class OnboardingModel {
+    public enum Step: Sendable, Equatable {
+        case welcome, create, signIn, recoverKey, recoverNewPassword
+    }
+
+    public private(set) var step: Step = .welcome
+    public var email = ""
+    public var password = ""
+    public var confirmPassword = ""
+    public var secretKeyText = ""
+    public var recoveryKeyText = ""
+    public var newPassword = ""
+    public var confirmNewPassword = ""
+    public var deviceName: String
+    /// Under "Advanced": the server to use (self-hosting, ADR 0018). Empty means the default.
+    public var server = ""
+
+    public private(set) var isBusy = false
+    public private(set) var problem: FormProblem?
+    public private(set) var error: UrkeyError?
+
+    private unowned let app: AppModel
+    private var recovery: (any RecoveryAttempting)?
+
+    /// The master password policy (crypto §3.1): at least 10 characters.
+    public static let minimumPasswordLength = 10
+
+    public init(app: AppModel, deviceName: String = "My Mac") {
+        self.app = app
+        self.deviceName = deviceName
+    }
+
+    public func go(to step: Step) {
+        guard !isBusy else { return }
+        self.step = step
+        problem = nil
+        error = nil
+    }
+
+    /// Live feedback while typing the Secret Key (the check character is verified by the core).
+    public var secretKeyLooksValid: Bool { app.tools.isValidSecretKey(secretKeyText) }
+
+    // MARK: create
+
+    public func create() async {
+        guard !isBusy else { return }
+        problem = validateEmailAndDevice() ?? validateNewPassword(password, confirmPassword)
+        guard problem == nil else { return }
+        let secret = SecretBytes(utf8: password)
+        clearPasswords()
+        await run {
+            let created = try await self.app.accounts.createAccount(
+                email: self.email, password: secret, deviceName: self.deviceName, origin: self.origin)
+            self.app.completeSetup(session: created.session, kit: created.kit)
+        }
+    }
+
+    // MARK: sign in
+
+    public func signIn() async {
+        guard !isBusy else { return }
+        problem = validateEmailAndDevice()
+        if problem == nil && !secretKeyLooksValid { problem = .secretKeyInvalid }
+        guard problem == nil else { return }
+        let pw = SecretBytes(utf8: password)
+        let key = SecretBytes(utf8: secretKeyText)
+        clearPasswords()
+        secretKeyText = ""
+        await run {
+            let session = try await self.app.accounts.signIn(
+                email: self.email, password: pw, secretKeyText: key, deviceName: self.deviceName, origin: self.origin)
+            await self.app.completeSignIn(session: session)
+        }
+    }
+
+    // MARK: recovery
+
+    /// Step 1: proves the Recovery Key and opens the recovery envelope.
+    public func beginRecovery() async {
+        guard !isBusy else { return }
+        problem = validateEmailAndDevice()
+        if problem == nil && recoveryKeyText.trimmingCharacters(in: .whitespaces).isEmpty { problem = .recoveryKeyMissing }
+        guard problem == nil else { return }
+        let key = SecretBytes(utf8: recoveryKeyText)
+        recoveryKeyText = ""
+        await run {
+            self.recovery = try await self.app.accounts.beginRecovery(
+                email: self.email, recoveryKeyText: key, deviceName: self.deviceName, origin: self.origin)
+            self.step = .recoverNewPassword
+        }
+    }
+
+    /// Step 2: the new master password. Signs every other device out.
+    public func finishRecovery() async {
+        guard !isBusy, let recovery else { return }
+        problem = validateNewPassword(newPassword, confirmNewPassword)
+        guard problem == nil else { return }
+        let secret = SecretBytes(utf8: newPassword)
+        newPassword = ""
+        confirmNewPassword = ""
+        await run {
+            let done = try await recovery.finish(newPassword: secret)
+            self.recovery = nil
+            self.app.completeSetup(session: done.session, kit: done.kit)
+        }
+    }
+
+    /// Gives up a recovery that has not finished; the server is unchanged.
+    public func cancelRecovery() async {
+        let attempt = recovery
+        recovery = nil
+        newPassword = ""
+        confirmNewPassword = ""
+        await attempt?.cancel()
+        step = .welcome
+    }
+
+    // MARK: helpers
+
+    private var origin: String? {
+        let trimmed = server.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private func validateEmailAndDevice() -> FormProblem? {
+        if email.trimmingCharacters(in: .whitespaces).isEmpty { return .emailMissing }
+        if deviceName.trimmingCharacters(in: .whitespaces).isEmpty { return .deviceNameMissing }
+        return nil
+    }
+
+    private func validateNewPassword(_ password: String, _ confirmation: String) -> FormProblem? {
+        if password.count < Self.minimumPasswordLength { return .passwordTooShort }
+        if password != confirmation { return .passwordsDoNotMatch }
+        return nil
+    }
+
+    private func clearPasswords() {
+        password = ""
+        confirmPassword = ""
+    }
+
+    private func run(_ work: @MainActor () async throws -> Void) async {
+        isBusy = true
+        error = nil
+        defer { isBusy = false }
+        do {
+            try await work()
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+    }
+}
+
+/// The Emergency Kit screen (screens.md §3.2): shown once, then confirmed by typing the last four
+/// characters of the Recovery Key (R-ACC-2). The texts are dropped when the step ends.
+@MainActor
+@Observable
+public final class KitModel {
+    public private(set) var secretKeyText: String
+    public private(set) var recoveryKeyText: String
+    public var confirmationInput = ""
+    public private(set) var confirmationWrong = false
+    public private(set) var error: UrkeyError?
+
+    private unowned let app: AppModel
+    private let session: any VaultSessionProviding
+    /// True for a new account or a recovery (continue into the app); false when a Settings change
+    /// shows a replacement secret (stay where you are).
+    private let startsApp: Bool
+
+    init(app: AppModel, session: any VaultSessionProviding, kit: EmergencyKit, startsApp: Bool = true) {
+        self.app = app
+        self.session = session
+        self.secretKeyText = kit.secretKeyText
+        self.recoveryKeyText = kit.recoveryKeyText
+        self.startsApp = startsApp
+    }
+
+    /// Whether this kit shows a Recovery Key to confirm (otherwise a Secret Key).
+    public var confirmsRecoveryKey: Bool { !recoveryKeyText.isEmpty }
+
+    /// Checks the last four characters (hyphens and case ignored) and continues into the app.
+    public func confirm() async {
+        let wanted = Self.lastFour(confirmsRecoveryKey ? recoveryKeyText : secretKeyText)
+        guard !wanted.isEmpty, Self.lastFour(confirmationInput) == wanted else {
+            confirmationWrong = true
+            return
+        }
+        confirmationWrong = false
+        do {
+            try await session.confirmKit()
+        } catch let failure as UrkeyError {
+            return error = failure
+        } catch {
+            return self.error = .invalid("unexpected")
+        }
+        discard()
+        if startsApp { await app.kitConfirmed() }
+    }
+
+    /// Drops the texts from memory as far as a Swift `String` allows.
+    func discard() {
+        secretKeyText = ""
+        recoveryKeyText = ""
+        confirmationInput = ""
+    }
+
+    static func lastFour(_ text: String) -> String {
+        String(text.filter { $0 != "-" && !$0.isWhitespace }.uppercased().suffix(4))
+    }
+}
+
+/// The lock screen (screens.md §3.4).
+@MainActor
+@Observable
+public final class LockModel {
+    public var password = ""
+    public var secretKeyText = ""
+    public private(set) var isBusy = false
+    public private(set) var error: UrkeyError?
+
+    private unowned let app: AppModel
+
+    public init(app: AppModel) { self.app = app }
+
+    /// Why the app is locked, for the line under the logo.
+    public var reason: LockReason? {
+        if case .locked(let reason) = app.phase { return reason }
+        return nil
+    }
+
+    /// Another device rotated the Secret Key: it must be typed from the new Emergency Kit first.
+    public var needsNewSecretKey: Bool { app.needsNewSecretKey }
+
+    public func unlock() async {
+        guard !isBusy else { return }
+        let secret = SecretBytes(utf8: password)
+        password = ""
+        isBusy = true
+        error = nil
+        defer { isBusy = false }
+        do {
+            try await app.unlock(password: secret)
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+    }
+
+    /// Stores the new Secret Key typed from the new Emergency Kit.
+    public func submitNewSecretKey() async {
+        guard !isBusy, let session = app.session else { return }
+        let key = SecretBytes(utf8: secretKeyText)
+        secretKeyText = ""
+        error = nil
+        do {
+            try await session.enterNewSecretKey(key)
+            await app.secretKeyEntered()
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+    }
+
+    /// "Forgot your password?", after the user confirmed: removes the local account (unsynced
+    /// changes are lost) and returns to the welcome screen, where recovery starts.
+    public func forgotPassword() async {
+        do { try await app.removeLocalAccount() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+    }
+}

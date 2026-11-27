@@ -7,6 +7,9 @@ public enum LockReason: Sendable, Equatable {
     case sleep
     case screenLocked
     case userSwitch
+    /// Another device rotated the vault key: unlock to continue (sync.md §8.4). Not an auto-lock
+    /// trigger; the app model uses it for the lock screen.
+    case keysChanged
 }
 
 /// Something the system did that always locks the vault.

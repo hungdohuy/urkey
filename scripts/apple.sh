@@ -118,7 +118,10 @@ cmd_test() {
     step "$pkg tests on macOS"
     (cd "$ROOT/apps/apple/$pkg" && swift test) || die "$pkg: macOS Swift tests failed"
     step "$pkg tests on the iOS simulator"
-    (cd "$ROOT/apps/apple/$pkg" && xcodebuild test -quiet -scheme "$pkg" -destination "id=$sim" \
+    # A package with several targets has an "<name>-Package" scheme that covers all of their tests.
+    local scheme="$pkg"
+    [[ "$pkg" == UrkeyKit ]] && scheme="UrkeyKit-Package"
+    (cd "$ROOT/apps/apple/$pkg" && xcodebuild test -quiet -scheme "$scheme" -destination "id=$sim" \
       -derivedDataPath "$ROOT/target/apple/DerivedData-$pkg") || die "$pkg: iOS simulator tests failed"
   done
   ok "Swift tests passed on macOS and the iOS simulator (${PACKAGES[*]})"

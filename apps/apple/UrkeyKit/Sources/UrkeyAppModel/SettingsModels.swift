@@ -1,0 +1,195 @@
+import Foundation
+import Observation
+import UrkeyKit
+
+/// Settings › General and Security (screens.md §3.13). Every action that needs the master password
+/// takes it as a `String` from a dialog field and converts it at once, so no password is kept here.
+@MainActor
+@Observable
+public final class SettingsModel {
+    /// The idle times offered for auto-lock, in minutes (design §4.12).
+    public static let autoLockChoices = [1, 5, 10, 30, 60]
+
+    public private(set) var isBusy = false
+    public private(set) var error: UrkeyError?
+    public private(set) var problem: FormProblem?
+    /// The server could not be asked whether a key change happened: both the old and the new
+    /// secret work until the app reconnects (R-REC-3).
+    public private(set) var unconfirmedNotice = false
+
+    private unowned let app: AppModel
+    private let session: any VaultSessionProviding
+
+    public init?(app: AppModel) {
+        guard let session = app.session else { return nil }
+        self.app = app
+        self.session = session
+    }
+
+    public var autoLockMinutes: Int { app.settings.autoLockMinutes }
+
+    public func setAutoLockMinutes(_ minutes: Int) {
+        guard Self.autoLockChoices.contains(minutes) else { return }
+        app.setAutoLockMinutes(minutes)
+    }
+
+    // MARK: key changes (design §4.9)
+
+    /// Changes the master password. Returns whether the server applied it.
+    public func changePassword(current: String, new: String, confirmation: String) async -> Bool {
+        guard !isBusy else { return false }
+        problem = nil
+        if new.count < OnboardingModel.minimumPasswordLength { problem = .passwordTooShort }
+        else if new != confirmation { problem = .passwordsDoNotMatch }
+        guard problem == nil else { return false }
+        let old = SecretBytes(utf8: current), next = SecretBytes(utf8: new)
+        return await run { try await self.session.changePassword(current: old, new: next) == .applied }
+    }
+
+    /// Rotates the Secret Key. Returns the new kit to show and confirm, or `nil` on failure.
+    public func rotateSecretKey(password: String) async -> KitModel? {
+        guard !isBusy else { return nil }
+        let secret = SecretBytes(utf8: password)
+        return await runKit {
+            let change = try await self.session.rotateSecretKey(password: secret)
+            self.noteUnconfirmed(change.result)
+            return EmergencyKit(secretKeyText: change.secretKeyText, recoveryKeyText: "")
+        }
+    }
+
+    /// Replaces the Recovery Key. Returns the new kit to show and confirm.
+    public func replaceRecoveryKey() async -> KitModel? {
+        guard !isBusy else { return nil }
+        return await runKit {
+            let change = try await self.session.replaceRecoveryKey()
+            self.noteUnconfirmed(change.result)
+            return EmergencyKit(secretKeyText: "", recoveryKeyText: change.recoveryKeyText)
+        }
+    }
+
+    /// Rotates the vault key (every item is re-encrypted). Returns the new kit.
+    public func rotateVaultKey(password: String) async -> KitModel? {
+        guard !isBusy else { return nil }
+        let secret = SecretBytes(utf8: password)
+        return await runKit {
+            let change = try await self.session.rotateVaultKey(password: secret)
+            self.noteUnconfirmed(change.result)
+            return EmergencyKit(secretKeyText: "", recoveryKeyText: change.recoveryKeyText)
+        }
+    }
+
+    // MARK: backup (ADR 0017)
+
+    /// The encrypted export file's text, for the save panel.
+    public func exportVault() async -> String? {
+        guard !isBusy else { return nil }
+        isBusy = true
+        defer { isBusy = false }
+        do { return try await session.exportVault() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+        return nil
+    }
+
+    /// Adds the items of an export as new items. Returns how many were added.
+    public func restore(file: String, password: String, secretKeyText: String) async -> Int? {
+        guard !isBusy else { return nil }
+        let pw = SecretBytes(utf8: password), key = SecretBytes(utf8: secretKeyText)
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let count = try await session.restoreExport(file: file, password: pw, secretKeyText: key)
+            await app.vault?.reload()
+            app.localEditHappened()
+            return count
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+        return nil
+    }
+
+    // MARK: account
+
+    /// Settings › Remove this account: signs out and removes everything local.
+    public func removeAccount() async {
+        do { try await app.signOut() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+    }
+
+    // MARK: helpers
+
+    private func noteUnconfirmed(_ result: KeyChangeResult) { unconfirmedNotice = result == .unconfirmed }
+
+    private func run(_ work: () async throws -> Bool) async -> Bool {
+        isBusy = true
+        error = nil
+        unconfirmedNotice = false
+        defer { isBusy = false }
+        do { return try await work() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+        return false
+    }
+
+    private func runKit(_ work: () async throws -> EmergencyKit) async -> KitModel? {
+        isBusy = true
+        error = nil
+        unconfirmedNotice = false
+        defer { isBusy = false }
+        do {
+            return KitModel(app: app, session: session, kit: try await work(), startsApp: false)
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+        return nil
+    }
+}
+
+/// Settings › Devices (R-DEV-1).
+@MainActor
+@Observable
+public final class DevicesModel {
+    public private(set) var devices: [DeviceRecord] = []
+    public private(set) var isBusy = false
+    public private(set) var error: UrkeyError?
+    /// After a revocation the screen offers to change the vault key too (threat T-14).
+    public private(set) var offerVaultKeyChange = false
+
+    private let session: any VaultSessionProviding
+    private let ownDeviceId: String
+
+    public init?(app: AppModel, ownDeviceId: String) {
+        guard let session = app.session else { return nil }
+        self.session = session
+        self.ownDeviceId = ownDeviceId
+    }
+
+    /// Devices that can still be revoked: not this one and not already revoked.
+    public func canRevoke(_ device: DeviceRecord) -> Bool { device.deviceId != ownDeviceId && !device.isRevoked }
+
+    public func load() async { await run { self.devices = try await self.session.devices() } }
+
+    public func rename(_ device: DeviceRecord, to name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        await run {
+            try await self.session.renameDevice(device.deviceId, to: trimmed)
+            self.devices = try await self.session.devices()
+        }
+    }
+
+    public func revoke(_ device: DeviceRecord) async {
+        guard canRevoke(device) else { return }
+        await run {
+            try await self.session.revokeDevice(device.deviceId)
+            self.devices = try await self.session.devices()
+            self.offerVaultKeyChange = true
+        }
+    }
+
+    private func run(_ work: () async throws -> Void) async {
+        isBusy = true
+        error = nil
+        defer { isBusy = false }
+        do { try await work() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+    }
+}

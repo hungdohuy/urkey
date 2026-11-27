@@ -1,0 +1,468 @@
+import Foundation
+import Testing
+@testable import UrkeyAppModel
+@testable import UrkeyKit
+
+// MARK: secrets typed into forms
+
+@Test @MainActor func aFormEmptiesItsSecretFieldsAtOnceEvenWhenTheAttemptFails() async {
+    let h = Harness()
+    await h.app.launch()
+    h.accounts.createError = .server(status: 409, code: "email_taken")
+    let create = OnboardingModel(app: h.app)
+    create.email = "alice@example.test"
+    create.password = "a long enough password"
+    create.confirmPassword = "a long enough password"
+    await create.create()
+    #expect(create.error == .server(status: 409, code: "email_taken"))
+    #expect(create.password.isEmpty && create.confirmPassword.isEmpty)
+    #expect(h.app.phase == .welcome)
+
+    h.accounts.signInError = .signInFailed
+    let signIn = OnboardingModel(app: h.app)
+    signIn.go(to: .signIn)
+    signIn.email = "alice@example.test"
+    signIn.password = "a long enough password"
+    signIn.secretKeyText = "UK1-VALID-KEY"
+    await signIn.signIn()
+    #expect(signIn.error == .signInFailed)
+    #expect(signIn.password.isEmpty && signIn.secretKeyText.isEmpty)
+
+    h.accounts.beginRecoveryError = .invalid("invalid: recovery key")
+    let recover = OnboardingModel(app: h.app)
+    recover.go(to: .recoverKey)
+    recover.email = "alice@example.test"
+    recover.recoveryKeyText = "UKR1-SOMETHING"
+    await recover.beginRecovery()
+    #expect(recover.error == .invalid("invalid: recovery key") && recover.recoveryKeyText.isEmpty)
+}
+
+@Test @MainActor func aNewPasswordFieldIsEmptiedWhenRecoveryFinishesOrFails() async {
+    let h = Harness()
+    await h.app.launch()
+    let onboarding = OnboardingModel(app: h.app)
+    onboarding.go(to: .recoverKey)
+    onboarding.email = "alice@example.test"
+    onboarding.recoveryKeyText = "UKR1-KEY"
+    await onboarding.beginRecovery()
+    h.accounts.recovery.finishError = .network
+    onboarding.newPassword = "a brand new password"
+    onboarding.confirmNewPassword = "a brand new password"
+    await onboarding.finishRecovery()
+    #expect(onboarding.error == .network && onboarding.newPassword.isEmpty && onboarding.confirmNewPassword.isEmpty)
+}
+
+@Test @MainActor func formsRefuseBadInputBeforeSendingAnything() async {
+    let h = Harness()
+    await h.app.launch()
+    let form = OnboardingModel(app: h.app)
+
+    await form.create()
+    #expect(form.problem == .emailMissing)
+    form.email = "alice@example.test"
+    form.password = "short"
+    form.confirmPassword = "short"
+    await form.create()
+    #expect(form.problem == .passwordTooShort)
+    form.password = "a long enough password"
+    form.confirmPassword = "a different password!"
+    await form.create()
+    #expect(form.problem == .passwordsDoNotMatch)
+    form.deviceName = "  "
+    await form.create()
+    #expect(form.problem == .deviceNameMissing)
+    #expect(h.accounts.created.isEmpty)   // none of it reached the account service
+
+    form.go(to: .signIn)
+    form.deviceName = "Mac"
+    form.password = "a long enough password"
+    form.secretKeyText = "UK1-TYPO"
+    #expect(!form.secretKeyLooksValid)
+    await form.signIn()
+    #expect(form.problem == .secretKeyInvalid && h.accounts.signIns.isEmpty)
+}
+
+@Test @MainActor func anAlternativeServerIsPassedOnAndTheDefaultIsNot() async {
+    let h = Harness()
+    await h.app.launch()
+    let form = OnboardingModel(app: h.app)
+    form.email = "alice@example.test"
+    form.password = "a long enough password"
+    form.confirmPassword = "a long enough password"
+    form.server = "https://vault.example.test"
+    await form.create()
+    #expect(h.accounts.created.first?.origin == "https://vault.example.test")
+
+    let again = Harness()
+    await again.app.launch()
+    let plain = OnboardingModel(app: again.app)
+    plain.email = "alice@example.test"
+    plain.password = "a long enough password"
+    plain.confirmPassword = "a long enough password"
+    await plain.create()
+    #expect(again.accounts.created.first?.origin == nil)
+}
+
+// MARK: lock discards everything decrypted
+
+@Test @MainActor func lockingDropsAnOpenItemEvenThroughARetainedReference() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    h.data.setSecret("1", .password, "test-only-secret")
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    let detail = h.app.vault?.detail
+    await detail?.reveal(.password)
+    #expect(detail?.revealed?.value == "test-only-secret" && detail?.item != nil)
+
+    h.app.lock()
+    #expect(h.app.vault == nil)
+    #expect(detail?.revealed == nil && detail?.item == nil)   // the reference still exists, but is empty
+}
+
+@Test @MainActor func lockingDropsAnEditorAndWhatWasTypedIntoIt() async {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = h.app.vault?.editor
+    editor?.title = "Bank"
+    editor?.password = "typed-secret"
+    #expect(editor?.password == "typed-secret")
+
+    h.app.lock()
+    #expect(h.app.vault == nil)
+    #expect(editor?.document == .null && editor?.password == "" && editor?.title == "")
+}
+
+// MARK: revealing and copying
+
+@Test @MainActor func aRevealedValueHidesAfterThirtySecondsAndShowsOnlyOneAtATime() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    h.data.setSecret("1", .password, "pw-value")
+    h.data.setSecret("1", .notes, "note-value")
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    let detail = h.app.vault?.detail
+    #expect(detail?.revealed == nil)   // hidden until asked for
+
+    await detail?.reveal(.password)
+    await settle()
+    #expect(detail?.revealed?.value == "pw-value")
+    await detail?.reveal(.notes)
+    await settle()
+    #expect(detail?.revealed?.value == "note-value")   // the first is hidden again
+
+    h.clock.advance(by: .seconds(29))
+    await settle()
+    #expect(detail?.revealed != nil)
+    h.clock.advance(by: .seconds(1))
+    await settle()
+    #expect(detail?.revealed == nil)
+}
+
+@Test @MainActor func copyingGoesThroughTheClipboardAndNoModelKeepsTheValue() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    h.data.setSecret("1", .password, "test-only-secret-9876")
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    let detail = h.app.vault?.detail
+    let receipt = await detail?.copy(.password)
+    #expect(receipt == CopyReceipt(clearsIn: .seconds(90)))
+    #expect(h.board.changeCount == 1)
+
+    // Everything the models themselves hold, with the dependencies skipped.
+    let held = retainedStrings(in: detail as Any) + retainedStrings(in: h.app.vault as Any)
+    #expect(!held.isEmpty && !held.contains { $0.contains("test-only-secret-9876") })
+    #expect(detail?.revealed == nil)   // copying does not reveal
+}
+
+@Test @MainActor func lockingClearsOurClipboardButNotAnotherAppsCopy() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    h.data.setSecret("1", .password, "pw")
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    await h.app.vault?.detail?.copy(.password)
+    await settle()
+    h.app.lock()
+    #expect(h.board.contents == nil)
+
+    let again = await Harness.unlocked()
+    again.data.items = [summary("1", "Bank")]
+    again.data.setSecret("1", .password, "pw")
+    await again.app.vault?.reload()
+    await again.app.vault?.select("1")
+    await again.app.vault?.detail?.copy(.password)
+    await settle()
+    again.board.foreignCopy("not ours")
+    again.app.lock()
+    #expect(again.board.contents == "not ours")
+}
+
+@Test @MainActor func theOneTimeCodeIsRefreshedAndCopiedWithoutTheSecret() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    let detail = h.app.vault?.detail
+    await detail?.refreshTotp()
+    #expect(detail?.totp?.code == "123456")
+    #expect(detail?.copyTotp() == CopyReceipt(clearsIn: .seconds(90)) && h.board.contents == "123456")
+}
+
+// MARK: the list
+
+@Test @MainActor func theListIsFilteredSearchedAndSorted() async throws {
+    let h = await Harness.unlocked()
+    h.data.items = [
+        summary("1", "zebra", favorite: true, tags: ["work"], updatedAt: "2026-11-01T00:00:00Z"),
+        summary("2", "Apple", type: "note", tags: ["home"], updatedAt: "2026-11-20T00:00:00Z"),
+        summary("3", "mango", tags: ["work", "home"], conflict: true, updatedAt: "2026-11-10T00:00:00Z"),
+    ]
+    let vault = try #require(h.app.vault)
+    await vault.reload()
+
+    #expect(vault.visibleItems.map(\.title) == ["Apple", "mango", "zebra"])   // by title, case-insensitive
+    vault.sort = .recentlyUpdated
+    #expect(vault.visibleItems.map(\.id) == ["2", "3", "1"])
+    #expect(vault.tags == ["home", "work"])
+
+    vault.filter = .favorites
+    #expect(vault.visibleItems.map(\.id) == ["1"])
+    vault.filter = .type("note")
+    #expect(vault.visibleItems.map(\.id) == ["2"])
+    vault.filter = .tag("work")
+    #expect(Set(vault.visibleItems.map(\.id)) == ["1", "3"])
+    vault.filter = .needsAttention
+    #expect(vault.visibleItems.map(\.id) == ["3"])
+
+    vault.filter = .all
+    h.data.searchIds = ["2"]
+    try await vault.search("app")
+    #expect(vault.visibleItems.map(\.id) == ["2"] && vault.query == "app")
+    try await vault.search("  ")
+    #expect(vault.visibleItems.count == 3)
+}
+
+@Test @MainActor func anItemDeletedElsewhereClosesItsDetailOnTheNextRefresh() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    #expect(h.app.vault?.detail?.id == "1")
+    h.data.items = []
+    await h.app.vault?.reload()
+    #expect(h.app.vault?.detail == nil)
+}
+
+@Test @MainActor func deletingAnItemSyncsSoon() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    let before = h.session.count("sync")
+    await h.app.vault?.delete("1")
+    #expect(h.data.deleted == ["1"] && h.app.vault?.detail == nil && h.app.vault?.items.isEmpty == true)
+    await settle()   // the debounce timer has started
+    h.clock.advance(by: .seconds(2))
+    await settle()
+    #expect(h.session.count("sync") == before + 1)
+}
+
+// MARK: the editor and the generator
+
+@Test @MainActor func creatingAnItemNeedsATitleThenSavesAndOpensIt() async {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = h.app.vault?.editor
+    #expect(editor?.type == "login" && editor?.title == "" && editor?.password == "")
+
+    await editor?.save()
+    #expect(editor?.titleMissing == true && h.data.saved.isEmpty)
+
+    editor?.title = "Bank"
+    editor?.username = "alice"
+    editor?.password = "typed-secret"
+    h.data.items = [summary("new-id", "Bank")]
+    await editor?.save()
+    #expect(h.data.saved.count == 1 && h.data.saved[0].id == nil)
+    let doc = h.data.saved[0].item.document
+    #expect(doc["title"]?.stringValue == "Bank" && doc["fields"]?["username"]?.stringValue == "alice")
+    #expect(h.app.vault?.editor == nil && h.app.vault?.detail?.id == "new-id")   // closed, then the item opens
+}
+
+@Test @MainActor func editingKeepsTheWholeDocumentAndSavesUnderTheSameId() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("7", "Old title")]
+    await h.app.vault?.reload()
+    await h.app.vault?.edit("7")
+    let editor = h.app.vault?.editor
+    #expect(editor?.title == "Old title" && editor?.password == "old-secret")
+    editor?.title = "New title"
+    await editor?.save()
+    #expect(h.data.saved.first?.id == "7" && h.data.saved.first?.item.document["fields"]?["username"]?.stringValue == "alice")
+}
+
+@Test @MainActor func aGeneratedPasswordIsUsedOnceAndForgotten() async {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = h.app.vault?.editor
+    let generator = h.app.vault?.generatorModel()
+    generator?.passwordOptions.length = 24
+    generator?.generate()
+    #expect(generator?.value == "generated-pw-24" && generator?.bits == 120)
+    editor?.usePassword(from: generator!)
+    #expect(editor?.password == "generated-pw-24" && generator?.value == nil)
+
+    generator?.kind = .passphrase
+    generator?.generate()
+    #expect(generator?.value == "correct-horse-6")
+}
+
+@Test @MainActor func anSshKeyIsImportedIntoTheEditor() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "ssh_key")
+    let editor = try #require(h.app.vault?.editor)
+    try editor.importSSHKey(pem: SecretBytes(utf8: "-----BEGIN OPENSSH PRIVATE KEY-----"), passphrase: SecretBytes(utf8: ""))
+    #expect(editor.type == "ssh_key")
+    #expect(editor.document["fields"]?["key_type"]?.stringValue == "ed25519")
+    #expect(throws: UrkeyError.invalid("invalid: ssh key")) {
+        try editor.importSSHKey(pem: SecretBytes(utf8: "not a key"), passphrase: SecretBytes(utf8: ""))
+    }
+}
+
+// MARK: conflicts
+
+@Test @MainActor func aConflictIsOpenedResolvedAndSyncedSoon() async throws {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank", conflict: true)]
+    h.data.conflictList = [ConflictSummary(id: "1", reason: "edited_elsewhere")]
+    let model = try #require(h.app.vault?.conflictModel())
+    await model.load()
+    #expect(model.conflicts.count == 1)
+    await model.open("1")
+    #expect(model.selected?.detail.reason == "edited_elsewhere")
+
+    let before = h.session.count("sync")
+    await model.resolve(.both)
+    #expect(h.data.resolved.first?.0 == "1" && h.data.resolved.first?.1 == .both)
+    #expect(model.conflicts.isEmpty && model.selected == nil)
+    await settle()
+    h.clock.advance(by: .seconds(2))
+    await settle()
+    #expect(h.session.count("sync") == before + 1)
+}
+
+// MARK: settings and devices
+
+@Test @MainActor func theAutoLockTimeIsOneOfTheOfferedChoicesAndAppliesToTheWatcher() async throws {
+    let h = await Harness.unlocked()
+    let autoLock = h.app.makeAutoLock(idle: h.idle, events: h.events)
+    let settings = try #require(SettingsModel(app: h.app))
+    #expect(settings.autoLockMinutes == 10)
+    settings.setAutoLockMinutes(7)   // not offered: ignored
+    #expect(h.settings.autoLockMinutes == 10)
+    settings.setAutoLockMinutes(5)
+    #expect(h.settings.autoLockMinutes == 5)
+
+    autoLock.start()
+    await settle()
+    h.idle.set(300)   // five minutes
+    h.clock.advance(by: .seconds(15))
+    await settle()
+    #expect(h.app.phase == .locked(.idle(minutes: 5)))
+}
+
+@Test @MainActor func autoLockWatchesWhileUnlockedAndRestartsOnTheNextUnlock() async {
+    let h = Harness(saved: true)
+    let autoLock = h.app.makeAutoLock(idle: h.idle, events: h.events)
+    await h.app.launch()
+    #expect(!autoLock.isRunning)   // locked: nothing to watch
+    h.session.setUnlocked(false)
+    let lock = LockModel(app: h.app)
+    lock.password = "test-only password"
+    await lock.unlock()
+    await settle()
+    #expect(autoLock.isRunning)
+
+    h.events.send(.sleep)
+    await settle()
+    #expect(h.app.phase == .locked(.sleep) && !autoLock.isRunning)
+    await h.app.waitForLock()
+
+    h.session.setUnlocked(false)
+    lock.password = "test-only password"
+    await lock.unlock()
+    await settle()
+    #expect(autoLock.isRunning && h.app.phase == .unlocked)   // watching again after the unlock
+}
+
+@Test @MainActor func changingThePasswordIsValidatedAndPassesBytesNotFields() async throws {
+    let h = await Harness.unlocked()
+    let settings = try #require(SettingsModel(app: h.app))
+    #expect(await settings.changePassword(current: "test-only password", new: "short", confirmation: "short") == false)
+    #expect(settings.problem == .passwordTooShort)
+    #expect(await settings.changePassword(current: "test-only password", new: "a long enough password", confirmation: "different one!!") == false)
+    #expect(settings.problem == .passwordsDoNotMatch && h.session.count("changePassword") == 0)
+
+    #expect(await settings.changePassword(current: "test-only password", new: "a long enough password", confirmation: "a long enough password"))
+    #expect(h.session.passwords.suffix(2) == ["test-only password", "a long enough password"])
+}
+
+@Test @MainActor func keyChangesReturnAKitToConfirmAndFlagAnUnconfirmedOutcome() async throws {
+    let h = await Harness.unlocked()
+    let settings = try #require(SettingsModel(app: h.app))
+
+    let secretKit = await settings.rotateSecretKey(password: "test-only password")
+    #expect(secretKit?.secretKeyText == "UK1-NEW-SECRET-KEY" && secretKit?.confirmsRecoveryKey == false && !settings.unconfirmedNotice)
+    secretKit?.confirmationInput = "-KEY"
+    await secretKit?.confirm()
+    #expect(h.app.phase == .unlocked)   // confirming a Settings kit does not restart the app
+
+    h.session.keyChangeResult = .unconfirmed
+    let recoveryKit = await settings.replaceRecoveryKey()
+    #expect(recoveryKit?.recoveryKeyText == "UKR1-NEW-RECOVERY-KEY-WXYZ" && recoveryKit?.confirmsRecoveryKey == true)
+    #expect(settings.unconfirmedNotice)
+
+    h.session.keyChangeResult = .applied
+    #expect(await settings.rotateVaultKey(password: "test-only password")?.recoveryKeyText == "UKR1-ROTATED-KEY-ABCD")
+    #expect(!settings.unconfirmedNotice)
+
+    h.session.changeError = .server(status: 403, code: "refused")
+    #expect(await settings.rotateSecretKey(password: "x") == nil && settings.error == .server(status: 403, code: "refused"))
+}
+
+@Test @MainActor func exportRestoreAndAccountRemovalFromSettings() async throws {
+    let h = await Harness.unlocked()
+    let settings = try #require(SettingsModel(app: h.app))
+    #expect(await settings.exportVault()?.contains("export") == true)
+    #expect(await settings.restore(file: "{}", password: "old password", secretKeyText: "UK1-OLD") == 3)
+    #expect(h.session.passwords.suffix(2) == ["old password", "UK1-OLD"])
+    await settings.removeAccount()
+    #expect(h.app.phase == .welcome)
+}
+
+@Test @MainActor func devicesAreListedRenamedAndRevokedButNotThisOne() async throws {
+    let h = await Harness.unlocked()
+    h.session.deviceList = [
+        DeviceRecord(deviceId: "DEV", name: "This Mac", platform: "macos-app", clientVersion: "0.1", createdAt: 1, lastSeenAt: 2, revokedAt: nil),
+        DeviceRecord(deviceId: "OTHER", name: "Old Mac", platform: "macos-app", clientVersion: "0.1", createdAt: 1, lastSeenAt: 2, revokedAt: nil),
+        DeviceRecord(deviceId: "GONE", name: "Gone", platform: "web", clientVersion: "0.1", createdAt: 1, lastSeenAt: 2, revokedAt: 5),
+    ]
+    let model = try #require(DevicesModel(app: h.app, ownDeviceId: "DEV"))
+    await model.load()
+    #expect(model.devices.count == 3)
+    #expect(model.canRevoke(model.devices[1]) && !model.canRevoke(model.devices[0]) && !model.canRevoke(model.devices[2]))
+
+    await model.rename(model.devices[1], to: "  Renamed  ")
+    #expect(model.devices[1].name == "Renamed")
+    await model.rename(model.devices[1], to: "   ")   // blank names are ignored
+    #expect(h.session.count("renameDevice:OTHER:Renamed") == 1)
+
+    #expect(!model.offerVaultKeyChange)
+    await model.revoke(model.devices[1])
+    #expect(model.devices[1].isRevoked && model.offerVaultKeyChange)
+    await model.revoke(model.devices[0])   // this device: refused
+    #expect(h.session.count("revokeDevice:DEV") == 0)
+}
