@@ -1,6 +1,6 @@
 [package]
 name = "wasm-bindings"
-description = "Narrow WebAssembly API over the urkey core for the web app"
+description = "Thin WebAssembly wrapper over client-core for the web app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,12 +15,9 @@ workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-sync-core.workspace = true
+# All client logic; this crate only converts JS arguments and errors (ADR 0019).
+client-core.workspace = true
 wasm-bindgen.workspace = true
-# Wipes the WASM-side copies of passwords and keys passed in from JS (review L-1).
-zeroize = "1.9.2"
 
 [package.metadata.wasm-pack.profile.release]
 # binaryen 108 (the version apt provides) breaks wasm-bindgen 0.2.130 reference-types tables;

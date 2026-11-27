@@ -49,14 +49,16 @@ flowchart LR
 | `crypto-core` | `crates/crypto-core` | Rust | KDFs, AEAD, key wrapping, envelope encode/decode, zeroization, test vectors. No I/O. |
 | `vault-core` | `crates/vault-core` | Rust | Item model and validation, item encryption via `crypto-core`, TOTP, password generator, SSH key parsing, search index of the unlocked vault. |
 | `sync-core` | `crates/sync-core` | Rust | Sync state machine: local change queue, pull/push, conflict detection, tombstones, schema upgrades. Storage and HTTP are injected traits. |
-| `wasm-bindings` | `crates/wasm-bindings` | Rust → WASM | Narrow handle-based API for the web app (§5). |
+| `client-core` | `crates/client-core` | Rust | Platform-neutral client session (`Core`): unlocked state, sync state, pending key changes, and what may leave the core. Shared by the web and native apps (ADR 0019). |
+| `wasm-bindings` | `crates/wasm-bindings` | Rust → WASM | Thin wrapper exposing `client-core` to the web app (§5). |
 | `cli` | `crates/cli` | Rust | `urk` command; native storage (encrypted file cache) and HTTP for `sync-core`. |
 | `ssh-agent` | `crates/ssh-agent` | Rust | Agent protocol server on a Unix socket; signs with keys from the unlocked vault. Run by launchd. |
 | `web` | `apps/web` | React + TS (Vite) | UI, IndexedDB storage adapter, service worker. Calls the core only through `wasm-bindings`. |
 | `api` | `cloud/workers/api` | TypeScript Worker | Auth challenges, device registry, sync endpoints, D1/R2 access. Does no vault cryptography; only verifies Ed25519 signatures. |
 | `apple` | `apps/apple` | Swift (SwiftUI) | V1.1 native macOS + iOS apps and the iOS AutoFill extension (ADRs 0019–0023). Not created yet. |
 
-Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`wasm-bindings`, `cli`, `ssh-agent`}.
+Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`client-core`, `cli`, `ssh-agent`};
+`client-core` ← `wasm-bindings` (and `apple-ffi` in V1.1, ADR 0019).
 `crypto-core` must not depend on any other workspace crate.
 
 ## 4. Key hierarchy (conceptual)
@@ -226,7 +228,8 @@ No Durable Objects in V1: for a single user, D1 transactions are enough to seria
 apps/web/                 React + TS PWA
 apps/apple/               V1.1 native apps (ADR 0020)
 crates/crypto-core/       crates/vault-core/   crates/sync-core/
-crates/wasm-bindings/     crates/cli/          crates/ssh-agent/
+crates/client-core/       crates/wasm-bindings/
+crates/cli/               crates/ssh-agent/
 cloud/workers/api/        Worker + D1 migrations
 docs/{requirements,architecture,security,decisions,ux}/
 tests/fixtures/           generated test vectors (never real secrets)

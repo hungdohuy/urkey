@@ -4,6 +4,7 @@ members = [
     "crates/crypto-core",
     "crates/vault-core",
     "crates/sync-core",
+    "crates/client-core",
     "crates/wasm-bindings",
     "crates/cli",
     "crates/ssh-agent",
@@ -23,6 +24,7 @@ repository = "https://github.com/hungdohuy/urkey"
 crypto-core = { path = "crates/crypto-core" }
 vault-core = { path = "crates/vault-core" }
 sync-core = { path = "crates/sync-core" }
+client-core = { path = "crates/client-core" }
 # Must match the installed wasm-bindgen-cli exactly (see CLAUDE.md, Toolchain).
 wasm-bindgen = "=0.2.130"
 

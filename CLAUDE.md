@@ -86,7 +86,8 @@ apps/apple/            V1.1 native macOS + iOS apps (SwiftUI, ADR 0020); not cre
 crates/crypto-core/    KDF, AEAD, envelopes — no I/O, no workspace deps
 crates/vault-core/     items, TOTP, generator, SSH key parsing
 crates/sync-core/      sync state machine (storage/HTTP injected)
-crates/wasm-bindings/  narrow WASM API for apps/web
+crates/client-core/    platform-neutral client session (Core) shared by web and native (ADR 0019)
+crates/wasm-bindings/  thin WASM wrapper over client-core for apps/web
 crates/cli/            `urk` binary (package `urkey-cli`)
 crates/ssh-agent/      agent protocol server
 cloud/workers/api/     Cloudflare Worker (cloudflare.config.ts) + D1 migrations; selfhost/ server
@@ -96,7 +97,8 @@ tests/fixtures/        generated test vectors
 tests/integration/     cross-component tests
 ```
 
-Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`wasm-bindings`, `cli`, `ssh-agent`}.
+Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`client-core`, `cli`, `ssh-agent`};
+`client-core` ← `wasm-bindings` (and `apple-ffi` in V1.1, ADR 0019).
 
 ## Toolchain
 
