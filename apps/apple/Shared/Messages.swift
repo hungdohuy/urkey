@@ -41,6 +41,21 @@ extension UrkeyError {
     }
 }
 
+/// What the AutoFill sheet says when it cannot fill (ios-app.md §6.6). A credential provider cannot
+/// open its app, so each text tells the user what to do there.
+extension AutoFillRefusal {
+    @MainActor var message: String {
+        switch self {
+        case .notSetUp: "Set up UrKey in the app first."
+        case .revoked: "This \(DeviceWord.name) was removed from your account."
+        case .needsSecretKey: "Open UrKey and enter your Secret Key."
+        case .vaultKeyChanged: "Your vault key changed on another device. Open UrKey to unlock."
+        case .needsFirstSync: "Open UrKey once to finish setup."
+        case .lowMemory: "Open UrKey to unlock."
+        }
+    }
+}
+
 extension FormProblem {
     @MainActor var message: String {
         switch self {

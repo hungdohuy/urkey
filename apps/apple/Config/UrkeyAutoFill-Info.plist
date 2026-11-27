@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the generated Info.plist (iOS app extension, docs/architecture/ios-app.md §4.2).
+	     The extension never talks to a server, so it has no App Transport Security and no API origin. -->
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.authentication-services-credential-provider-ui</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).CredentialProviderViewController</string>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>ASCredentialProviderExtensionCapabilities</key>
+			<dict>
+				<key>ProvidesPasswords</key>
+				<true/>
+				<key>ProvidesOneTimeCodes</key>
+				<true/>
+				<key>ShowsConfigurationUI</key>
+				<false/>
+			</dict>
+		</dict>
+	</dict>
+	<key>URKEY_KEYCHAIN_GROUP</key>
+	<string>$(URKEY_KEYCHAIN_GROUP)</string>
+	<key>URKEY_APP_GROUP</key>
+	<string>$(URKEY_APP_GROUP)</string>
+</dict>
+</plist>

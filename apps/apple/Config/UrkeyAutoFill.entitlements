@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The AutoFill extension (docs/architecture/ios-app.md §4.2, ADR 0022): the same Keychain access
+	     group and App Group as the app, plus the credential provider entitlement. It has no network
+	     or file entitlements beyond these, and it only reads. -->
+	<key>com.apple.developer.authentication-services.autofill-credential-provider</key>
+	<true/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)dev.urkey.shared</string>
+	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.dev.urkey.shared</string>
+	</array>
+</dict>
+</plist>

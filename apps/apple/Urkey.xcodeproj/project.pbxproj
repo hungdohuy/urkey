@@ -10,6 +10,9 @@
 		AB742251858E95F9848C9E48 /* UrkeyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 087165226C9AAE65879009BD /* UrkeyKit */; };
 		4346159C32E368B7DB6C4E98 /* UrkeyAppModel in Frameworks */ = {isa = PBXBuildFile; productRef = 3442503C2949F06AA4E4B468 /* UrkeyAppModel */; };
 		1909F01D94A8D4D080CED945 /* UrkeyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9EEACA4164A1BB933E79DC70 /* UrkeyKit */; };
+		F0873FAF90D8541AF99BD24E /* UrkeyKit in Frameworks */ = {isa = PBXBuildFile; productRef = FD5F9B33EFEDC9BEC6FF5B3A /* UrkeyKit */; };
+		3154307687A4A8DF679A2B3F /* UrkeyAppModel in Frameworks */ = {isa = PBXBuildFile; productRef = EFC32BFDDC5471DB3411E4FC /* UrkeyAppModel */; };
+		197A6D2E0ECE5B2C6118AA86 /* UrkeyAutoFill.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 592A83316C1482B36CBE6049 /* UrkeyAutoFill.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,10 +30,32 @@
 			remoteGlobalIDString = 4B6E9A89ED3C6690DD24A170;
 			remoteInfo = Urkey;
 		};
+		C3B4D6CF8ECFDE9EE14A6903 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 937868131DC078E50D91D610 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1F7E2D90673B8862697ED423;
+			remoteInfo = UrkeyAutoFill;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		9E4690A5F399B1C9FEB48F6F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				197A6D2E0ECE5B2C6118AA86 /* UrkeyAutoFill.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		5A86EC66190368296F3277E9 /* Urkey.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Urkey.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		592A83316C1482B36CBE6049 /* UrkeyAutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UrkeyAutoFill.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9F7DC674C6F7221C700C1839 /* UrkeyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UrkeyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		35BC8CEA7A2058BF4EE5AEF5 /* UrkeyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UrkeyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4FC1F706F323DC8053982491 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Base.xcconfig"; sourceTree = "<group>"; };
@@ -40,6 +65,8 @@
 		9CCC1FD96290744EE3EA132B /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Local.xcconfig.example"; sourceTree = "<group>"; };
 		1ACBCC4DA4C2157E01922338 /* Urkey-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Urkey-iOS.entitlements"; sourceTree = "<group>"; };
 		2332610DE12C7965C572E5C0 /* Urkey-iOS-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Urkey-iOS-Info.plist"; sourceTree = "<group>"; };
+		E2B10247CED40F4C5298A8FB /* UrkeyAutoFill.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "UrkeyAutoFill.entitlements"; sourceTree = "<group>"; };
+		9C7E5978A18DC1090EDE4D72 /* UrkeyAutoFill-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "UrkeyAutoFill-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -51,6 +78,11 @@
 		94CA705D6EB3BB185C2783A1 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		EF1C0400BBEF96A4BE80CCA5 /* UrkeyAutoFill */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UrkeyAutoFill;
 			sourceTree = "<group>";
 		};
 		A8E2DAFC8D915C9991C3DBFE /* UrkeyTests */ = {
@@ -72,6 +104,15 @@
 			files = (
 				AB742251858E95F9848C9E48 /* UrkeyKit in Frameworks */,
 				4346159C32E368B7DB6C4E98 /* UrkeyAppModel in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1D4180F09AF8F0602686B3E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F0873FAF90D8541AF99BD24E /* UrkeyKit in Frameworks */,
+				3154307687A4A8DF679A2B3F /* UrkeyAppModel in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -98,6 +139,7 @@
 			children = (
 				ABBF7865404D295222300435 /* Urkey */,
 				94CA705D6EB3BB185C2783A1 /* Shared */,
+				EF1C0400BBEF96A4BE80CCA5 /* UrkeyAutoFill */,
 				A8E2DAFC8D915C9991C3DBFE /* UrkeyTests */,
 				0FA0A6DB2533C165E8770B9C /* UrkeyUITests */,
 				7C808B1FDAF47C2A83CA7EF7 /* Config */,
@@ -115,6 +157,8 @@
 				9CCC1FD96290744EE3EA132B /* Local.xcconfig.example */,
 				1ACBCC4DA4C2157E01922338 /* Urkey-iOS.entitlements */,
 				2332610DE12C7965C572E5C0 /* Urkey-iOS-Info.plist */,
+				E2B10247CED40F4C5298A8FB /* UrkeyAutoFill.entitlements */,
+				9C7E5978A18DC1090EDE4D72 /* UrkeyAutoFill-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -123,6 +167,7 @@
 			isa = PBXGroup;
 			children = (
 				5A86EC66190368296F3277E9 /* Urkey.app */,
+				592A83316C1482B36CBE6049 /* UrkeyAutoFill.appex */,
 				9F7DC674C6F7221C700C1839 /* UrkeyTests.xctest */,
 				35BC8CEA7A2058BF4EE5AEF5 /* UrkeyUITests.xctest */,
 			);
@@ -139,10 +184,12 @@
 				830E164FA02349262B2850F8 /* Sources */,
 				901C10EB5DAE38A449EA527D /* Frameworks */,
 				C4C9D33048FF7C96D2EC5E6A /* Resources */,
+				9E4690A5F399B1C9FEB48F6F /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				020068FDC3D5389ED5770EB8 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				ABBF7865404D295222300435 /* Urkey */,
@@ -156,6 +203,31 @@
 			productName = Urkey;
 			productReference = 5A86EC66190368296F3277E9 /* Urkey.app */;
 			productType = "com.apple.product-type.application";
+		};
+		1F7E2D90673B8862697ED423 /* UrkeyAutoFill */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3BEF3446D10304A550C0A0A8 /* Build configuration list for PBXNativeTarget "UrkeyAutoFill" */;
+			buildPhases = (
+				F7AE8512F86605C7669EFD3B /* Sources */,
+				D1D4180F09AF8F0602686B3E /* Frameworks */,
+				C6C1F50B236B5765212277C9 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				EF1C0400BBEF96A4BE80CCA5 /* UrkeyAutoFill */,
+				94CA705D6EB3BB185C2783A1 /* Shared */,
+			);
+			name = UrkeyAutoFill;
+			packageProductDependencies = (
+				FD5F9B33EFEDC9BEC6FF5B3A /* UrkeyKit */,
+				EFC32BFDDC5471DB3411E4FC /* UrkeyAppModel */,
+			);
+			productName = UrkeyAutoFill;
+			productReference = 592A83316C1482B36CBE6049 /* UrkeyAutoFill.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		966633133148AB8B025C49EF /* UrkeyTests */ = {
 			isa = PBXNativeTarget;
@@ -240,6 +312,7 @@
 			projectRoot = "";
 			targets = (
 				4B6E9A89ED3C6690DD24A170 /* Urkey */,
+				1F7E2D90673B8862697ED423 /* UrkeyAutoFill */,
 				966633133148AB8B025C49EF /* UrkeyTests */,
 				50DD90E0B61E2A337B430A43 /* UrkeyUITests */,
 			);
@@ -248,6 +321,13 @@
 
 /* Begin PBXResourcesBuildPhase section */
 		C4C9D33048FF7C96D2EC5E6A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C6C1F50B236B5765212277C9 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -272,6 +352,13 @@
 
 /* Begin PBXSourcesBuildPhase section */
 		830E164FA02349262B2850F8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F7AE8512F86605C7669EFD3B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -304,6 +391,12 @@
 			isa = PBXTargetDependency;
 			target = 4B6E9A89ED3C6690DD24A170 /* Urkey */;
 			targetProxy = F57EB38B1397AD55B2784F91 /* PBXContainerItemProxy */;
+		};
+		020068FDC3D5389ED5770EB8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = 1F7E2D90673B8862697ED423 /* UrkeyAutoFill */;
+			targetProxy = C3B4D6CF8ECFDE9EE14A6903 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -384,6 +477,48 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		6894076BC22627E8CA8400F5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(SRCROOT)/Config/UrkeyAutoFill.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/UrkeyAutoFill-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = UrKey;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.urkey.app.autofill;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E277B297FB5D1BB4FD9ED64C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(SRCROOT)/Config/UrkeyAutoFill.entitlements";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/UrkeyAutoFill-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = UrKey;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = dev.urkey.app.autofill;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -494,6 +629,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		3BEF3446D10304A550C0A0A8 /* Build configuration list for PBXNativeTarget "UrkeyAutoFill" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6894076BC22627E8CA8400F5 /* Debug */,
+				E277B297FB5D1BB4FD9ED64C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		D7E61943C3AC0DEE14F5BF5E /* Build configuration list for PBXNativeTarget "UrkeyTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -536,6 +680,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 8CADCD2DF933A0CC9145605A /* XCLocalSwiftPackageReference "UrkeyKit" */;
 			productName = UrkeyKit;
+		};
+		FD5F9B33EFEDC9BEC6FF5B3A /* UrkeyKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8CADCD2DF933A0CC9145605A /* XCLocalSwiftPackageReference "UrkeyKit" */;
+			productName = UrkeyKit;
+		};
+		EFC32BFDDC5471DB3411E4FC /* UrkeyAppModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8CADCD2DF933A0CC9145605A /* XCLocalSwiftPackageReference "UrkeyKit" */;
+			productName = UrkeyAppModel;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
