@@ -34,12 +34,15 @@ public final class ManualClock: Clock, @unchecked Sendable {
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
-                let due = lock.withLock { () -> Bool in
-                    if deadline <= current { return true }
+                // A task cancelled after `checkCancellation` but before it got here already ran
+                // `onCancel` (which found no waiter): resume it ourselves or the sleep never ends.
+                let outcome = lock.withLock { () -> Result<Void, any Error>? in
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    if deadline <= current { return .success(()) }
                     waiters[id] = Waiter(deadline: deadline, continuation: c)
-                    return false
+                    return nil
                 }
-                if due { c.resume() }
+                if let outcome { c.resume(with: outcome) }
             }
         } onCancel: {
             let waiter = lock.withLock { waiters.removeValue(forKey: id) }

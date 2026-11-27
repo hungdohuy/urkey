@@ -20,4 +20,11 @@ public enum VaultContainer {
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
         return support.appendingPathComponent("urkey", isDirectory: true)
     }
+
+    /// The app's SSH agent socket (ADR 0023): a different file from the CLI agent's `agent.sock`, so
+    /// the two never fight over a path. Unix socket paths are limited to 103 bytes on macOS.
+    public static func agentSocket(appGroup: String? = nil, fileManager: FileManager = .default) throws -> URL {
+        try defaultDirectory(appGroup: appGroup, fileManager: fileManager)
+            .appendingPathComponent("app-agent.sock")
+    }
 }

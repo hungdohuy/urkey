@@ -58,6 +58,12 @@ public actor CoreActor {
 
     public var isUnlocked: Bool { core.isUnlocked() }
 
+    /// Hands the unlocked vault's SSH agent keys to `host` (they stay in Rust) and ties them to this
+    /// core: locking it empties the agent. Returns how many keys were loaded (ADR 0023).
+    func loadAgentKeys(into host: AgentHost) throws -> Int {
+        Int(try call { try host.loadKeys(core: core) })
+    }
+
     /// Saves the sync state (unless saving is suspended), then wipes every key from memory
     /// (R-ACC-5). Suspension survives a lock on purpose: while a keyset change waits for the user
     /// to unlock again, nothing may overwrite the saved state (sync.md §8.4); `resumePersistence()`

@@ -9,7 +9,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (d) |
+| Last updated | 2026-11-28 (e) |
 | Current phase | **V1.1 — native macOS and iOS apps (N0, N1, N2 done; N3 SSH confirmation next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
@@ -35,8 +35,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 3. **Brand ✅** (2026-11-28, `docs/ux/brand.md`): the owner's UrKey logo, icons and palette are applied to the web
    app and the macOS app; user-visible text says "UrKey" (rule in `CLAUDE.md`). Owner: check the look (O-21).
 4. **N3 — SSH confirmation** (`docs/architecture/ssh-confirm.md`, approved 2026-11-28 with its defaults): **N3.1 ✅** (`Confirm` hook
-   in `crates/ssh-agent`), **N3.2 ✅** (`client-core` agent keys, `apple-ffi` `AgentHost` + Swift confirmer callback). Next: N3.3 (UrkeyKit
-   host and policy; no screen needed), N3.4 (prompt, Touch ID, Settings, UI test; needs the unlocked Mac).
+   in `crates/ssh-agent`), **N3.2 ✅** (`client-core` agent keys, `apple-ffi` `AgentHost` + Swift confirmer callback). **N3.3 ✅** (UrkeyKit
+   `SSHConfirmPolicy`, settings store, `SSHAgentHost`). Next: N3.4 (AppKit prompt panel, Touch ID check, Settings section, lock
+   wiring, UI test). The code can be written while locked; running it needs the unlocked Mac.
 5. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -197,7 +198,7 @@ The Mac was locked from the brand work onward, so nothing that drives the app UI
    what `proc_pidpath` returns under the sandbox.
 4. Owner-only, any time: the visual check of the brand (O-21) and the manual checklist rows for ssh prompts (§7).
 
-Not blocked by the lock: N3.3 (Swift packages and fakes), docs, Rust and package tests (debug profile).
+Not blocked by the lock: writing N3.4 code (it can be built and unit-tested), docs, Rust and package tests (debug profile).
 
 ## Other open items
 
@@ -214,6 +215,9 @@ Not blocked by the lock: N3.3 (Swift packages and fakes), docs, Rust and package
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-28 (e)** — N3.3 built: `SSHConfirmPolicy`, `FileSSHSettingsStore`, `SSHAgentHost`, app socket path; 14 new
+  tests, `apple.sh test --debug` green on macOS + iOS sim. Fixed a lost-wakeup race in `ManualClock` found by a flaky
+  hang (cancel before register).
 - **2026-11-28 (d)** — N3.2 built: `Core::agent_keys`, `apple-ffi` `AgentHost`/`SshConfirmer`, lock clears the agent;
   Rust tests, clippy and `apple.sh test --debug` (macOS + iOS sim, incl. a Swift test signing through the socket) green.
   Added the "Waiting for the unlocked Mac" list.
