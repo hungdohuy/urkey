@@ -110,6 +110,28 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       reach the agent.
 - [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
 
+## 8. iPhone and iPad app (V1.1; covers R-IOS-1/2/3/4/6 evidence, O-23)
+
+Needs a **team-signed device build** (`apps/apple/Config/Local.xcconfig`, O-18); the simulator cannot show the
+system AutoFill sheet. Test data only. The automated suites already cover the screens and the extension's
+logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and a device:
+- [ ] Create an account on the iPhone, lock (button), unlock; background the app: it locks after the chosen time
+      ("Immediately" locks as soon as you leave); the app switcher shows only the cover, never a vault screen (R-IOS-6).
+- [ ] Lock the phone and unlock it: UrKey is locked.
+- [ ] Settings › Passwords › Password Options: turn on UrKey. In Safari open a login page of a saved site:
+      the keyboard bar offers UrKey; tapping it asks for the master password (every time), then lists the matching
+      logins first; picking one fills username and password (R-IOS-2). A one-time-code field offers a code.
+- [ ] "Show all logins" and pick a login for another site: the prompt names both sites and asks before filling.
+- [ ] Close the sheet during the unlock: nothing is filled and, back in UrKey, the vault is still locked.
+- [ ] **Time the unlock in the extension and note the model** (Argon2id). If it is killed or shows "Open UrKey to
+      unlock", write down the device and the free-memory figure: this decides O-23 (ADR 0022 fallback: biometric only).
+- [ ] Settings › AutoFill: with Quick fill **on**, a login on a saved site appears as a suggestion above the
+      keyboard before you tap the field; turn it **off**, sign out, revoke the device from another device: the
+      suggestions are gone (R-IOS-4).
+- [ ] Emergency Kit: Print and Save to Files work; there is no share sheet.
+- [ ] iPad: the vault shows columns; iPhone: a stack. Revoke this device from another one: the screen says
+      unsynced changes will be lost (no export on iOS).
+
 ## When you're done
 
 Stop with Ctrl-C (or `./scripts/dev.sh stop`). Tell Claude which items failed. Passing sections

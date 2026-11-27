@@ -9,8 +9,8 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (g) |
-| Current phase | **V1.1 — native macOS and iOS apps (N0–N3 done; N4 iOS app + AutoFill next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
+| Last updated | 2026-11-28 (h) |
+| Current phase | **V1.1 — native macOS and iOS apps (N0–N4 done; N5 biometric unlock next)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
@@ -29,10 +29,10 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `scripts/apple.sh uitest` runs 4 UI tests against a local Worker. Run it yourself: `scripts/dev.sh dev`, then open
    `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app` (test data only). Do the Mac checks of
    `docs/operations/manual-test.md` §7. **N3 (SSH confirmation, ADR 0023) ✅ 2026-11-28**
-   (`docs/architecture/ssh-confirm.md`; owner: the real-`ssh` rows of manual §7). **Next:** N4 (iOS app + AutoFill, ADR 0022): design
+   (`docs/architecture/ssh-confirm.md`; owner: the real-`ssh` rows of manual §7). **N4 (iOS app + AutoFill, ADR 0022) ✅ 2026-11-28, tasks N4.1–N4.7**: design
    `docs/architecture/ios-app.md` written 2026-11-28, tasks N4.1–N4.7, **built on its proposed defaults (Q-N4-1…8) because the
    owner said "continue follow the plan"; please review them, esp. Q-N4-3 (no export on iOS) and the R-IOS-4 clarification (the
-   app, not the extension, writes the Quick fill identities)**; then N5 (biometric unlock, ADR 0021). Not done in N2: UI tests for TOTP / SSH import / Settings /
+   app, not the extension, writes the Quick fill identities)**; **Next:** N5 (biometric unlock, ADR 0021) and N6 (release, owner: Apple account). Not done in N2: UI tests for TOTP / SSH import / Settings /
    export, undo for delete.
 3. **Brand ✅** (2026-11-28, `docs/ux/brand.md`): the owner's UrKey logo, icons and palette are applied to the web
    app and the macOS app; user-visible text says "UrKey" (rule in `CLAUDE.md`). Owner: check the look (O-21).
@@ -69,6 +69,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
 | O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
 | O-22 | Run the SSH agent from real Terminal `ssh` (manual §7): does macOS ask Terminal for access to another app's data when it connects to the socket in the app container (an unsandboxed test process did not)? If it does, the socket should move to an App Group container (needs the team id, O-18) | R-SSH-5 usability | `docs/architecture/ssh-confirm.md` |
+| O-23 | On a real iPhone (needs O-18): measure the AutoFill extension's unlock time and memory headroom (Argon2id 64 MiB) and run the manual §8 rows (Safari/app fill, Quick fill, app-switcher cover). If the extension is killed or too slow, ADR 0022's fallback applies (biometric-only in the extension, N5) | R-IOS-2/3 evidence | `docs/operations/manual-test.md` §8, `docs/architecture/ios-app.md` §6.3 |
 | O-21 | Check the UrKey brand visually (web light/dark, macOS app, Dock icon) and, if you want sharper icons, add a 1024 px or vector master and rerun `scripts/brand/icons.sh` (today's icons are scaled up from about 300 px of the brand sheet). Also rerun `scripts/apple.sh uitest` while the screen is unlocked (2026-11-28 it could not activate the app: screen locked) | Visual check is yours (no UI capture); brand.md §2 | `docs/ux/brand.md` |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
@@ -180,7 +181,12 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-MAC-4 | ✅ | Unit tests for every trigger; UI test: real idle auto-lock; manual: sleep / screen lock / user switch (§7 of the manual checklist) |
 | R-MAC-5 | ✅ (almost) | Unit tests of the clear logic and the `NSPasteboard` adapter, UI test of the copy toast. Manual: a clipboard manager skipping concealed copies |
 | R-SSH-5/7 | ✅ (almost) | N3 (ADR 0023): `Confirm` hook, hosted agent, prompt naming the key and the requesting program (pid + `proc_pidpath`), UI test; manual: real `ssh` and Touch ID (§7) |
-| R-IOS-1…6 | ⬜ | N4 / N5 |
+| R-IOS-1 | ✅ (almost) | N4.1–N4.3: iPhone/iPad screens (no SSH agent, no export), 3 iOS UI tests, hosted tests on the simulator; manual §8 |
+| R-IOS-2 | ✅ (almost) | N4.5: `UrkeyAutoFill` extension (passwords + one-time codes), session/model tests, Rust matching with the official PSL vectors, security review fixes; real Safari/app fill is manual §8 (device, O-18) |
+| R-IOS-3 | ✅ (almost) | extension unlocks on its own per request, never fills without interaction, locks on every exit incl. a close during unlock (tested); read-only store writes nothing (tested) |
+| R-IOS-4 | ✅ (almost) | N4.6: Quick fill off by default, registers only site/username/item id, removed on off/sign-out/revoke/recovery (tests); threat-model T-30; the writer is the app (clarification of the wording, flagged) |
+| R-IOS-5 | ⬜ | N5 (ADR 0021) |
+| R-IOS-6 | ✅ (almost) | background/device-lock auto-lock, privacy cover; manual §8 |
 | R-REL-1 | 🟡 | CI macOS job builds, tests and builds the app; UI tests on request; **not run on GitHub yet** |
 | R-REL-2 | ⏸ | Owner: Apple account, signing, TestFlight (N6) |
 | R-REL-3 | ✅ | No third-party Swift packages; UniFFI (MPL-2.0) is the only new dependency family |
@@ -200,6 +206,12 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-28 (h)** — N4 done (Sonnet agents, Opus design + security review): N4.1 multiplatform target, N4.2 iOS adapters,
+  N4.3 iOS screens (3 iOS UI tests), N4.4 Rust domain matching, N4.5 AutoFill extension, N4.6 Quick fill, review fixes
+  (unlock-then-close gap, memory guard from the account's Argon2 params, Quick fill check, host display), N4.7 docs.
+  Rust and package tests, lint, `ios --debug`, `uitest --ios` green. **Not re-run after the review fixes: macOS
+  `uitest --debug`** (the Mac screen was locked, runner could not start): run it when unlocked (4 tests). One
+  UrkeyKit test failed once, then passed 6 more runs (suspected flake under parallel builds; not identified).
 - **2026-11-28 (g)** — N4 design written (Opus agent): `docs/architecture/ios-app.md`; proceeding on its defaults.
 - **2026-11-28 (f)** — Unlocked Mac: the 3 UI tests pass with the brand. N3.4 built: prompt panel, Touch ID, Settings ›
   SSH, app-model wiring (`SSHAgentSettingsModel`), `SSHAgentUITests` (prompt Deny/Allow, lock with a pending request);

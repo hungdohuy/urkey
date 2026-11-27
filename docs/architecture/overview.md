@@ -55,7 +55,7 @@ flowchart LR
 | `ssh-agent` | `crates/ssh-agent` | Rust | Agent protocol server on a Unix socket; signs with keys from the unlocked vault. Run by launchd. |
 | `web` | `apps/web` | React + TS (Vite) | UI, IndexedDB storage adapter, service worker. Calls the core only through `wasm-bindings`. |
 | `api` | `cloud/workers/api` | TypeScript Worker | Auth challenges, device registry, sync endpoints, D1/R2 access. Does no vault cryptography; only verifies Ed25519 signatures. |
-| `apple` | `apps/apple` | Swift (SwiftUI) | V1.1 native macOS + iOS apps and the iOS AutoFill extension (ADRs 0019–0023). Not created yet. |
+| `apple` | `apps/apple` | Swift (SwiftUI) | V1.1 native macOS + iOS apps and the iOS AutoFill extension (ADRs 0019–0023); see `native-apps.md`, `ssh-confirm.md`, `ios-app.md`. |
 
 Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`client-core`, `cli`, `ssh-agent`};
 `client-core` ← {`wasm-bindings`, `apple-ffi`} (ADR 0019).

@@ -304,13 +304,19 @@ the sandboxed Application Support folder), directory mode 0700, files 0600, writ
 
 | File | Content | Secret? |
 |------|---------|---------|
-| `profile.json` | `version` 1, `account_id`, `email`, `device_id`, `device_name`, `api_origin`, `account` (the server's `AccountState`), `pending_account` (a vault-key change waiting for the next unlock), `kit_confirmed`, `needs_secret_key` | no |
+| `profile.json` | `version` 1, `account_id`, `email`, `device_id`, `device_name`, `api_origin`, `account` (the server's `AccountState`), `pending_account` (a vault-key change waiting for the next unlock), `kit_confirmed`, `needs_secret_key`, `revoked` (optional, `false` when absent; set when the server revoked this device so the AutoFill extension can refuse offline) | no |
 | `sync.json` | line 1 `{"format":"urkey-sync","version":1}`, line 2 `SyncState` exactly as the core exports it | no (ciphertext and public metadata) |
 
 The Secret Key and the device key seed are Keychain generic passwords (service `dev.urkey.app`,
 accounts `ask:<account_id>` and `device-seed:<device_id>`, this-device-only, not synchronizable;
 crypto §8.4). The session token is never stored. Settings that are not secret (auto-lock minutes,
-theme) are in `UserDefaults`. Unknown versions of either file are refused with a plain error.
+theme, the Quick fill switch) are in `UserDefaults`. Unknown versions of either file are refused with a plain error.
+
+On iOS the container is the App Group `group.dev.urkey.shared` and the Keychain items live in the shared
+access group `$(AppIdentifierPrefix)dev.urkey.shared`, so the AutoFill extension can read `profile.json`,
+`sync.json` and the Secret Key. The extension only reads (`ReadOnlyVaultStore`); the app is the only writer
+(`ios-app.md` §2, §6.2). The per-device SSH agent choices of the macOS app are a third file,
+`ssh-agent.json` (`confirm_each_use`, `require_touch_id` per key fingerprint; no secrets).
 
 ## 5. Size and count limits
 

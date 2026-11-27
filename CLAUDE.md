@@ -82,7 +82,7 @@ Never silently change an accepted ADR — propose a superseding one.
 
 ```text
 apps/web/              React + TS PWA (Vite)
-apps/apple/            V1.1 native apps (ADR 0020): Swift packages UrkeyCore + UrkeyKit (incl. UrkeyAppModel) and Urkey.xcodeproj (the macOS app)
+apps/apple/            V1.1 native apps (ADR 0020): Swift packages UrkeyCore + UrkeyKit (incl. UrkeyAppModel) and Urkey.xcodeproj (the macOS + iOS app and the UrkeyAutoFill extension, sources in `Urkey/`, `Shared/`, `UrkeyAutoFill/`)
 crates/crypto-core/    KDF, AEAD, envelopes — no I/O, no workspace deps
 crates/vault-core/     items, TOTP, generator, SSH key parsing
 crates/sync-core/      sync state machine (storage/HTTP injected)
@@ -164,6 +164,7 @@ scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
 scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
 scripts/apple.sh app               # build the macOS app, ad-hoc signed (no Apple account needed)
 scripts/apple.sh uitest            # app-hosted + UI tests (4 UI tests incl. the SSH agent prompt, ~2 min); needs macOS Developer Mode (`sudo DevToolsSecurity -enable`)
+scripts/apple.sh ios [--debug]    # build the iOS app + AutoFill extension for a simulator and run the app-hosted tests there
 scripts/apple.sh uitest --ios      # the 3 iOS UI tests on an iPhone simulator (~2.5 min), against a local Worker; no screenshots
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
