@@ -13,6 +13,15 @@ EMAIL="e2e-$(date +%s)@example.test"
 pids=()
 cleanup() {
   for p in "${pids[@]:-}"; do kill "$p" 2>/dev/null || true; done
+  # macOS: the CLI keeps secrets in the login Keychain (service dev.urkey, account
+  # "<profile dir>:<name>"); remove this run's test-only entries.
+  if [[ "$(uname)" == Darwin ]]; then
+    for d in "$WORK"/*/; do
+      for n in device_seed session_token secret_key; do
+        security delete-generic-password -s dev.urkey -a "${d%/}:$n" >/dev/null 2>&1 || true
+      done
+    done
+  fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -126,7 +135,7 @@ grep -q "removed from your account" "$WORK/revoked.err" || fail "revoked device 
 
 step "encrypted export from device 1, restore into a fresh account (roadmap P7)"
 printf '%s\n' "$PASSWORD" | u1 export --out "$WORK/vault.urkey-export" --password-stdin | grep -q "Exported 2 items" || fail "export"
-[[ $(stat -c %a "$WORK/vault.urkey-export") == 600 ]] || fail "export file is not 0600"
+[[ $(stat -c %a "$WORK/vault.urkey-export" 2>/dev/null || stat -f %Lp "$WORK/vault.urkey-export") == 600 ]] || fail "export file is not 0600"
 if grep -qF -e "Example login" -e alice -e "$PW1" "$WORK/vault.urkey-export"; then fail "plaintext in the export"; fi
 D3="$WORK/device3"; u3() { URKEY_HOME="$D3" "$URK" "$@"; }
 PASSWORD3="test-only e2e second account password"
