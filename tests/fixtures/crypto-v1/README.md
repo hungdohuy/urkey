@@ -10,7 +10,8 @@ Vectors for `docs/security/cryptographic-design.md` (spec §12), generated from 
 | `encoding.json` | Secret Key / Recovery Key text format, lenient input, invalid input |
 | `kdf-unlock.json` | Argon2id `P`, unlock root `U`, `KEK_unlock`, account auth public key; rejected parameters |
 | `kdf-recovery.json` | Recovery root `R`, `KEK_recovery`, recovery auth public key |
-| `containers.json` | Every container kind (header, AAD, exact bytes), the local-wrap AAD, tampering cases |
+| `containers.json` | Every container kind (header, AAD, exact bytes; incl. kind 0x08 and its negative cases), the local-wrap AAD, tampering cases |
+| `biometric-unlock.json` | Kind 0x08 (biometric VMK wrap): 48-byte plaintext rule, `not_after`/`boot_time` policy cases |
 | `item.json` | Padding lengths and a padded example |
 | `signatures.json` | Exact bytes of every signed message and their Ed25519 signatures |
 

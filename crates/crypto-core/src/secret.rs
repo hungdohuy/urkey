@@ -66,6 +66,11 @@ secret_bytes!(
     /// Key-encryption key derived from the Recovery Key; wraps the VMK in the recovery envelope.
     RecoveryKek, 32
 );
+secret_bytes!(
+    /// Biometric unlock key (Apple only): random, lives in a biometry-gated Keychain item and
+    /// wraps the VMK in container kind 0x08 (spec §4.4, §8.4).
+    BiometricUnlockKey, 32
+);
 
 #[cfg(test)]
 mod tests {

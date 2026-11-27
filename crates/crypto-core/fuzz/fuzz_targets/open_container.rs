@@ -3,9 +3,9 @@
 #![no_main]
 
 use crypto_core::container::{self, peek_header};
-use crypto_core::ids::{AccountId, ItemId, KdfSalt, VmkId};
+use crypto_core::ids::{AccountId, DeviceId, ItemId, KdfSalt, VmkId};
 use crypto_core::kdf::KdfParams;
-use crypto_core::secret::{ItemKey, RecoveryKek, UnlockKek, VaultMasterKey};
+use crypto_core::secret::{BiometricUnlockKey, ItemKey, RecoveryKek, UnlockKek, VaultMasterKey};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
@@ -13,6 +13,16 @@ fuzz_target!(|data: &[u8]| {
     let item = ItemId::from_bytes([2; 16]);
     let vmk_id = VmkId::from_bytes([3; 16]);
     let _ = peek_header(data);
+    if let Ok(buk) = BiometricUnlockKey::from_slice(&[9; 32]) {
+        let _ = container::unwrap_vmk_biometric(
+            &buk,
+            data,
+            account,
+            DeviceId::from_bytes([10; 16]),
+            vmk_id,
+            KdfSalt::from_bytes([8; 16]),
+        );
+    }
     if let (Ok(kek), Ok(rkek), Ok(vmk), Ok(dek)) = (
         UnlockKek::from_slice(&[4; 32]),
         RecoveryKek::from_slice(&[5; 32]),

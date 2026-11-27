@@ -462,6 +462,10 @@ Before real credentials are stored, a reviewer must check at least:
 | 2026-11-26 | §14: open question Q-5 added (snapshot DEK wrapping is unspecified). | Question only |
 | 2026-11-27 | §16: secret-holding types implement no `Debug` at all (earlier: a redacting `Debug`). This matches §6's wording and the roadmap. | Owner decision, 2026-11-27 (O-2) |
 | 2026-11-27 | Biometric unlock on Apple devices (ADR 0021): container kind 0x08 (§6.1), its AAD context (§5.2), key `BUK` (§4.4) and §8.4. A random key in a biometry-gated Keychain item wraps the VMK locally; it never gives `auth_sk`. No new primitive. | Approved by owner, 2026-11-27 (O-16) |
+| 2026-11-28 | §8.4 implemented in `crypto-core` (N5.1): `BiometricUnlockKey`, `Kind`/`Context::LocalBiometricVmkWrap`, `wrap_vmk_biometric` / `unwrap_vmk_biometric`, vectors `containers.json` (case + `negative_biometric`) and `biometric-unlock.json`, Python check, fuzz target. **The implementation awaits the owner's crypto review.** No format change. | Pending owner review |
+| 2026-11-28 | §8.4 narrower reading **C-1** (design `biometric-unlock.md` §3.3): every password unlock while the option is on re-seals under a **new** `BUK` (fresh random key, replaces the Keychain item), not just a fresh nonce under the old key; reusing the old `BUK` would need a biometric prompt right after the password. Stricter, same construction. No format change. | Pending owner review (Q-N5-3) |
+| 2026-11-28 | §8.4 narrower reading **C-2**: "any failure → delete the wrap" is done by the app only. The iOS AutoFill extension never writes (ios-app §6.5): on a failed open it leaves the wrap, which cannot be opened anyway, and the app deletes or replaces it later. No format change. | Pending owner review (Q-N5-5) |
+| 2026-11-28 | §8.4 narrower reading **C-3**: "any failure" means a failure of the wrap or its checks (tag, kind/alg/`key_ref`, length, expiry, boot time). A user cancelling the biometric prompt or a system biometric lockout deletes nothing. No format change. | Pending owner review |
 | 2026-11-26 | Encrypted export (ADR 0017): an export file holds the account's existing unlock envelope and item records unchanged. It is opened with the normal unlock (§7.3) and record checks (§7.2). No new construction; kind 0x07 and Q-5 stay open. | Approved by owner, 2026-11-27 (O-10) |
 
 ## 16. Implementation
@@ -477,4 +481,9 @@ Rust in WASM, and an independent Python check in `tests/interop/python/`). Fuzz 
   Argon2 and XChaCha20-Poly1305 crates zeroize their state through their own features.
 - The explicit-nonce and explicit-seed functions used for vectors exist only with the
   `test-vectors` feature, which refuses to compile in release builds.
+- Kind 0x08 (§8.4) is implemented by `wrap_vmk_biometric` / `unwrap_vmk_biometric`, which check
+  only the byte layout (plaintext exactly 48 bytes) and the AEAD; the time checks (`now ≤
+  not_after`, boot time) are policy in `vault-core` (N5.2). `BiometricUnlockKey` and
+  `BiometricWrapContents` are in the `assert_not_debug!` guard. **Awaiting the owner's crypto
+  review** (CLAUDE.md: crypto changes need vectors and owner review).
 - TOTP (§11.1), the password generator (§11.2) and SSH keys (§11.3) are `vault-core` work (P2/P6).

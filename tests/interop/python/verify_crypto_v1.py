@@ -160,7 +160,8 @@ def verify_recovery(v: dict) -> None:
 
 # ---------------------------------------------------------------- §5-6 containers
 KINDS = {"unlock_envelope": 1, "recovery_envelope": 2, "dek_wrap": 3, "item_payload": 4,
-         "tombstone": 5, "local_secret_key_wrap": 6, "snapshot": 7}
+         "tombstone": 5, "local_secret_key_wrap": 6, "snapshot": 7,
+         "local_biometric_vmk_wrap": 8}
 
 
 def key_ref_and_context(kind: str, ctx: dict) -> tuple[bytes, bytes]:
@@ -177,6 +178,8 @@ def key_ref_and_context(kind: str, ctx: dict) -> tuple[bytes, bytes]:
         return h(ctx["snapshot_id"]), a + lp(h(ctx["snapshot_id"]))
     if kind == "local_secret_key_wrap":
         return h(ctx["device_id"]), a + lp(h(ctx["device_id"]))
+    if kind == "local_biometric_vmk_wrap":
+        return h(ctx["vmk_id"]), a + lp(h(ctx["device_id"])) + h(ctx["kdf_salt"])
     raise ValueError(kind)
 
 
@@ -217,6 +220,37 @@ def verify_containers(v: dict) -> None:
         ctx = dict(item_case["context"], revision=n["revision"])
         check(open_container(h(item_case["key"]), "item_payload", ctx, h(n["container"])) is None,
               f"negative case opened: {n['description']}")
+
+
+def verify_biometric(containers: dict, v: dict) -> None:
+    """Kind 0x08 (spec §6.1, §8.4): layout, AAD and the 48-byte plaintext rule."""
+    ctx = v["context"]
+    key = h(v["key"])
+    check(ctx == next(c for c in containers["cases"] if c["kind"] == "local_biometric_vmk_wrap")["context"],
+          "biometric: context matches containers.json")
+    for n in containers["negative_biometric"]:
+        nctx = {"account_id": n["account_id"], "device_id": n["device_id"],
+                "vmk_id": n["vmk_id"], "kdf_salt": n["kdf_salt"]}
+        check(open_container(key, "local_biometric_vmk_wrap", nctx, h(n["container"])) is None,
+              f"biometric negative opened: {n['description']}")
+    check(v["not_after"] == v["seal_time"] + 14 * 86400 == v["seal_time"] + v["retention_seconds"],
+          "biometric: not_after = seal_time + 14 days")
+    for c in v["crypto_cases"]:
+        pt = open_container(key, "local_biometric_vmk_wrap", ctx, h(c["container"]))
+        # Independent length rule: the plaintext must be exactly 48 bytes to be a valid wrap.
+        if c["expect_crypto"] == "ok":
+            check(pt is not None and len(pt) == 48, f"biometric: {c['description']}: opens, 48 bytes")
+            if pt is not None:
+                check(pt[:32] == h(v["vmk"]), "biometric: VMK")
+                check(struct.unpack(">Q", pt[32:40])[0] == c["not_after"], "biometric: not_after")
+                check(struct.unpack(">Q", pt[40:48])[0] == c["boot_time"], "biometric: boot_time")
+        else:
+            check(pt is not None and len(pt) != 48,
+                  f"biometric: {c['description']}: authentic but not 48 bytes")
+    # Policy cases, applied independently to the sealed values.
+    for p in v["policy"]:
+        ok = p["now"] <= v["not_after"] and p["boot_time"] == v["boot_time"]
+        check(ok == (p["expect"] == "ok"), f"biometric policy: {p['description']}")
 
 
 # ---------------------------------------------------------------- §5.4 padding
@@ -269,7 +303,9 @@ def main() -> int:
     verify_encoding(load("encoding.json"))
     verify_unlock(load("kdf-unlock.json"))
     verify_recovery(load("kdf-recovery.json"))
-    verify_containers(load("containers.json"))
+    containers = load("containers.json")
+    verify_containers(containers)
+    verify_biometric(containers, load("biometric-unlock.json"))
     verify_item(load("item.json"))
     verify_signatures(load("signatures.json"))
     if FAILURES:

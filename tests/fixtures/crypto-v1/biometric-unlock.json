@@ -1,0 +1,77 @@
+{
+  "_note": "TEST-ONLY values for urkey crypto design v1. Never use these keys, passwords or ids for real data.",
+  "boot_time": 1699000000,
+  "context": {
+    "account_id": "11111111111111111111111111111111",
+    "device_id": "44444444444444444444444444444444",
+    "kdf_salt": "66666666666666666666666666666666",
+    "vmk_id": "33333333333333333333333333333333"
+  },
+  "crypto_cases": [
+    {
+      "boot_time": 1699000000,
+      "container": "554b01080133333333333333333333333333333333c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d847c0625b7f751ca3f3ed11855bbb5006198eec5fea45a378dca33dc5c016f7b8aeb7b5b6ed9b2df4989bd7032cfe08da90c404c09b08bffd16a8c9df5128b16d",
+      "description": "valid 48-byte plaintext",
+      "expect_crypto": "ok",
+      "not_after": 1701209600
+    },
+    {
+      "container": "554b01080133333333333333333333333333333333c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d847c0625b7f751ca3f3ed11855bbb5006198eec5fea45a378dca33dc5c016f7b82971ff17cf141346e86d1d735dc8b2f3",
+      "description": "plaintext 32 bytes (VMK only), correctly sealed",
+      "expect_crypto": "decrypt_error"
+    },
+    {
+      "container": "554b01080133333333333333333333333333333333c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d847c0625b7f751ca3f3ed11855bbb5006198eec5fea45a378dca33dc5c016f7b87e6667655c289d23989bd7032cdcc01a36e04b37dd8aecab6aa4072d8a4f8d37f9b155e381ccd901",
+      "description": "plaintext 56 bytes, correctly sealed",
+      "expect_crypto": "decrypt_error"
+    },
+    {
+      "container": "554b01080133333333333333333333333333333333c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d847c0625b7f751ca3f3ed11855bbb5006198eec5fea45a378dca33dc5c016f777aeb7b5d3ee9b4bf4989bd7660d14661fb21025cd912fd6e140476c2b00912e",
+      "description": "plaintext 47 bytes, correctly sealed",
+      "expect_crypto": "decrypt_error"
+    },
+    {
+      "container": "554b01080133333333333333333333333333333333c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d847c0625b7f751ca3f3ed11855bbb5006198eec5fea45a378dca33dc5c016f7b87eb7b5b688982d92989bd70349dfe2b4f64e4dcb17df3d953e95974dba7f606e0e",
+      "description": "plaintext 49 bytes, correctly sealed",
+      "expect_crypto": "decrypt_error"
+    }
+  ],
+  "key": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0b0c0d0e0f",
+  "not_after": 1701209600,
+  "plaintext_layout": "VMK (32) || u64be(not_after_unix_s) || u64be(boot_time_unix_s), exactly 48 bytes",
+  "policy": [
+    {
+      "boot_time": 1699000000,
+      "description": "now equals not_after: accepted",
+      "expect": "ok",
+      "now": 1701209600
+    },
+    {
+      "boot_time": 1699000000,
+      "description": "now one second after not_after: rejected",
+      "expect": "decrypt_error",
+      "now": 1701209601
+    },
+    {
+      "boot_time": 1699000000,
+      "description": "now at seal time: accepted",
+      "expect": "ok",
+      "now": 1700000000
+    },
+    {
+      "boot_time": 1699000001,
+      "description": "boot time one second later: rejected",
+      "expect": "decrypt_error",
+      "now": 1700000000
+    },
+    {
+      "boot_time": 1698999999,
+      "description": "boot time one second earlier: rejected",
+      "expect": "decrypt_error",
+      "now": 1700000000
+    }
+  ],
+  "retention_seconds": 1209600,
+  "seal_time": 1700000000,
+  "vmk": "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+}

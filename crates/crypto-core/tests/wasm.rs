@@ -9,9 +9,9 @@
 
 use crypto_core::container::{self, Context};
 use crypto_core::encoding;
-use crypto_core::ids::{AccountId, ItemId, KdfSalt, SnapshotId, VmkId};
+use crypto_core::ids::{AccountId, DeviceId, ItemId, KdfSalt, SnapshotId, VmkId};
 use crypto_core::kdf::{self, KdfParams};
-use crypto_core::secret::{AccountSecretKey, RecoveryKey};
+use crypto_core::secret::{AccountSecretKey, BiometricUnlockKey, RecoveryKey};
 use crypto_core::sign::{self, AuthKey};
 use serde_json::Value;
 use wasm_bindgen_test::{console_log, wasm_bindgen_test};
@@ -154,6 +154,12 @@ fn container_vectors() {
                 account_id,
                 snapshot_id: SnapshotId::from_bytes(arr(&x["snapshot_id"])),
             },
+            "local_biometric_vmk_wrap" => Context::LocalBiometricVmkWrap {
+                account_id,
+                device_id: DeviceId::from_bytes(arr(&x["device_id"])),
+                vmk_id: VmkId::from_bytes(arr(&x["vmk_id"])),
+                kdf_salt: KdfSalt::from_bytes(arr(&x["kdf_salt"])),
+            },
             other => panic!("unexpected kind {other}"),
         };
         assert_eq!(hex(&ctx.aad()), c["aad"].as_str().unwrap());
@@ -170,6 +176,59 @@ fn container_vectors() {
             "{}",
             c["kind"]
         );
+    }
+}
+
+#[wasm_bindgen_test]
+fn biometric_unlock_vectors() {
+    let c = fixture(include_str!(
+        "../../../tests/fixtures/crypto-v1/containers.json"
+    ));
+    for n in c["negative_biometric"].as_array().unwrap() {
+        let key = BiometricUnlockKey::from_slice(&unhex(
+            c["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["kind"] == "local_biometric_vmk_wrap")
+                .unwrap()["key"]
+                .as_str()
+                .unwrap(),
+        ))
+        .unwrap();
+        let r = container::unwrap_vmk_biometric(
+            &key,
+            &unhex(n["container"].as_str().unwrap()),
+            AccountId::from_bytes(arr(&n["account_id"])),
+            DeviceId::from_bytes(arr(&n["device_id"])),
+            VmkId::from_bytes(arr(&n["vmk_id"])),
+            KdfSalt::from_bytes(arr(&n["kdf_salt"])),
+        );
+        assert_eq!(r.err().unwrap(), crypto_core::CryptoError::Decrypt);
+    }
+
+    let v = fixture(include_str!(
+        "../../../tests/fixtures/crypto-v1/biometric-unlock.json"
+    ));
+    let x = &v["context"];
+    let key = BiometricUnlockKey::from_slice(&unhex(v["key"].as_str().unwrap())).unwrap();
+    for case in v["crypto_cases"].as_array().unwrap() {
+        let r = container::unwrap_vmk_biometric(
+            &key,
+            &unhex(case["container"].as_str().unwrap()),
+            AccountId::from_bytes(arr(&x["account_id"])),
+            DeviceId::from_bytes(arr(&x["device_id"])),
+            VmkId::from_bytes(arr(&x["vmk_id"])),
+            KdfSalt::from_bytes(arr(&x["kdf_salt"])),
+        );
+        if case["expect_crypto"] == "ok" {
+            let got = r.unwrap();
+            assert_eq!(hex(got.vmk.expose_secret()), v["vmk"].as_str().unwrap());
+            assert_eq!(got.not_after, case["not_after"].as_u64().unwrap());
+            assert_eq!(got.boot_time, case["boot_time"].as_u64().unwrap());
+        } else {
+            assert_eq!(r.err().unwrap(), crypto_core::CryptoError::Decrypt);
+        }
     }
 }
 

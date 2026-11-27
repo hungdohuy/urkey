@@ -22,7 +22,7 @@ use crate::ids::{AccountId, DeviceId, ItemId, KdfSalt, SnapshotId, VmkId};
 use crate::kdf::KdfParams;
 use crate::lp::push_lp;
 use crate::padding;
-use crate::secret::{ItemKey, RecoveryKek, UnlockKek, VaultMasterKey};
+use crate::secret::{BiometricUnlockKey, ItemKey, RecoveryKek, UnlockKek, VaultMasterKey};
 use crate::{CryptoError, Result, rng};
 
 /// Container magic bytes.
@@ -54,6 +54,8 @@ pub enum Kind {
     LocalSecretKeyWrap = 0x06,
     /// Encrypted snapshot (roadmap P7).
     Snapshot = 0x07,
+    /// VMK plus expiry fields wrapped by the biometric unlock key (Apple only, spec §8.4).
+    LocalBiometricVmkWrap = 0x08,
 }
 
 impl Kind {
@@ -66,6 +68,7 @@ impl Kind {
             0x05 => Self::Tombstone,
             0x06 => Self::LocalSecretKeyWrap,
             0x07 => Self::Snapshot,
+            0x08 => Self::LocalBiometricVmkWrap,
             _ => return None,
         })
     }
@@ -161,6 +164,17 @@ pub enum Context {
         /// This device.
         device_id: DeviceId,
     },
+    /// `account_id ‖ LP(device_id) ‖ kdf_salt`; key_ref = `vmk_id` (spec §5.2, §8.4).
+    LocalBiometricVmkWrap {
+        /// Account.
+        account_id: AccountId,
+        /// This device.
+        device_id: DeviceId,
+        /// Id of the wrapped VMK.
+        vmk_id: VmkId,
+        /// Argon2id salt of the current unlock envelope (the wrap goes stale when it changes).
+        kdf_salt: KdfSalt,
+    },
 }
 
 impl Context {
@@ -174,6 +188,7 @@ impl Context {
             Self::Tombstone { .. } => Kind::Tombstone,
             Self::Snapshot { .. } => Kind::Snapshot,
             Self::LocalSecretKeyWrap { .. } => Kind::LocalSecretKeyWrap,
+            Self::LocalBiometricVmkWrap { .. } => Kind::LocalBiometricVmkWrap,
         }
     }
 
@@ -182,7 +197,8 @@ impl Context {
         match self {
             Self::UnlockEnvelope { vmk_id, .. }
             | Self::RecoveryEnvelope { vmk_id, .. }
-            | Self::DekWrap { vmk_id, .. } => *vmk_id.as_bytes(),
+            | Self::DekWrap { vmk_id, .. }
+            | Self::LocalBiometricVmkWrap { vmk_id, .. } => *vmk_id.as_bytes(),
             Self::ItemPayload { item_id, .. } | Self::Tombstone { item_id, .. } => {
                 *item_id.as_bytes()
             }
@@ -240,6 +256,16 @@ impl Context {
             } => {
                 c.extend_from_slice(account_id.as_bytes());
                 push_lp(&mut c, device_id.as_bytes());
+            }
+            Self::LocalBiometricVmkWrap {
+                account_id,
+                device_id,
+                kdf_salt,
+                ..
+            } => {
+                c.extend_from_slice(account_id.as_bytes());
+                push_lp(&mut c, device_id.as_bytes());
+                c.extend_from_slice(kdf_salt.as_bytes());
             }
         }
         c
@@ -426,6 +452,79 @@ pub fn unwrap_vmk_recovery(
         envelope,
     )?;
     VaultMasterKey::from_slice(&vmk).map_err(|_| CryptoError::Decrypt)
+}
+
+/// Length of the kind 0x08 plaintext: `VMK (32) ‖ u64be(not_after) ‖ u64be(boot_time)`.
+pub const BIOMETRIC_PLAINTEXT_LEN: usize = 48;
+
+/// What a biometric wrap holds (spec §8.4). The time policy (`now ≤ not_after`, boot time) is
+/// checked by the caller one layer up; this layer only guarantees the bytes are authentic.
+pub struct BiometricWrapContents {
+    /// The vault master key.
+    pub vmk: VaultMasterKey,
+    /// Unix seconds after which the wrap must not be accepted.
+    pub not_after: u64,
+    /// System boot time (Unix seconds) at sealing.
+    pub boot_time: u64,
+}
+
+/// Wraps the VMK under the biometric unlock key (kind 0x08, Apple only, spec §8.4). The wrap
+/// is kept in the local cache only and is never uploaded.
+#[allow(clippy::too_many_arguments)]
+pub fn wrap_vmk_biometric(
+    buk: &BiometricUnlockKey,
+    vmk: &VaultMasterKey,
+    account_id: AccountId,
+    device_id: DeviceId,
+    vmk_id: VmkId,
+    kdf_salt: KdfSalt,
+    not_after: u64,
+    boot_time: u64,
+) -> Result<Vec<u8>> {
+    let mut plaintext = Zeroizing::new([0u8; BIOMETRIC_PLAINTEXT_LEN]);
+    plaintext[..32].copy_from_slice(vmk.expose_secret());
+    plaintext[32..40].copy_from_slice(&not_after.to_be_bytes());
+    plaintext[40..].copy_from_slice(&boot_time.to_be_bytes());
+    let ctx = Context::LocalBiometricVmkWrap {
+        account_id,
+        device_id,
+        vmk_id,
+        kdf_salt,
+    };
+    seal(buk.expose_secret(), &ctx, plaintext.as_slice())
+}
+
+/// Opens a biometric wrap. Context values come from trusted local state, never from the blob.
+/// Every failure, including a plaintext that is not exactly 48 bytes, is [`CryptoError::Decrypt`].
+pub fn unwrap_vmk_biometric(
+    buk: &BiometricUnlockKey,
+    wrap: &[u8],
+    account_id: AccountId,
+    device_id: DeviceId,
+    vmk_id: VmkId,
+    kdf_salt: KdfSalt,
+) -> Result<BiometricWrapContents> {
+    let ctx = Context::LocalBiometricVmkWrap {
+        account_id,
+        device_id,
+        vmk_id,
+        kdf_salt,
+    };
+    let plaintext = open(buk.expose_secret(), &ctx, wrap)?;
+    if plaintext.len() != BIOMETRIC_PLAINTEXT_LEN {
+        return Err(CryptoError::Decrypt);
+    }
+    let be = |range: core::ops::Range<usize>| -> Result<u64> {
+        let bytes: [u8; 8] = plaintext[range]
+            .try_into()
+            .map_err(|_| CryptoError::Decrypt)?;
+        Ok(u64::from_be_bytes(bytes))
+    };
+    Ok(BiometricWrapContents {
+        vmk: VaultMasterKey::from_slice(&plaintext[..32]).map_err(|_| CryptoError::Decrypt)?,
+        not_after: be(32..40)?,
+        boot_time: be(40..48)?,
+    })
 }
 
 /// Wraps an item key under the VMK (kind 0x03).
@@ -760,10 +859,171 @@ mod tests {
         let (_, _, dek) = keys();
         let c = seal_item(&dek, ACCOUNT, ITEM, 1, b"x").unwrap();
         assert_eq!(peek_header(&c).unwrap().kind, Kind::ItemPayload);
-        for (i, v) in [(0, b'X'), (2, 2), (3, 0), (3, 8), (4, 2)] {
+        for (i, v) in [(0, b'X'), (2, 2), (3, 0), (3, 9), (4, 2)] {
             let mut bad = c.clone();
             bad[i] = v;
             assert_eq!(peek_header(&bad).unwrap_err(), CryptoError::Decrypt);
+        }
+    }
+
+    const DEVICE: DeviceId = DeviceId::from_bytes([6; 16]);
+
+    fn bio_parts() -> (BiometricUnlockKey, VaultMasterKey) {
+        (
+            BiometricUnlockKey::from_slice(&[30; 32]).unwrap(),
+            VaultMasterKey::from_slice(&[11; 32]).unwrap(),
+        )
+    }
+
+    fn bio_wrap(not_after: u64, boot: u64) -> Vec<u8> {
+        let (buk, vmk) = bio_parts();
+        wrap_vmk_biometric(&buk, &vmk, ACCOUNT, DEVICE, VMK_ID, SALT, not_after, boot).unwrap()
+    }
+
+    #[test]
+    fn biometric_wrap_round_trip_and_layout() {
+        let (buk, vmk) = bio_parts();
+        let w = bio_wrap(1_700_000_000, 1_690_000_000);
+        assert_eq!(w.len(), HEADER_LEN + 24 + BIOMETRIC_PLAINTEXT_LEN + TAG_LEN);
+        assert_eq!(&w[..5], &[b'U', b'K', 1, 8, 1]);
+        assert_eq!(&w[5..21], VMK_ID.as_bytes());
+        let got = unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT).unwrap();
+        assert_eq!(got.vmk.expose_secret(), vmk.expose_secret());
+        assert_eq!(got.not_after, 1_700_000_000);
+        assert_eq!(got.boot_time, 1_690_000_000);
+        // Fresh nonce on every call.
+        assert_ne!(w, bio_wrap(1_700_000_000, 1_690_000_000));
+    }
+
+    #[test]
+    fn biometric_aad_layout() {
+        let ctx = Context::LocalBiometricVmkWrap {
+            account_id: ACCOUNT,
+            device_id: DEVICE,
+            vmk_id: VMK_ID,
+            kdf_salt: SALT,
+        };
+        let aad = ctx.aad();
+        assert_eq!(aad.len(), HEADER_LEN + 16 + 4 + 16 + 16);
+        assert_eq!(&aad[HEADER_LEN..HEADER_LEN + 16], ACCOUNT.as_bytes());
+        assert_eq!(&aad[HEADER_LEN + 16..HEADER_LEN + 20], &[0, 0, 0, 16]);
+        assert_eq!(&aad[HEADER_LEN + 20..HEADER_LEN + 36], DEVICE.as_bytes());
+        assert_eq!(&aad[HEADER_LEN + 36..], SALT.as_bytes());
+    }
+
+    #[test]
+    fn biometric_wrap_rejects_every_wrong_input_uniformly() {
+        let (buk, _) = bio_parts();
+        let w = bio_wrap(5, 6);
+        let other = |b: u8| [b; 16];
+        let bad = [
+            unwrap_vmk_biometric(
+                &BiometricUnlockKey::from_slice(&[31; 32]).unwrap(),
+                &w,
+                ACCOUNT,
+                DEVICE,
+                VMK_ID,
+                SALT,
+            ),
+            unwrap_vmk_biometric(
+                &buk,
+                &w,
+                AccountId::from_bytes(other(9)),
+                DEVICE,
+                VMK_ID,
+                SALT,
+            ),
+            unwrap_vmk_biometric(
+                &buk,
+                &w,
+                ACCOUNT,
+                DeviceId::from_bytes(other(9)),
+                VMK_ID,
+                SALT,
+            ),
+            unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VmkId::from_bytes(other(9)), SALT),
+            unwrap_vmk_biometric(
+                &buk,
+                &w,
+                ACCOUNT,
+                DEVICE,
+                VMK_ID,
+                KdfSalt::from_bytes(other(9)),
+            ),
+            unwrap_vmk_biometric(&buk, &w[..w.len() - 1], ACCOUNT, DEVICE, VMK_ID, SALT),
+            unwrap_vmk_biometric(&buk, &[], ACCOUNT, DEVICE, VMK_ID, SALT),
+        ];
+        for r in bad {
+            assert_eq!(r.err().unwrap(), CryptoError::Decrypt);
+        }
+        // Every single-bit flip anywhere fails with the same error.
+        for i in 0..w.len() {
+            let mut t = w.clone();
+            t[i] ^= 0x01;
+            assert_eq!(
+                unwrap_vmk_biometric(&buk, &t, ACCOUNT, DEVICE, VMK_ID, SALT)
+                    .err()
+                    .unwrap(),
+                CryptoError::Decrypt,
+                "byte {i}"
+            );
+        }
+    }
+
+    #[test]
+    fn biometric_wrap_rejects_other_kinds_algs_and_versions() {
+        let (buk, vmk) = bio_parts();
+        let w = bio_wrap(5, 6);
+        // Edited format_ver, kind or alg bytes must fail (the header is also in the AAD).
+        for (idx, val) in [(2usize, 2u8), (3, 1), (3, 9), (4, 2), (4, 0)] {
+            let mut t = w.clone();
+            t[idx] = val;
+            assert_eq!(
+                unwrap_vmk_biometric(&buk, &t, ACCOUNT, DEVICE, VMK_ID, SALT)
+                    .err()
+                    .unwrap(),
+                CryptoError::Decrypt
+            );
+        }
+        // A kind 0x03 container under the same key is not a biometric wrap.
+        let dek = ItemKey::from_slice(&[1; 32]).unwrap();
+        let other = wrap_item_key(&vmk, VMK_ID, &dek, ACCOUNT, ITEM).unwrap();
+        assert!(unwrap_vmk_biometric(&buk, &other, ACCOUNT, DEVICE, VMK_ID, SALT).is_err());
+        // And a biometric wrap is not openable as a DEK wrap.
+        let as_vmk = VaultMasterKey::from_slice(&[30; 32]).unwrap();
+        assert!(unwrap_item_key(&as_vmk, VMK_ID, &w, ACCOUNT, ITEM).is_err());
+    }
+
+    #[test]
+    fn biometric_wrap_requires_exactly_48_plaintext_bytes() {
+        let (buk, _) = bio_parts();
+        let ctx = Context::LocalBiometricVmkWrap {
+            account_id: ACCOUNT,
+            device_id: DEVICE,
+            vmk_id: VMK_ID,
+            kdf_salt: SALT,
+        };
+        for len in [0usize, 32, 47, 49, 56, 64] {
+            let w = seal(buk.expose_secret(), &ctx, &vec![7u8; len]).unwrap();
+            assert_eq!(
+                unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT)
+                    .err()
+                    .unwrap(),
+                CryptoError::Decrypt,
+                "len {len}"
+            );
+        }
+        let w = seal(buk.expose_secret(), &ctx, &[7u8; 48]).unwrap();
+        assert!(unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT).is_ok());
+    }
+
+    #[test]
+    fn biometric_time_fields_round_trip_at_extremes() {
+        let (buk, _) = bio_parts();
+        for (na, bt) in [(0u64, 0u64), (u64::MAX, u64::MAX), (1, u64::MAX)] {
+            let w = bio_wrap(na, bt);
+            let got = unwrap_vmk_biometric(&buk, &w, ACCOUNT, DEVICE, VMK_ID, SALT).unwrap();
+            assert_eq!((got.not_after, got.boot_time), (na, bt));
         }
     }
 }

@@ -26,10 +26,11 @@ macro_rules! assert_not_debug {
 
 #[cfg(test)]
 mod tests {
-    use crate::container::ItemContent;
+    use crate::container::{BiometricWrapContents, ItemContent};
     use crate::kdf::{RecoveryKeys, UnlockKeys};
     use crate::secret::{
-        AccountSecretKey, ItemKey, RecoveryKek, RecoveryKey, UnlockKek, VaultMasterKey,
+        AccountSecretKey, BiometricUnlockKey, ItemKey, RecoveryKek, RecoveryKey, UnlockKek,
+        VaultMasterKey,
     };
     use crate::sign::AuthKey;
 
@@ -44,5 +45,7 @@ mod tests {
         UnlockKeys,
         RecoveryKeys,
         ItemContent,
+        BiometricUnlockKey,
+        BiometricWrapContents,
     );
 }
