@@ -121,6 +121,15 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
         var keyChangeResult: KeyChangeResult = .applied
         var changeError: UrkeyError?
         var deviceList: [DeviceRecord] = []
+        var passwordSession = true
+        var biometricKind: BiometricKind?
+        var biometricOn = false
+        var biometricOutcomes: [BiometricUnlockOutcome] = []
+        var biometricError: UrkeyError?
+        var reauthError: UrkeyError?
+        var enableError: UrkeyError?
+        /// Operations that throw `passwordRequired` while the session is vault-only.
+        var guardedCalls: Set<String> = ["exportVault", "replaceRecoveryKey", "revokeDevice"]
         var syncGate: AsyncStream<Void>?
         var syncReached: AsyncStream<Void>.Continuation?
     }
@@ -156,6 +165,28 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
         get { lock.withLock { state.deviceList } }
         set { lock.withLock { state.deviceList = newValue } }
     }
+    var biometricKind: BiometricKind? {
+        get { lock.withLock { state.biometricKind } }
+        set { lock.withLock { state.biometricKind = newValue } }
+    }
+    var biometricError: UrkeyError? {
+        get { lock.withLock { state.biometricError } }
+        set { lock.withLock { state.biometricError = newValue } }
+    }
+    var reauthError: UrkeyError? {
+        get { lock.withLock { state.reauthError } }
+        set { lock.withLock { state.reauthError = newValue } }
+    }
+    var enableError: UrkeyError? {
+        get { lock.withLock { state.enableError } }
+        set { lock.withLock { state.enableError = newValue } }
+    }
+    func queueBiometric(_ outcomes: BiometricUnlockOutcome...) { lock.withLock { state.biometricOutcomes.append(contentsOf: outcomes) } }
+    var passwordSession: Bool { lock.withLock { state.passwordSession } }
+    private func requirePassword(_ call: String) throws {
+        if lock.withLock({ !state.passwordSession && state.guardedCalls.contains(call) }) { throw UrkeyError.passwordRequired }
+    }
+
     /// Makes the next `sync()` wait: `reached` fires when it has started, the test releases it.
     func holdNextSync() -> (reached: AsyncStream<Void>, release: AsyncStream<Void>.Continuation) {
         let reached = AsyncStream<Void>.makeStream()
@@ -185,6 +216,33 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
         remember(password)
         if let error = unlockError { throw error }
         setUnlocked(true)
+        lock.withLock { state.passwordSession = true }
+    }
+    var hasPasswordSession: Bool { get async { passwordSession } }
+    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome {
+        record("unlockWithBiometrics")
+        if let error = biometricError { throw error }
+        let outcome = lock.withLock { state.biometricOutcomes.isEmpty ? BiometricUnlockOutcome.unlocked : state.biometricOutcomes.removeFirst() }
+        if outcome == .unlocked {
+            setUnlocked(true)
+            lock.withLock { state.passwordSession = false }
+        }
+        return outcome
+    }
+    func biometricOption() async -> BiometricKind? { record("biometricOption"); return biometricKind }
+    func biometricStatus() async -> BiometricStatus {
+        lock.withLock { BiometricStatus(availability: state.biometricKind.map { .available($0) } ?? .unavailable, isOn: state.biometricOn) }
+    }
+    func enableBiometricUnlock(password: SecretBytes) async throws {
+        record("enableBiometricUnlock"); remember(password)
+        if let error = enableError { throw error }
+        lock.withLock { state.biometricOn = true; state.passwordSession = true }
+    }
+    func disableBiometricUnlock() async throws { record("disableBiometricUnlock"); lock.withLock { state.biometricOn = false } }
+    func reauthenticate(password: SecretBytes) async throws {
+        record("reauthenticate"); remember(password)
+        if let error = reauthError { throw error }
+        lock.withLock { state.passwordSession = true }
     }
     func lock() async { record("lock"); setUnlocked(false) }
     func confirmKit() async throws {
@@ -228,6 +286,7 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
     }
     func replaceRecoveryKey() async throws -> (result: KeyChangeResult, recoveryKeyText: String) {
         record("replaceRecoveryKey")
+        try requirePassword("replaceRecoveryKey")
         if let error = changeError { throw error }
         return (keyChangeResult, "UKR1-NEW-RECOVERY-KEY-WXYZ")
     }
@@ -239,13 +298,18 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
     func devices() async throws -> [DeviceRecord] { record("devices"); return deviceList }
     func revokeDevice(_ deviceId: String) async throws {
         record("revokeDevice:\(deviceId)")
+        try requirePassword("revokeDevice")
         lock.withLock { state.deviceList = state.deviceList.map { var d = $0; if d.deviceId == deviceId { d.revokedAt = 1 }; return d } }
     }
     func renameDevice(_ deviceId: String, to name: String) async throws {
         record("renameDevice:\(deviceId):\(name)")
         lock.withLock { state.deviceList = state.deviceList.map { var d = $0; if d.deviceId == deviceId { d.name = name }; return d } }
     }
-    func exportVault() async throws -> String { record("exportVault"); return "{\"export\":\"all\"}" }
+    func exportVault() async throws -> String {
+        record("exportVault")
+        try requirePassword("exportVault")
+        return "{\"export\":\"all\"}"
+    }
     func restoreExport(file: String, password: SecretBytes, secretKeyText: SecretBytes) async throws -> Int {
         record("restoreExport"); remember(password); remember(secretKeyText)
         return 3

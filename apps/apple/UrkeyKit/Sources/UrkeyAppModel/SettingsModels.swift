@@ -26,6 +26,13 @@ public final class SettingsModel {
     /// The server could not be asked whether a key change happened: both the old and the new
     /// secret work until the app reconnects (R-REC-3).
     public private(set) var unconfirmedNotice = false
+    /// The Settings row for biometric unlock: whether it can be offered and whether it is on.
+    public private(set) var biometricStatus = BiometricStatus(availability: .unavailable, isOn: false)
+    /// The "Enter your master password" sheet, while one is needed: turning biometric unlock on, or
+    /// a guarded operation that found a biometric session (`passwordRequired`).
+    public private(set) var passwordPrompt: PasswordConfirmModel?
+    /// What the retried operation produced after the password was confirmed. Take it once.
+    public private(set) var promptResult: PromptResult?
 
     private unowned let app: AppModel
     private let session: any VaultSessionProviding
@@ -41,6 +48,59 @@ public final class SettingsModel {
     public func setAutoLockMinutes(_ minutes: Int) {
         guard Self.autoLockChoices.contains(minutes) else { return }
         app.setAutoLockMinutes(minutes)
+    }
+
+    // MARK: biometric unlock (biometric-unlock.md §4)
+
+    /// The vault was opened by biometrics: key changes, export and device revocation ask for the
+    /// master password first.
+    public var isVaultOnly: Bool { app.isVaultOnly }
+
+    public func refreshBiometrics() async { biometricStatus = await session.biometricStatus() }
+
+    /// Turning the row on: returns the password sheet. Nothing is stored until it is confirmed with
+    /// the right password; the field is emptied at once.
+    @discardableResult
+    public func beginEnableBiometricUnlock() -> PasswordConfirmModel? {
+        guard biometricStatus.availability.kind != nil, !biometricStatus.isOn else { return nil }
+        let prompt = PasswordConfirmModel(
+            app: app, purpose: .enableBiometricUnlock,
+            perform: { [session] password in try await session.enableBiometricUnlock(password: password) },
+            finished: { [weak self] in
+                self?.passwordPrompt = nil
+                await self?.refreshBiometrics()
+            })
+        passwordPrompt = prompt
+        return prompt
+    }
+
+    /// Turning the row off: at once, no password (Q-N5-1).
+    public func disableBiometricUnlock() async {
+        do { try await session.disableBiometricUnlock() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+        await refreshBiometrics()
+    }
+
+    public func dismissPasswordPrompt() {
+        passwordPrompt?.cancel()
+        passwordPrompt = nil
+    }
+
+    public func takePromptResult() -> PromptResult? {
+        defer { promptResult = nil }
+        return promptResult
+    }
+
+    /// A guarded operation stopped with `passwordRequired`: ask for the password once, upgrade the
+    /// session, then run it again and hand its result over through `promptResult`.
+    private func askForPassword(retry: @escaping @MainActor () async -> Void) {
+        error = nil
+        passwordPrompt = PasswordConfirmModel(
+            app: app, purpose: .stepUp,
+            perform: { [session] password in try await session.reauthenticate(password: password) },
+            finished: { [weak self] in
+                self?.passwordPrompt = nil
+                await retry()
+            })
     }
 
     // MARK: key changes (design §4.9)
@@ -70,11 +130,17 @@ public final class SettingsModel {
     /// Replaces the Recovery Key. Returns the new kit to show and confirm.
     public func replaceRecoveryKey() async -> KitModel? {
         guard !isBusy else { return nil }
-        return await runKit {
+        let kit = await runKit {
             let change = try await self.session.replaceRecoveryKey()
             self.noteUnconfirmed(change.result)
             return EmergencyKit(secretKeyText: "", recoveryKeyText: change.recoveryKeyText)
         }
+        if error == .passwordRequired {
+            askForPassword { [weak self] in
+                if let kit = await self?.replaceRecoveryKey() { self?.promptResult = .kit(kit) }
+            }
+        }
+        return kit
     }
 
     /// Rotates the vault key (every item is re-encrypted). Returns the new kit.
@@ -96,6 +162,11 @@ public final class SettingsModel {
         isBusy = true
         defer { isBusy = false }
         do { return try await session.exportVault() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+        if error == .passwordRequired {
+            askForPassword { [weak self] in
+                if let file = await self?.exportVault() { self?.promptResult = .export(file) }
+            }
+        }
         return nil
     }
 
@@ -164,13 +235,24 @@ public final class DevicesModel {
     /// After a revocation the screen offers to change the vault key too (threat T-14).
     public private(set) var offerVaultKeyChange = false
 
+    /// The password sheet, when revoking found a biometric session. Confirming it upgrades the
+    /// session and revokes the device.
+    public private(set) var passwordPrompt: PasswordConfirmModel?
+
+    private unowned let app: AppModel
     private let session: any VaultSessionProviding
     private let ownDeviceId: String
 
     public init?(app: AppModel, ownDeviceId: String) {
         guard let session = app.session else { return nil }
+        self.app = app
         self.session = session
         self.ownDeviceId = ownDeviceId
+    }
+
+    public func dismissPasswordPrompt() {
+        passwordPrompt?.cancel()
+        passwordPrompt = nil
     }
 
     /// Devices that can still be revoked: not this one and not already revoked.
@@ -193,6 +275,16 @@ public final class DevicesModel {
             try await self.session.revokeDevice(device.deviceId)
             self.devices = try await self.session.devices()
             self.offerVaultKeyChange = true
+        }
+        if error == .passwordRequired {
+            error = nil
+            passwordPrompt = PasswordConfirmModel(
+                app: app, purpose: .stepUp,
+                perform: { [session] password in try await session.reauthenticate(password: password) },
+                finished: { [weak self] in
+                    self?.passwordPrompt = nil
+                    await self?.revoke(device)
+                })
         }
     }
 

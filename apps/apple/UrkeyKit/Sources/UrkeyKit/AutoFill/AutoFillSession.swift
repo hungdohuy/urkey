@@ -5,6 +5,10 @@ import Foundation
 /// - Reads the profile and the sync state from the shared container through a `ReadOnlyVaultStore`
 ///   (wrapped here, so a caller cannot forget it) and the Secret Key from the shared Keychain group.
 /// - Never reads the device seed, never uses the network, never writes a file or a Keychain item.
+///   The one exception (ADR 0024) is **deleting** the biometric wrap and its key on a wrap or policy
+///   failure; it never creates, replaces or re-seals either.
+/// - Biometric unlock (ADR 0021): reads `BUK` (system prompt) and the wrap, opens a vault-only
+///   session. No Argon2id and no memory guard on this path; every failure is one outcome.
 /// - Builds a fresh `Core` at each unlock; `lock()` wipes it and drops it. A new request makes a new
 ///   session, so nothing stays unlocked between requests (R-IOS-3).
 public actor AutoFillSession: AutoFillProviding {
@@ -29,6 +33,9 @@ public actor AutoFillSession: AutoFillProviding {
     private let secrets: any SecretStore
     private let memory: any MemoryProbe
     private let now: @Sendable () -> Date
+    private let biometrics: any BiometricAuthenticating
+    private let biometricKeys: any BiometricKeyStore
+    private let bootTime: any BootTimeSource
     private var core: CoreActor?
     /// Bumped by every `lock()`. An unlock that was suspended while one ran must not store its core.
     private var lockGeneration = 0
@@ -39,29 +46,44 @@ public actor AutoFillSession: AutoFillProviding {
 
     public init(
         vault: any VaultStore, secrets: any SecretStore, memory: any MemoryProbe = LiveMemoryProbe(),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        biometrics: any BiometricAuthenticating = UnavailableBiometrics(),
+        biometricKeys: any BiometricKeyStore = UnavailableBiometricKeyStore(),
+        bootTime: any BootTimeSource = SystemBootTime()
     ) {
         self.store = ReadOnlyVaultStore(vault)
         self.secrets = secrets
         self.memory = memory
         self.now = now
+        self.biometrics = biometrics
+        self.biometricKeys = biometricKeys
+        self.bootTime = bootTime
     }
 
     // MARK: checks (ios-app.md §6.6)
 
     public func check() -> AutoFillRefusal? {
-        refusal(for: try? store.readProfile())
+        let profile = try? store.readProfile()
+        if let refused = refusal(for: profile, checkMemory: false) { return refused }
+        // The memory guard protects the Argon2id password path. With biometric unlock on offer the
+        // sheet can still open; a password unlock then checks the memory itself.
+        if let profile, biometricOption(for: profile) == nil, lacksMemory(for: profile) { return .lowMemory }
+        return nil
     }
 
-    private func refusal(for profile: Profile?) -> AutoFillRefusal? {
+    private func refusal(for profile: Profile?, checkMemory: Bool = true) -> AutoFillRefusal? {
         guard let profile else { return .notSetUp }
         if profile.revoked { return .revoked }
         let key = (try? secrets.read(.accountSecretKey(accountId: profile.accountId))) ?? nil
         if profile.needsSecretKey || key == nil { return .needsSecretKey }
         if profile.pendingAccount != nil { return .vaultKeyChanged }
         if profile.account == nil { return .needsFirstSync }
-        if memory.availableBytes() < Self.requiredMemory(for: profile) { return .lowMemory }
+        if checkMemory && lacksMemory(for: profile) { return .lowMemory }
         return nil
+    }
+
+    private func lacksMemory(for profile: Profile) -> Bool {
+        memory.availableBytes() < Self.requiredMemory(for: profile)
     }
 
     // MARK: unlock and lock
@@ -91,6 +113,67 @@ public actor AutoFillSession: AutoFillProviding {
             throw UrkeyError.locked
         }
         core = fresh
+    }
+
+    // MARK: biometric unlock (biometric-unlock.md §5)
+
+    private func biometricStorage() -> BiometricUnlockStorage {
+        BiometricUnlockStorage(vault: store, keys: biometricKeys, bootTime: bootTime, now: now)
+    }
+
+    /// The biometric kind to offer, or `nil`: the setting is on, biometrics are usable and the
+    /// pre-check finds the wrap alive. A dead wrap is **deleted** here (ADR 0024) and no prompt is
+    /// ever shown for it.
+    private func biometricOption(for profile: Profile) -> BiometricKind? {
+        guard profile.biometricUnlock, let kind = biometrics.availability().kind else { return nil }
+        do {
+            return try biometricStorage().precheck(accountId: profile.accountId) == nil ? kind : nil
+        } catch {
+            return nil
+        }
+    }
+
+    public func biometricOption() async -> BiometricKind? {
+        let profile = try? store.readProfile()
+        guard let profile, refusal(for: profile, checkMemory: false) == nil else { return nil }
+        return biometricOption(for: profile)
+    }
+
+    /// Unlocks with biometrics into a vault-only session. Throws `AutoFillRefusal` for a §6.6
+    /// condition and `locked` when the sheet was closed meanwhile; a wrap that fails any check is
+    /// deleted and reported as `passwordNeeded`, like every other cause.
+    public func unlockWithBiometrics() async throws -> BiometricUnlockOutcome {
+        let profile = try? store.readProfile()
+        if let refused = refusal(for: profile, checkMemory: false) { throw refused }
+        guard let profile, let accountJSON = try? profile.accountJSON() else { throw AutoFillRefusal.notSetUp }
+        await lock()
+        let generation = lockGeneration
+        let fresh = CoreActor(deviceId: profile.deviceId, store: store)
+        do { try await fresh.load(account: accountJSON) } catch { return .passwordNeeded }
+        let service = BiometricUnlockService(
+            accountId: profile.accountId, core: fresh, vault: store, keys: biometricKeys,
+            biometrics: biometrics, bootTime: bootTime, now: now)
+        let outcome: BiometricUnlockOutcome
+        do {
+            outcome = try await service.unlock(into: fresh, epoch: await fresh.lockEpoch)
+        } catch {
+            await fresh.lock()
+            if let failure = error as? UrkeyError, failure == .locked { throw failure }
+            return .passwordNeeded
+        }
+        // The `BiometricUnlockService` stopped on a lock of the fresh core only; a `lock()` of this
+        // session (the sheet was closed during the prompt) must win as well.
+        guard outcome == .unlocked else {
+            await fresh.lock()
+            return outcome
+        }
+        await afterDerivation?()
+        guard generation == lockGeneration else {
+            await fresh.lock()
+            throw UrkeyError.locked
+        }
+        core = fresh
+        return .unlocked
     }
 
     public func lock() async {

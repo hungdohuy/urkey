@@ -28,8 +28,14 @@ public final class InMemoryVaultStore: VaultStore, @unchecked Sendable {
     private var profile: Profile?
     private var biometricWrap: Data?
     private var writeCount = 0
+    private var mutationCount = 0
+    private var deletionCount = 0
     /// How many times `writeSync` was called (tests).
     public var writes: Int { lock.withLock { writeCount } }
+    /// How many times anything was written: sync state, profile or biometric wrap (tests).
+    public var mutations: Int { lock.withLock { mutationCount } }
+    /// How many times the biometric wrap was deleted (tests).
+    public var wrapDeletions: Int { lock.withLock { deletionCount } }
 
     public init(sync: String? = nil) { self.sync = sync }
 
@@ -37,13 +43,28 @@ public final class InMemoryVaultStore: VaultStore, @unchecked Sendable {
 
     public func readProfile() throws -> Profile? { lock.withLock { profile } }
 
-    public func writeProfile(_ profile: Profile) throws { lock.withLock { self.profile = profile } }
+    public func writeProfile(_ profile: Profile) throws {
+        lock.withLock {
+            self.profile = profile
+            mutationCount += 1
+        }
+    }
 
     public func readBiometricWrap() throws -> Data? { lock.withLock { biometricWrap } }
 
-    public func writeBiometricWrap(_ wrap: Data) throws { lock.withLock { biometricWrap = wrap } }
+    public func writeBiometricWrap(_ wrap: Data) throws {
+        lock.withLock {
+            biometricWrap = wrap
+            mutationCount += 1
+        }
+    }
 
-    public func deleteBiometricWrap() throws { lock.withLock { biometricWrap = nil } }
+    public func deleteBiometricWrap() throws {
+        lock.withLock {
+            if biometricWrap != nil { deletionCount += 1 }
+            biometricWrap = nil
+        }
+    }
 
     public func deleteAll() throws {
         lock.withLock {
@@ -57,6 +78,7 @@ public final class InMemoryVaultStore: VaultStore, @unchecked Sendable {
         lock.withLock {
             sync = json
             writeCount += 1
+            mutationCount += 1
         }
     }
 }

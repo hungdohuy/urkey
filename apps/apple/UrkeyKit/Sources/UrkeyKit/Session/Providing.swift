@@ -35,6 +35,24 @@ public protocol VaultSessionProviding: Sendable {
 
     func unlock(password: SecretBytes) async throws
     func lock() async
+
+    // Biometric unlock (R-MAC-3, R-IOS-5, biometric-unlock.md). A biometric session holds the vault
+    // key only: key changes, export and device revocation throw `passwordRequired` until
+    // `reauthenticate(password:)` upgrades it.
+    /// True for a password session; false when locked or unlocked by biometrics (vault only).
+    var hasPasswordSession: Bool { get async }
+    /// Opens a vault-only session after the system prompt. Core failures are `passwordNeeded`.
+    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome
+    /// The kind to offer on the lock screen, or `nil`. May delete a dead wrap; never prompts.
+    func biometricOption() async -> BiometricKind?
+    func biometricStatus() async -> BiometricStatus
+    /// Confirms the password, then seals a new biometric unlock key. A wrong password stores nothing.
+    func enableBiometricUnlock(password: SecretBytes) async throws
+    /// No password needed (Q-N5-1).
+    func disableBiometricUnlock() async throws
+    /// Confirms the password and upgrades a vault-only session to a full one.
+    func reauthenticate(password: SecretBytes) async throws
+
     func confirmKit() async throws
     func sync() async -> SyncOutcome
     func handleRevoked() async -> Int

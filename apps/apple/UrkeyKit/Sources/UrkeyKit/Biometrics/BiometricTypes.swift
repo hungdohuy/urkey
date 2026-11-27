@@ -53,6 +53,37 @@ public struct BiometricSealResult: Sendable {
     public var unlockKey: SecretBytes
 }
 
+/// What a biometric unlock attempt came to, in the terms the screens need (biometric-unlock.md §3.4).
+/// A failure of the wrap or its checks is `passwordNeeded` whatever the cause, so nothing says which
+/// check failed (crypto §10).
+public enum BiometricUnlockOutcome: Sendable, Equatable {
+    /// The vault is open in a vault-only session (no step-up, no export, no Secret Key).
+    case unlocked
+    /// Ask for the master password: the setting is off, the wrap is dead or failed (expired,
+    /// restarted, stale, tampered). Wrap and key were deleted where there was something to delete.
+    case passwordNeeded
+    /// The user cancelled the prompt or chose "Use Password". Nothing was deleted.
+    case cancelled
+    /// The system locked biometry out. Nothing was deleted; the password works.
+    case lockedOut
+    /// Biometrics cannot be used now (not enrolled, no passcode, a build without a team id).
+    case unavailable
+    /// Enrolment changed or the passcode was removed: the setting was turned off and both items
+    /// deleted (Q-N5-2). Tell the user to unlock with the password and turn it on again.
+    case biometryChanged
+}
+
+/// The biometric row of Settings: whether it can be offered and whether it is on.
+public struct BiometricStatus: Sendable, Equatable {
+    public var availability: BiometricAvailability
+    public var isOn: Bool
+
+    public init(availability: BiometricAvailability, isOn: Bool) {
+        self.availability = availability
+        self.isOn = isOn
+    }
+}
+
 // MARK: seams (no UI code here; the app and the tests inject implementations)
 
 /// Asks the system whether biometrics can be used and, for a plain presence check, to confirm.

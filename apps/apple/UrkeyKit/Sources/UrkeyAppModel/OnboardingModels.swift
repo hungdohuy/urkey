@@ -245,6 +245,11 @@ public final class LockModel {
     public var secretKeyText = ""
     public private(set) var isBusy = false
     public private(set) var error: UrkeyError?
+    /// The biometric to offer ("Unlock with Touch ID"), or `nil` while it cannot be used: setting
+    /// off, expired, restarted, locked out, a vault-key change waiting. Set by `refreshBiometrics`.
+    public private(set) var biometricOption: BiometricKind?
+    /// Why biometrics did not open the vault, when that is worth saying (never after a cancel).
+    public private(set) var biometricNotice: BiometricNotice?
 
     private unowned let app: AppModel
 
@@ -268,6 +273,49 @@ public final class LockModel {
         defer { isBusy = false }
         do {
             try await app.unlock(password: secret)
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+    }
+
+    // MARK: biometric unlock (biometric-unlock.md §5)
+
+    /// Whether the vault is open in a biometric session (set after a successful biometric unlock).
+    public var isVaultOnly: Bool { app.isVaultOnly }
+
+    /// Asks the session whether to offer biometrics. A dead wrap is deleted by this check, so no
+    /// doomed prompt is ever shown.
+    public func refreshBiometrics() async {
+        biometricOption = needsNewSecretKey ? nil : await app.biometricOption()
+    }
+
+    /// The lock screen appeared: refresh the option, then prompt **once** per lock. Not after a
+    /// vault-key change elsewhere, not when a new Secret Key is needed, and never again after a
+    /// cancel (the prompt budget is spent the first time).
+    public func appeared() async {
+        await refreshBiometrics()
+        guard biometricOption != nil, !needsNewSecretKey, reason != .keysChanged, app.consumeAutoPrompt() else { return }
+        await unlockWithBiometrics()
+    }
+
+    /// The button or the auto-prompt. A cancel shows nothing and keeps the password field; every
+    /// other outcome that did not unlock hides the button and says why.
+    public func unlockWithBiometrics() async {
+        guard !isBusy, biometricOption != nil else { return }
+        isBusy = true
+        error = nil
+        biometricNotice = nil
+        defer { isBusy = false }
+        do {
+            let outcome = try await app.unlockWithBiometrics()
+            switch outcome {
+            case .unlocked, .cancelled: break
+            case .passwordNeeded, .biometryChanged, .lockedOut, .unavailable:
+                biometricOption = nil
+                biometricNotice = BiometricNotice.of(outcome)
+            }
         } catch let failure as UrkeyError {
             error = failure
         } catch {

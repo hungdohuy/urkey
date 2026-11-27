@@ -78,6 +78,13 @@ public enum AutoFillRefusal: Error, Sendable, Equatable {
 public protocol AutoFillProviding: Sendable {
     /// `nil` when filling can be tried, else why not. Never needs the password.
     func check() async -> AutoFillRefusal?
+    /// The kind of biometric unlock to offer on the sheet, or `nil` (off, expired, not usable). May
+    /// delete a dead wrap; never shows a prompt.
+    func biometricOption() async -> BiometricKind?
+    /// Shows the system prompt and opens a vault-only session. Throws `AutoFillRefusal` when a §6.6
+    /// condition holds. Every failure of the wrap is `passwordNeeded`; cancel and lockout are
+    /// outcomes of their own and delete nothing.
+    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome
     /// Unlocks with the master password. Throws `AutoFillRefusal` when a §6.6 condition holds, and
     /// `UrkeyError.couldNotUnlock` for every other failure, so nothing says which input was wrong.
     func unlock(password: SecretBytes) async throws

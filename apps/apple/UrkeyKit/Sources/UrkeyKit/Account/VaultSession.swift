@@ -56,6 +56,7 @@ public actor VaultSession {
         } else {
             try await core.unlock(password: password, secretKey: secretKey)
         }
+        await resealAfterPasswordUnlock()
     }
 
     /// Design §4.7: another device rotated the vault key. Opens the old envelope to keep unsynced
@@ -117,9 +118,13 @@ public actor VaultSession {
     public func removeLocalAccount() async throws {
         await core.lock()
         await session.drop()
+        // The biometric key goes first, while the account id is known (ADR 0021: sign-out, removal
+        // and the start of a recovery delete it). A failure does not stop the rest.
+        let biometricFailure = deleteBiometricItems()
         try environment.secrets.delete(.accountSecretKey(accountId: profile.accountId))
         try environment.secrets.delete(.deviceSeed(deviceId: profile.deviceId))
         try environment.vault.deleteAll()
+        if let biometricFailure { throw biometricFailure }
     }
 
     /// `401 device_revoked`: wipes the keys and drops the token. Returns how many local changes were
@@ -127,6 +132,8 @@ public actor VaultSession {
     public func handleRevoked() async -> Int {
         await core.lock()
         await session.drop()
+        // A revoked device keeps no biometric key (ADR 0021); best effort, the screen shows anyway.
+        _ = deleteBiometricItems(turnOff: true)
         // Persisted for the AutoFill extension (ios-app.md §6.6); best effort, the screen shows anyway.
         profile.revoked = true
         try? environment.vault.writeProfile(profile)

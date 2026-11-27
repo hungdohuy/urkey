@@ -38,8 +38,10 @@ public protocol AutoFillCompletion: AnyObject {
     func cancel()
 }
 
-/// The unlock methods the extension offers. Face ID (ADR 0021) adds a case in N5.
+/// The unlock methods the extension offers, first choice first (ADR 0021). The password is always
+/// offered.
 public enum AutoFillUnlockMethod: Sendable, Equatable {
+    case biometric(BiometricKind)
     case password
 }
 
@@ -70,7 +72,11 @@ public final class AutoFillModel {
     public private(set) var pendingMismatch: AutoFillChoice?
     /// The logins that match the site, kept apart from what "Show all logins" lists.
     public private(set) var matching: [AutoFillChoice] = []
-    public let unlockMethods: [AutoFillUnlockMethod] = [.password]
+    /// Biometrics first when on offer, then the password. Settled by `start()`.
+    public private(set) var unlockMethods: [AutoFillUnlockMethod] = [.password]
+    /// Why biometrics did not open the vault, when that is worth saying (never after a cancel).
+    public private(set) var biometricNotice: BiometricNotice?
+    private var autoPrompted = false
 
     public let request: AutoFillRequest
     private let session: any AutoFillProviding
@@ -110,8 +116,67 @@ public final class AutoFillModel {
         if let refusal = await session.check() {
             state = .needsApp(refusal)
         } else {
-            state = .locked
+            if let kind = await session.biometricOption() { unlockMethods = [.biometric(kind), .password] }
+            if !finished { state = .locked }
         }
+    }
+
+    /// The biometric kind on offer, if any.
+    public var biometricKind: BiometricKind? {
+        for method in unlockMethods { if case .biometric(let kind) = method { return kind } }
+        return nil
+    }
+
+    /// The sheet appeared: prompt once, never again for this request (a cancel falls back to the
+    /// password field, the button stays).
+    public func promptBiometricsOnce() async {
+        guard !autoPrompted, biometricKind != nil, case .locked = state, !finished else { return }
+        autoPrompted = true
+        await unlockWithBiometrics()
+    }
+
+    /// Unlocks with Face ID / Touch ID into a vault-only session; the AutoFill answer is then given
+    /// as with a password. Cancel returns to the password field without an error; any other outcome
+    /// that did not unlock drops the biometric method and says why.
+    public func unlockWithBiometrics() async {
+        guard case .locked = state, !finished, biometricKind != nil else { return }
+        state = .unlocking
+        error = nil
+        biometricNotice = nil
+        let outcome: BiometricUnlockOutcome
+        do {
+            outcome = try await session.unlockWithBiometrics()
+        } catch let refusal as AutoFillRefusal {
+            await session.lock()
+            if !finished { state = .needsApp(refusal) }
+            return
+        } catch {
+            // One outcome for every other failure, whatever it was.
+            await session.lock()
+            if !finished {
+                dropBiometrics(.passwordNeeded)
+                state = .locked
+            }
+            return
+        }
+        guard outcome == .unlocked else {
+            await session.lock()
+            if !finished {
+                if outcome != .cancelled { dropBiometrics(BiometricNotice.of(outcome)) }
+                state = .locked
+            }
+            return
+        }
+        if finished {
+            await session.lock()
+            return
+        }
+        await afterUnlock()
+    }
+
+    private func dropBiometrics(_ notice: BiometricNotice?) {
+        unlockMethods = [.password]
+        biometricNotice = notice
     }
 
     /// Unlocks with the typed password; the field is emptied first so it never lingers.

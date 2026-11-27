@@ -47,6 +47,18 @@ private final class FakeAutoFill: AutoFillProviding, @unchecked Sendable {
 
     init(log: Log) { self.log = log }
 
+    var biometric: BiometricKind?
+    var biometricOutcomes: [BiometricUnlockOutcome] = []
+    var biometricFailure: (any Error)?
+    var biometricGate: Gate?
+    func biometricOption() async -> BiometricKind? { log.add("biometricOption"); return biometric }
+    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome {
+        log.add("biometric")
+        if let biometricGate { await biometricGate.pass() }
+        if let biometricFailure { throw biometricFailure }
+        return lock.withLock { biometricOutcomes.isEmpty ? .unlocked : biometricOutcomes.removeFirst() }
+    }
+
     func check() async -> AutoFillRefusal? { log.add("check"); return refusal }
     func unlock(password: SecretBytes) async throws {
         log.add("unlock")
@@ -423,4 +435,115 @@ private func index(_ log: Log, _ prefix: String) -> Int? { log.events.firstIndex
     await model.pick(bank)
     await model.cancel()
     #expect(model.state == .done && model.matching.isEmpty && model.pendingMismatch == nil && model.password == "")
+}
+
+
+// MARK: biometric unlock (biometric-unlock.md §5)
+
+@Test @MainActor func withoutBiometricsOnlyThePasswordIsOffered() async {
+    let (model, _, _, _) = make()
+    await model.start()
+    #expect(model.unlockMethods == [.password] && model.biometricKind == nil)
+    await model.promptBiometricsOnce()   // nothing to prompt
+    #expect(model.state == .locked)
+}
+
+@Test @MainActor func biometricsComeFirstAndThePasswordStaysBelow() async {
+    let (model, _, _, _) = make { $0.biometric = .faceID }
+    await model.start()
+    #expect(model.unlockMethods == [.biometric(.faceID), .password] && model.biometricKind == .faceID)
+    #expect(model.state == .locked)
+}
+
+@Test @MainActor func aBiometricUnlockFillsLikeAPasswordUnlockAndLocksFirst() async {
+    let (model, _, _, log) = make { $0.biometric = .touchID }
+    await model.start()
+    await model.promptBiometricsOnce()
+    #expect(model.state == .choosing([github, blog], showAll: false))
+    #expect(!log.events.contains("unlock"))   // the password path was not used
+    await model.pick(github)
+    #expect(model.state == .done)
+    let lockAt = index(log, "lock"), fillAt = index(log, "fill:")
+    #expect(lockAt != nil && fillAt != nil && lockAt! < fillAt!)
+}
+
+@Test @MainActor func theSheetPromptsOnceAndACancelFallsBackToThePasswordWithoutAnError() async {
+    let (model, _, _, log) = make { session in
+        session.biometric = .faceID
+        session.biometricOutcomes = [.cancelled]
+    }
+    await model.start()
+    await model.promptBiometricsOnce()
+    #expect(model.state == .locked && model.error == nil && model.biometricNotice == nil)
+    #expect(model.unlockMethods == [.biometric(.faceID), .password])   // the button stays
+    await model.promptBiometricsOnce()   // no second auto-prompt
+    #expect(log.events.filter { $0 == "biometric" }.count == 1)
+
+    await model.unlockWithBiometrics()   // by hand it works
+    #expect(log.events.filter { $0 == "biometric" }.count == 2)
+    #expect(model.state == .choosing([github, blog], showAll: false))
+}
+
+@Test @MainActor func aFailedBiometricUnlockDropsTheMethodAndTheTypedPasswordStillWorks() async {
+    for (outcome, notice) in [
+        (BiometricUnlockOutcome.passwordNeeded, BiometricNotice.passwordNeeded), (.biometryChanged, .biometryChanged),
+        (.lockedOut, .lockedOut),
+    ] {
+        let (model, _, _, log) = make { session in
+            session.biometric = .touchID
+            session.biometricOutcomes = [outcome]
+        }
+        await model.start()
+        await model.unlockWithBiometrics()
+        #expect(model.state == .locked && model.error == nil && model.biometricNotice == notice)
+        #expect(model.unlockMethods == [.password] && model.biometricKind == nil)
+        #expect(Array(log.events.suffix(1)) == ["lock"])
+
+        model.password = "test-only"
+        await model.unlock()
+        #expect(model.state == .choosing([github, blog], showAll: false))
+    }
+}
+
+@Test @MainActor func anUnexpectedBiometricFailureIsTheSameOutcomeAsAFailedWrap() async {
+    let (model, _, _, _) = make { session in
+        session.biometric = .touchID
+        session.biometricFailure = UrkeyError.invalid("anything at all")
+    }
+    await model.start()
+    await model.unlockWithBiometrics()
+    #expect(model.state == .locked && model.biometricNotice == .passwordNeeded && model.error == nil)
+}
+
+@Test @MainActor func aRefusalFoundDuringABiometricUnlockBecomesTheSameState() async {
+    let (model, _, _, log) = make { session in
+        session.biometric = .touchID
+        session.biometricFailure = AutoFillRefusal.revoked
+    }
+    await model.start()
+    await model.unlockWithBiometrics()
+    #expect(model.state == .needsApp(.revoked) && log.events.contains("lock"))
+}
+
+@Test @MainActor func closingTheSheetDuringTheBiometricPromptDoesNotLeaveItUnlocked() async {
+    let log = Log()
+    let session = FakeAutoFill(log: log)
+    session.matching = [github]
+    session.biometric = .faceID
+    let completion = FakeCompletion(log: log)
+    log.keep = completion
+    let model = AutoFillModel(request: .passwords(services: site), session: session, completion: completion)
+    await model.start()
+    let gate = Gate()
+    session.biometricGate = gate
+    let running = Task { await model.unlockWithBiometrics() }
+    await gate.waitEntered()
+    await model.cancel()   // the sheet was closed while the prompt was showing
+    gate.open()
+    await running.value
+    #expect(model.state == .done)
+    #expect(!log.events.contains { $0.hasPrefix("matches") || $0.hasPrefix("credential") })
+    #expect(!log.events.contains { $0.hasPrefix("fill") })
+    #expect(log.events.filter { $0 == "cancel" }.count == 1)
+    #expect(log.events.last != nil && log.events.suffix(3).contains("lock"))
 }

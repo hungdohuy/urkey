@@ -75,13 +75,14 @@ extension VaultSession {
 
     /// Changes the master password (R-ACC-6): only the unlock envelope is re-wrapped, no item.
     public func changePassword(current: SecretBytes, new: SecretBytes) async throws -> KeyChangeResult {
-        try await verify(password: current)
+        try await verifyPassword(current)
         let payload = try await core.preparePasswordChange(newPassword: new)
         return try await finishUnlockKeysChange(payload: payload).result
     }
 
     /// Rotates the Secret Key (R-ACC-7). Returns the new Secret Key's text for the new kit.
     public func rotateSecretKey(password: SecretBytes) async throws -> (result: KeyChangeResult, secretKeyText: String) {
+        try await requirePasswordSession(password)
         let prepared = try await core.prepareSecretKeyRotation(password: password)
         let outcome = try await finishUnlockKeysChange(payload: prepared.payload)
         return (outcome.result, prepared.secretKeyText)
@@ -101,6 +102,7 @@ extension VaultSession {
     /// Rotates the vault key (R-DEV-3): every item is re-encrypted. Syncs first so the server's
     /// sequence number is current, and again afterwards. Returns the new Recovery Key's text.
     public func rotateVaultKey(password: SecretBytes) async throws -> (result: KeyChangeResult, recoveryKeyText: String) {
+        try await requirePasswordSession(password)
         guard case .synced = await sync() else { throw UrkeyError.invalid("sync before changing the vault key") }
         guard let seq = Self.number("vault_seq", in: try await Self.fetchAccount(session)) else {
             throw UrkeyError.invalid("unexpected account response")
@@ -142,16 +144,9 @@ extension VaultSession {
         }
         profile.account = account
         try environment.vault.writeProfile(profile)
+        // The wrap's context changed (password, Secret Key, vault key): seal again or delete it.
+        await resealAfterKeyChange()
         return outcome
-    }
-
-    /// Checks the master password by unlocking again (the core derives from it; a wrong one fails
-    /// as `couldNotUnlock`).
-    private func verify(password: SecretBytes) async throws {
-        guard let key = try environment.secrets.read(.accountSecretKey(accountId: profile.accountId)) else {
-            throw UrkeyError.secretKeyMissing
-        }
-        try await core.unlock(password: password, secretKey: key)
     }
 
     static func field(_ name: String, in payloadJSON: String) -> String? {

@@ -69,6 +69,11 @@ public final class AppModel {
     public private(set) var finishSetupNeeded = false
     /// Why the saved account could not be opened at launch, if it could not.
     public private(set) var launchError: UrkeyError?
+    /// The vault was opened by biometrics: key changes, export, device revocation and the Secret Key
+    /// need the master password first (`passwordRequired` → `PasswordConfirmModel`).
+    public private(set) var isVaultOnly = false
+    /// Auto-prompt budget of the lock screen: one per lock (biometric-unlock.md §5, Q-N5-8).
+    private var autoPromptAvailable = false
 
     let accounts: any AccountProviding
     let clipboard: ClipboardService
@@ -126,7 +131,7 @@ public final class AppModel {
             let profile = await saved.profile
             finishSetupNeeded = !profile.kitConfirmed
             needsNewSecretKey = profile.needsSecretKey
-            phase = .locked(profile.pendingAccount != nil ? .keysChanged : nil)
+            enterLocked(profile.pendingAccount != nil ? .keysChanged : nil)
         } catch let error as UrkeyError {
             launchError = error
             phase = .welcome
@@ -168,8 +173,56 @@ public final class AppModel {
         await enterUnlocked()
     }
 
+    /// Unlocks with biometrics (the lock screen's button or auto-prompt). The phase changes only on
+    /// `.unlocked`; every other outcome leaves the lock screen as it is.
+    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome {
+        guard let session else { throw UrkeyError.locked }
+        await lockTask?.value
+        let outcome = try await session.unlockWithBiometrics()
+        guard outcome == .unlocked else { return outcome }
+        let profile = await session.profile
+        finishSetupNeeded = !profile.kitConfirmed
+        needsNewSecretKey = false
+        await enterUnlocked()
+        return outcome
+    }
+
+    /// The lock screen's question: which biometric to offer, if any.
+    func biometricOption() async -> BiometricKind? {
+        guard case .locked = phase, let session else { return nil }
+        return await session.biometricOption()
+    }
+
+    /// True once per lock: the lock screen auto-prompts only the first time it appears for a lock.
+    func consumeAutoPrompt() -> Bool {
+        guard autoPromptAvailable else { return false }
+        autoPromptAvailable = false
+        return true
+    }
+
+    /// The password is confirmed in a biometric session: it becomes a password session.
+    func reauthenticate(password: SecretBytes) async throws {
+        guard let session else { throw UrkeyError.locked }
+        try await session.reauthenticate(password: password)
+        await refreshSessionKind()
+    }
+
+    /// Reads whether the open vault is a biometric (vault-only) session.
+    func refreshSessionKind() async {
+        guard case .unlocked = phase, let session else { return }
+        isVaultOnly = !(await session.hasPasswordSession)
+    }
+
+    private func enterLocked(_ reason: LockReason?) {
+        phase = .locked(reason)
+        isVaultOnly = false
+        // The vault key changed elsewhere: the password path rotates the envelope, so no prompt.
+        autoPromptAvailable = reason != .keysChanged
+    }
+
     private func enterUnlocked() async {
         guard let session else { return }
+        isVaultOnly = !(await session.hasPasswordSession)
         vault = VaultModel(app: self, session: session)
         phase = .unlocked
         syncState = .synced
@@ -212,7 +265,7 @@ public final class AppModel {
         default: return
         }
         discardUnlockedState()
-        phase = .locked(reason)
+        enterLocked(reason)
         let session = session
         lockTask = Task { await session?.lock() }
     }
@@ -249,6 +302,7 @@ public final class AppModel {
         discardUnlockedState()
         quickFill?.removeAll()
         let pending = await session?.handleRevoked() ?? 0
+        isVaultOnly = false
         phase = .revoked(pending: pending)
     }
 
@@ -370,7 +424,7 @@ public final class AppModel {
         case .keysChanged:
             // The session already locked the core; show the lock screen with its reason.
             discardUnlockedState()
-            phase = .locked(.keysChanged)
+            enterLocked(.keysChanged)
         case .revoked:
             await deviceWasRevoked()
         case .offline:
