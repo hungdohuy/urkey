@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
-/// This Mac was removed from the account (sync.md §8.3, design §4.8).
+/// This device was removed from the account (sync.md §8.3, design §4.8).
 struct RevokedView: View {
     @Environment(AppModel.self) private var app
     let pending: Int
@@ -14,20 +14,25 @@ struct RevokedView: View {
     var body: some View {
         VStack(spacing: Theme.space4) {
             Image(systemName: "xmark.shield.fill").font(.system(size: 34)).foregroundStyle(Theme.danger)
-            Text("This Mac was removed from your account").font(.title2.weight(.semibold))
+            Text("This \(DeviceWord.name) was removed from your account").font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("revoked.title")
             if pending > 0 {
-                Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this Mac. Save them in an encrypted file before you remove the account from this Mac.")
+                #if os(macOS)
+                Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this \(DeviceWord.name). Save them in an encrypted file before you remove the account from this \(DeviceWord.name).")
                 SecureField("Master password", text: $password)
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 320)
                     .accessibilityIdentifier("revoked.password")
                 Button("Export unsynced changes…") { Task { await export() } }
                     .accessibilityIdentifier("revoked.export")
                 if exported { Text("Saved").font(.callout).foregroundStyle(Theme.ok) }
+                #else
+                // No export on iOS (R-IOS-1, Q-N4-3): say plainly what removing the account costs.
+                Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this \(DeviceWord.name) and will be lost when you remove the account.")
+                #endif
             }
             if let message { Banner(kind: .error, text: message).frame(maxWidth: 320) }
-            Button("Remove from this Mac") { Task { try? await app.removeLocalAccount() } }
+            Button("Remove from this \(DeviceWord.name)") { Task { try? await app.removeLocalAccount() } }
                 .buttonStyle(PrimaryButtonStyle())
                 .frame(maxWidth: 320)
                 .accessibilityIdentifier("revoked.remove")
@@ -35,6 +40,7 @@ struct RevokedView: View {
         .padding(Theme.space8)
     }
 
+    #if os(macOS)
     private func export() async {
         let secret = SecretBytes(utf8: password)
         password = ""
@@ -52,4 +58,5 @@ struct RevokedView: View {
             message = "Could not save the file."
         }
     }
+    #endif
 }

@@ -1,5 +1,9 @@
-import AppKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// The design tokens of `docs/ux/design-principles.md` §3.2 as SwiftUI values, with the light and
 /// dark variants the web app uses (`apps/web/src/ui/tokens.css`). Palette from the UrKey logo
@@ -26,9 +30,9 @@ enum Theme {
     static let dangerBackground = Color.adaptive(light: 0xFDECEC, dark: 0x3A1518)
 
     // Brand (docs/ux/brand.md §3): the logo's gradient and navy. Decoration only, never text.
-    static let brandInk = Color(nsColor: NSColor(rgb: 0x070B22))
+    static let brandInk = Color(rgb: 0x070B22)
     static let brandGradient = LinearGradient(
-        colors: [Color(nsColor: NSColor(rgb: 0x22D3FF)), Color(nsColor: NSColor(rgb: 0x1A7BFF)), Color(nsColor: NSColor(rgb: 0x2A3FE0))],
+        colors: [Color(rgb: 0x22D3FF), Color(rgb: 0x1A7BFF), Color(rgb: 0x2A3FE0)],
         startPoint: .topLeading, endPoint: .bottomTrailing)
 
     // Spacing (4 pt scale) and radii.
@@ -44,20 +48,32 @@ enum Theme {
 }
 
 extension Color {
-    /// A colour that follows the system appearance.
+    /// A fixed sRGB colour from 0xRRGGBB.
+    init(rgb: UInt32) {
+        self.init(
+            .sRGB, red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+            blue: Double(rgb & 0xFF) / 255, opacity: 1)
+    }
+
+    /// A colour that follows the system appearance (AppKit and UIKit have different dynamic
+    /// colour initialisers; the rest of the app only sees this one).
     static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        #if os(macOS)
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return NSColor(rgb: isDark ? dark : light)
+            let value = isDark ? dark : light
+            return NSColor(
+                srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
         })
-    }
-}
-
-extension NSColor {
-    convenience init(rgb: UInt32) {
-        self.init(
-            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+        #else
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+        })
+        #endif
     }
 }
 
@@ -132,5 +148,17 @@ struct Banner: View {
         case .warning: Theme.warnBackground
         case .ok: Theme.okBackground
         }
+    }
+}
+
+extension View {
+    /// A button that reads as a link: the system link style on macOS, accent-coloured text on iOS
+    /// (which has no `.link` button style).
+    @ViewBuilder func linkButtonStyle() -> some View {
+        #if os(macOS)
+        buttonStyle(.link)
+        #else
+        buttonStyle(.plain).foregroundStyle(Theme.accent)
+        #endif
     }
 }

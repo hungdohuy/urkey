@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 import Testing
@@ -196,3 +197,4 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 22)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
+#endif

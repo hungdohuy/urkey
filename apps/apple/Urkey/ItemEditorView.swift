@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
@@ -212,7 +214,9 @@ struct SshImportView: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusS).stroke(Theme.border))
                 .accessibilityIdentifier("ssh.pem")
             HStack {
+                #if os(macOS)
                 Button("Choose file…") { chooseFile() }.accessibilityIdentifier("ssh.choose")
+                #endif
                 SecureField("Passphrase (if any)", text: $passphrase).textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("ssh.passphrase")
             }
@@ -231,6 +235,7 @@ struct SshImportView: View {
         .frame(width: 480)
     }
 
+    #if os(macOS)
     private func chooseFile() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
@@ -238,6 +243,7 @@ struct SshImportView: View {
         guard panel.runModal() == .OK, let url = panel.url, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
         pem = text
     }
+    #endif
 
     private func importKey() {
         do {

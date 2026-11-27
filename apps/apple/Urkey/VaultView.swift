@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
@@ -65,9 +64,14 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
 
+    /// An optional selection (the only form iOS has); clearing it keeps the current filter.
+    private var filterSelection: Binding<ItemFilter?> {
+        Binding(get: { vault.filter }, set: { if let filter = $0 { vault.filter = filter } })
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            List(selection: $vault.filter) {
+            List(selection: filterSelection) {
                 HStack(spacing: Theme.space2) {
                     BrandMark(size: 20)
                     Text("UrKey")
@@ -97,11 +101,13 @@ struct SidebarView: View {
             HStack {
                 SyncIndicator(state: app.syncState)
                 Spacer()
+                #if os(macOS)
                 SettingsLink { Image(systemName: "gearshape") }
                     .buttonStyle(.plain)
                     .help("Settings")
                     .accessibilityLabel("Settings")
                     .accessibilityIdentifier("sidebar.settings")
+                #endif
             }
             .padding(Theme.space3)
         }

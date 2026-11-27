@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
@@ -14,7 +16,9 @@ struct SettingsView: View {
                 TabView {
                     GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
                     SecurityTab().tabItem { Label("Security", systemImage: "lock.shield") }
+                    #if os(macOS)
                     SSHTab().tabItem { Label("SSH", systemImage: "terminal") }
+                    #endif
                     DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
                     ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
                     AboutTab().tabItem { Label("About", systemImage: "info.circle") }
@@ -45,6 +49,12 @@ struct GeneralTab: View {
     @Environment(AppModel.self) private var app
     @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
 
+    #if os(macOS)
+    private static var autoLockNote: String { "UrKey also locks when your \(DeviceWord.name) sleeps, the screen locks or you switch users." }
+    #else
+    private static var autoLockNote: String { "UrKey also locks when the screen locks." }
+    #endif
+
     var body: some View {
         Form {
             if let model = SettingsModel(app: app) {
@@ -54,7 +64,7 @@ struct GeneralTab: View {
                     }
                 }
                 .accessibilityIdentifier("settings.autolock")
-                Text("UrKey also locks when your Mac sleeps, the screen locks or you switch users.")
+                Text(Self.autoLockNote)
                     .font(.caption).foregroundStyle(Theme.text2)
             }
             Picker("Appearance", selection: $theme) {
@@ -141,6 +151,7 @@ private struct KitSheet: Identifiable {
     let model: KitModel
 }
 
+#if os(macOS)
 private struct RestoreSheet: View {
     @Environment(\.dismiss) private var dismiss
     let model: SettingsModel
@@ -173,6 +184,7 @@ private struct RestoreSheet: View {
         .padding(Theme.space6).frame(width: 460)
     }
 }
+#endif
 
 struct SecurityTab: View {
     @Environment(AppModel.self) private var app
@@ -198,14 +210,16 @@ struct SecurityTab: View {
                         Banner(kind: .warning, text: "Your Emergency Kit was never confirmed. Replace your Recovery Key and save the new one.")
                     }
                 }
+                #if os(macOS)
                 Section("Backup") {
                     Button("Export an encrypted copy…") { export(model) }.accessibilityIdentifier("settings.export")
                     Button("Restore from an export…") { chooseExport() }.accessibilityIdentifier("settings.restore")
                     Text("An export holds only what the server already stores, so it is no more sensitive than a backup of it.")
                         .font(.caption).foregroundStyle(Theme.text2)
                 }
+                #endif
                 Section("Account") {
-                    Button("Remove this account from this Mac…", role: .destructive) { confirmRemove = true }
+                    Button("Remove this account from this \(DeviceWord.name)…", role: .destructive) { confirmRemove = true }
                         .accessibilityIdentifier("settings.remove")
                 }
                 if let note { Banner(kind: .ok, text: note) }
@@ -244,16 +258,19 @@ struct SecurityTab: View {
             }
         }
         .sheet(item: $kit) { sheet in KitSheetView(model: sheet.model).frame(minWidth: 520, minHeight: 520) }
+        #if os(macOS)
         .sheet(isPresented: Binding(get: { restoreFile != nil }, set: { if !$0 { restoreFile = nil } })) {
             if let model, let restoreFile { RestoreSheet(model: model, file: restoreFile) }
         }
-        .confirmationDialog("Remove this account from this Mac?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        #endif
+        .confirmationDialog("Remove this account from this \(DeviceWord.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Sign out and remove", role: .destructive) { Task { await model?.removeAccount() } }
         } message: {
-            Text("Changes that were never synced from this Mac are lost. Your vault stays on the server.")
+            Text("Changes that were never synced from this \(DeviceWord.name) are lost. Your vault stays on the server.")
         }
     }
 
+    #if os(macOS)
     private func export(_ model: SettingsModel) {
         Task {
             guard let file = await model.exportVault() else { return }
@@ -275,6 +292,7 @@ struct SecurityTab: View {
         guard panel.runModal() == .OK, let url = panel.url, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
         restoreFile = text
     }
+    #endif
 }
 
 /// A replacement secret to save and confirm, shown in a sheet that closes itself when confirmed.
@@ -289,6 +307,8 @@ private struct KitSheetView: View {
 }
 
 // MARK: SSH
+
+#if os(macOS)
 
 /// The app's SSH agent: the `~/.ssh/config` line and the per-key choices (ADR 0023). Choices are
 /// per device. The agent runs only while the vault is unlocked.
@@ -360,6 +380,8 @@ struct SSHTab: View {
     }
 }
 
+#endif
+
 // MARK: Devices
 
 struct DevicesTab: View {
@@ -382,7 +404,7 @@ struct DevicesTab: View {
                         VStack(alignment: .leading) {
                             HStack {
                                 Text(device.name).font(.body.weight(.medium))
-                                if device.deviceId == ownId { badge("This Mac", Theme.accent) }
+                                if device.deviceId == ownId { badge("This \(DeviceWord.name)", Theme.accent) }
                                 if device.isRevoked { badge("Removed", Theme.danger) }
                             }
                             Text("\(device.platform) · last active \(Self.date(device.lastSeenAt))")
@@ -480,7 +502,7 @@ struct AboutTab: View {
             Wordmark(size: 28)
             Text("Version \(info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(info.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                 .foregroundStyle(Theme.text2).accessibilityIdentifier("about.version")
-            Text("Your vault is encrypted on this Mac before anything is stored or sent. The server holds only ciphertext.")
+            Text("Your vault is encrypted on this \(DeviceWord.name) before anything is stored or sent. The server holds only ciphertext.")
                 .font(.callout).foregroundStyle(Theme.text2).multilineTextAlignment(.center).frame(maxWidth: 380)
             Text("Server: \(info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String ?? "?")")
                 .font(.caption).foregroundStyle(Theme.text3)

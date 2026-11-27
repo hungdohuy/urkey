@@ -3,6 +3,7 @@
 // team id there; without it the app is ad-hoc signed and runs sandboxed with the debug fallbacks.
 
 MACOSX_DEPLOYMENT_TARGET = 26.0
+IPHONEOS_DEPLOYMENT_TARGET = 26.0
 SWIFT_VERSION = 6.0
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
@@ -11,14 +12,20 @@ PRODUCT_BUNDLE_IDENTIFIER = dev.urkey.app
 // The API the app talks to. `//` starts a comment in xcconfig, hence the `$()`.
 URKEY_API_ORIGIN = http:/$()/localhost:8787
 
-// Shared containers exist only in a build signed with a team id (see Local.xcconfig.example).
+// Shared containers exist on macOS only in a build signed with a team id (see Local.xcconfig.example).
+// The iOS simulator honours the entitlements of an ad-hoc build, so the groups are set there
+// without a team id (docs/architecture/ios-app.md §4.3; $(AppIdentifierPrefix) is empty ad hoc).
+// iOS app group ids start with "group.", unlike the macOS $(TeamIdentifierPrefix) form.
 URKEY_KEYCHAIN_GROUP =
 URKEY_APP_GROUP =
+URKEY_KEYCHAIN_GROUP[sdk=iphonesimulator*] = $(AppIdentifierPrefix)dev.urkey.shared
+URKEY_APP_GROUP[sdk=iphonesimulator*] = group.dev.urkey.shared
 
 // Ad-hoc signing by default ("Sign to Run Locally").
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 CODE_SIGN_ENTITLEMENTS = $(SRCROOT)/Config/Urkey.entitlements
+CODE_SIGN_ENTITLEMENTS[sdk=iphone*] = $(SRCROOT)/Config/Urkey-iOS.entitlements
 
 #include? "Local.xcconfig"

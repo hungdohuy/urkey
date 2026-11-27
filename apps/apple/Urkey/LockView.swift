@@ -32,17 +32,17 @@ struct LockView: View {
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("lock.unlock")
             Button("Forgot your password? Use your Recovery Key") { confirmForgot = true }
-                .buttonStyle(.link)
+                .linkButtonStyle()
                 .accessibilityIdentifier("lock.forgot")
         }
         .padding(Theme.space8)
         .confirmationDialog(
-            "Remove this account from this Mac?", isPresented: $confirmForgot, titleVisibility: .visible
+            "Remove this account from this \(DeviceWord.name)?", isPresented: $confirmForgot, titleVisibility: .visible
         ) {
             Button("Remove and use my Recovery Key", role: .destructive) { Task { await model.forgotPassword() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Changes that were never synced from this Mac are lost. Your vault stays safe on the server, and your Recovery Key opens it.")
+            Text("Changes that were never synced from this \(DeviceWord.name) are lost. Your vault stays safe on the server, and your Recovery Key opens it.")
         }
     }
 }

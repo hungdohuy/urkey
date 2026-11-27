@@ -38,12 +38,19 @@
 		FF77AA35986EBEE49A236D79 /* Urkey.team.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Urkey.team.entitlements"; sourceTree = "<group>"; };
 		9DEF36B4D383F4A89356CFD6 /* Urkey-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Urkey-Info.plist"; sourceTree = "<group>"; };
 		9CCC1FD96290744EE3EA132B /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Local.xcconfig.example"; sourceTree = "<group>"; };
+		1ACBCC4DA4C2157E01922338 /* Urkey-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Urkey-iOS.entitlements"; sourceTree = "<group>"; };
+		2332610DE12C7965C572E5C0 /* Urkey-iOS-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Urkey-iOS-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		ABBF7865404D295222300435 /* Urkey */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Urkey;
+			sourceTree = "<group>";
+		};
+		94CA705D6EB3BB185C2783A1 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		A8E2DAFC8D915C9991C3DBFE /* UrkeyTests */ = {
@@ -90,6 +97,7 @@
 			isa = PBXGroup;
 			children = (
 				ABBF7865404D295222300435 /* Urkey */,
+				94CA705D6EB3BB185C2783A1 /* Shared */,
 				A8E2DAFC8D915C9991C3DBFE /* UrkeyTests */,
 				0FA0A6DB2533C165E8770B9C /* UrkeyUITests */,
 				7C808B1FDAF47C2A83CA7EF7 /* Config */,
@@ -105,6 +113,8 @@
 				FF77AA35986EBEE49A236D79 /* Urkey.team.entitlements */,
 				9DEF36B4D383F4A89356CFD6 /* Urkey-Info.plist */,
 				9CCC1FD96290744EE3EA132B /* Local.xcconfig.example */,
+				1ACBCC4DA4C2157E01922338 /* Urkey-iOS.entitlements */,
+				2332610DE12C7965C572E5C0 /* Urkey-iOS-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -136,6 +146,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				ABBF7865404D295222300435 /* Urkey */,
+				94CA705D6EB3BB185C2783A1 /* Shared */,
 			);
 			name = Urkey;
 			packageProductDependencies = (
@@ -337,32 +348,46 @@
 		D31679A6568F2546AE164EDA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Urkey-Info.plist;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"INFOPLIST_FILE[sdk=iphone*]" = Config/Urkey-iOS-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = UrKey;
 				INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]" = "$(inherited) @executable_path/Frameworks";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
 		5DE7651B09391AD952C09830 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Urkey-Info.plist;
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				"INFOPLIST_FILE[sdk=iphone*]" = Config/Urkey-iOS-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = UrKey;
 				INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]" = "$(inherited) @executable_path/Frameworks";
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -373,10 +398,17 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]" = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.urkey.app.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Urkey.app/Contents/MacOS/Urkey";
+				"TEST_HOST[sdk=iphone*]" = "$(BUILT_PRODUCTS_DIR)/Urkey.app/Urkey";
 			};
 			name = Debug;
 		};
@@ -387,10 +419,17 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]" = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.urkey.app.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "macosx iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Urkey.app/Contents/MacOS/Urkey";
+				"TEST_HOST[sdk=iphone*]" = "$(BUILT_PRODUCTS_DIR)/Urkey.app/Urkey";
 			};
 			name = Release;
 		};

@@ -34,10 +34,10 @@ struct WelcomeView: View {
             Button("Create an account") { model.go(to: .create) }
                 .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("welcome.create")
-            Button("Sign in on this Mac") { model.go(to: .signIn) }
+            Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
                 .accessibilityIdentifier("welcome.signIn")
             Button("I lost my master password") { model.go(to: .recoverKey) }
-                .buttonStyle(.link)
+                .linkButtonStyle()
                 .accessibilityIdentifier("welcome.recover")
         }
     }
@@ -85,7 +85,7 @@ struct CreateAccountForm: View {
             SecureField("Repeat the master password", text: $model.confirmPassword)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("create.confirm")
-            TextField("Name of this Mac", text: $model.deviceName)
+            TextField("Name of this \(DeviceWord.name)", text: $model.deviceName)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("create.device")
             AdvancedServer(model: model)
@@ -95,7 +95,7 @@ struct CreateAccountForm: View {
                 .disabled(model.isBusy)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("create.submit")
-            Button("Back") { model.go(to: .welcome) }.buttonStyle(.link).disabled(model.isBusy)
+            Button("Back") { model.go(to: .welcome) }.linkButtonStyle().disabled(model.isBusy)
         }
     }
 }
@@ -105,7 +105,7 @@ struct SignInForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
-            Text("Sign in on this Mac").font(.title3.weight(.semibold))
+            Text("Sign in on this \(DeviceWord.name)").font(.title3.weight(.semibold))
             Text("You need the email, Secret Key and master password from your Emergency Kit.")
                 .font(.callout).foregroundStyle(Theme.text2)
             TextField("Email", text: $model.email)
@@ -121,7 +121,7 @@ struct SignInForm: View {
             SecureField("Master password", text: $model.password)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("signin.password")
-            TextField("Name of this Mac", text: $model.deviceName)
+            TextField("Name of this \(DeviceWord.name)", text: $model.deviceName)
                 .textFieldStyle(.roundedBorder)
             AdvancedServer(model: model)
             FormErrors(problem: model.problem, error: model.error)
@@ -130,7 +130,7 @@ struct SignInForm: View {
                 .disabled(model.isBusy)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("signin.submit")
-            Button("Back") { model.go(to: .welcome) }.buttonStyle(.link).disabled(model.isBusy)
+            Button("Back") { model.go(to: .welcome) }.linkButtonStyle().disabled(model.isBusy)
         }
     }
 }
@@ -157,7 +157,7 @@ struct RecoveryForm: View {
                     .disabled(model.isBusy)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("recover.continue")
-                Button("Back") { model.go(to: .welcome) }.buttonStyle(.link).disabled(model.isBusy)
+                Button("Back") { model.go(to: .welcome) }.linkButtonStyle().disabled(model.isBusy)
             } else {
                 Text("Choose a new master password").font(.title3.weight(.semibold))
                 Banner(kind: .warning, text: "This signs out all your other devices and replaces your Secret Key and Recovery Key.")
@@ -173,7 +173,7 @@ struct RecoveryForm: View {
                     .disabled(model.isBusy)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("recover.finish")
-                Button("Cancel recovery") { Task { await model.cancelRecovery() } }.buttonStyle(.link).disabled(model.isBusy)
+                Button("Cancel recovery") { Task { await model.cancelRecovery() } }.linkButtonStyle().disabled(model.isBusy)
             }
         }
     }

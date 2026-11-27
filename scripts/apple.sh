@@ -4,10 +4,13 @@
 #   scripts/apple.sh build [--debug]   Rust core → UrkeyFFI.xcframework + generated Swift bindings
 #   scripts/apple.sh test  [--debug]   build, lint, then run the tests of every Swift package
 #                                      (UrkeyCore, UrkeyKit) on macOS and on an iOS simulator
-#   scripts/apple.sh lint              log hygiene: no print/dump/NSLog in Sources (CLAUDE.md)
+#   scripts/apple.sh lint              log hygiene: no print/dump/NSLog in package Sources or app code
+#                                      (apps/apple/{Urkey,Shared,UrkeyAutoFill}) (CLAUDE.md)
 #   scripts/apple.sh e2e               UrkeyKit against a real local Worker (cf dev on :8787, fresh D1):
 #                                      create, sign in on a 2nd device, recovery, revocation
 #   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed
+#   scripts/apple.sh ios [--debug]     build the iOS app for an iOS simulator (ad-hoc signed), and run the
+#                                      app-hosted tests (Keychain + App Group) on it (docs/architecture/ios-app.md)
 #   scripts/apple.sh uitest            the app's UI tests (create → lock → unlock) against a local Worker
 #
 # Output (git-ignored): apps/apple/UrkeyCore/Frameworks/UrkeyFFI.xcframework and
@@ -100,13 +103,17 @@ sys.exit(1)'
 cmd_lint() {
   step "Swift log hygiene"
   local hits
+  local dirs=("$ROOT"/apps/apple/*/Sources) d
+  for d in Urkey Shared UrkeyAutoFill; do
+    [[ -d "$ROOT/apps/apple/$d" ]] && dirs+=("$ROOT/apps/apple/$d")
+  done
   hits=$(grep -rnE '(^|[^A-Za-z0-9_.])(print|debugPrint|dump|NSLog)\(' \
-    "$ROOT"/apps/apple/*/Sources --include='*.swift' | grep -v '/Generated/' || true)
+    "${dirs[@]}" --include='*.swift' | grep -v '/Generated/' || true)
   if [[ -n "$hits" ]]; then
     printf '%s\n' "$hits" >&2
     die "print/debugPrint/dump/NSLog is not allowed in Sources (use no logging, or an os.Logger with public codes only)"
   fi
-  ok "no print-like calls in Sources"
+  ok "no print-like calls in Sources or app code"
 }
 
 PACKAGES=(UrkeyCore UrkeyKit)
@@ -187,6 +194,32 @@ cmd_app() {
   ok "built $APP_DERIVED/Build/Products/Debug/Urkey.app"
 }
 
+APP_DERIVED_IOS="$ROOT/target/apple/DerivedData-Urkey-iOS"
+
+# The iOS app for a simulator, ad-hoc signed (no Apple account; the simulator honours the Keychain
+# access group and App Group entitlements of an ad-hoc build, ios-app.md §4.3). Then the app-hosted
+# tests (UrkeyTests) on the simulator, which check exactly that.
+cmd_ios() {
+  use_xcode
+  build_if_needed
+  local sim
+  sim=$(simulator_id) || die "no iPhone simulator available (Xcode › Settings › Components)"
+  step "Urkey.app (iOS simulator, ad-hoc signed)"
+  env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild build -quiet -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+    -destination "id=$sim" -derivedDataPath "$APP_DERIVED_IOS" || die "the iOS app did not build"
+  ok "built $APP_DERIVED_IOS/Build/Products/Debug-iphonesimulator/Urkey.app"
+  step "app-hosted tests on the iOS simulator"
+  local RESULT="$ROOT/target/apple/ios-hosted.xcresult"
+  rm -rf "$RESULT"
+  env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug -only-testing:UrkeyTests \
+    -destination "id=$sim" -derivedDataPath "$APP_DERIVED_IOS" -resultBundlePath "$RESULT" 2>&1 \
+    | grep -E 'Test (Case|Suite).*(passed|failed|skipped)|✔ Test|✘ Test|➜ Test|error:|XCTSkip|Executed [0-9]+ test|TEST (SUCCEEDED|FAILED)' \
+    && [[ ${PIPESTATUS[0]} -eq 0 ]] || die "iOS app-hosted tests failed"
+  ok "iOS app built and app-hosted tests passed on the simulator"
+}
+
 # UI tests drive the real app through the accessibility API. macOS asks once to let the test runner
 # control the computer (System Settings › Privacy & Security › Accessibility).
 cmd_uitest() {
@@ -224,7 +257,8 @@ case "$cmd" in
   lint) cmd_lint ;;
   e2e) cmd_e2e ;;
   app) cmd_app ;;
+  ios) cmd_ios ;;
   uitest) cmd_uitest ;;
   test) cmd_test ;;
-  *) sed -n '2,17p' "$0"; exit 1 ;;
+  *) sed -n '2,15p' "$0"; exit 1 ;;
 esac

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
@@ -7,6 +6,7 @@ import UrkeyKit
 /// seconds and on lock, and copying never shows them.
 struct ItemDetailView: View {
     @Environment(ToastCenter.self) private var toast
+    @Environment(\.openURL) private var openURL
     @Bindable var detail: ItemDetailModel
     let vault: VaultModel
     @State private var confirmDelete = false
@@ -89,7 +89,7 @@ struct ItemDetailView: View {
                         Text(text).textSelection(.enabled).lineLimit(1)
                         Spacer()
                         if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()) {
-                            Button("Open") { NSWorkspace.shared.open(url) }.buttonStyle(.link)
+                            Button("Open") { openURL(url) }.linkButtonStyle()
                         }
                     }
                 }

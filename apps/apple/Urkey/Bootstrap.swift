@@ -1,7 +1,9 @@
-import AppKit
 import Foundation
 import UrkeyAppModel
 import UrkeyKit
+#if os(macOS)
+import AppKit
+#endif
 
 /// `UserDefaults`-backed settings that outlive a run.
 final class UserDefaultsSettings: SettingsStore {
@@ -38,18 +40,24 @@ enum AppBootstrap {
 
         let secrets: any SecretStore
         let vault: any VaultStore
+        #if os(macOS)
         let sshSettings: any SSHSettingsStore
         let sshSocket: URL?
+        #endif
         if testMode {
             secrets = InMemorySecretStore()
             vault = InMemoryVaultStore()
+            #if os(macOS)
             sshSettings = InMemorySSHSettingsStore()
             sshSocket = try? VaultContainer.agentSocket()
+            #endif
         } else {
             // The shared groups exist only in a build signed with a team id (Local.xcconfig, O-18).
             let keychainGroup = Self.nonEmpty(info.object(forInfoDictionaryKey: "URKEY_KEYCHAIN_GROUP"))
             let appGroup = Self.nonEmpty(info.object(forInfoDictionaryKey: "URKEY_APP_GROUP"))
-            #if DEBUG
+            #if os(iOS)
+            let fallback = false  // iOS has no legacy keychain
+            #elseif DEBUG
             let fallback = true   // no team id: the login keychain, like the CLI (design §2.2)
             #else
             let fallback = false  // a release build never falls back
@@ -57,8 +65,10 @@ enum AppBootstrap {
             secrets = KeychainSecretStore(accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
             let directory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
             vault = FileVaultStore(directory: directory)
+            #if os(macOS)
             sshSettings = FileSSHSettingsStore(directory: directory)
             sshSocket = try? VaultContainer.agentSocket(appGroup: appGroup)
+            #endif
         }
 
         let environment = UrkeyEnvironment(
@@ -67,8 +77,9 @@ enum AppBootstrap {
 
         let app = AppModel(
             accounts: LiveAccounts(environment: environment),
-            clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(), clock: ContinuousClock()),
+            clipboard: ClipboardService(pasteboard: Self.makePasteboard(), clock: ContinuousClock()),
             tools: CoreTools(), clock: ContinuousClock(), settings: UserDefaultsSettings())
+        #if os(macOS)
         // The SSH agent (ADR 0023): the prompt, Touch ID and process lookup are the app's part.
         if let sshSocket {
             app.sshAgentSetup = SSHAgentSetup(
@@ -76,16 +87,33 @@ enum AppBootstrap {
                     settings: sshSettings, prompter: PanelSSHPrompter(), presence: TouchIDCheck(), clock: ContinuousClock()),
                 settings: sshSettings, namer: ProcessInfoNamer(), socket: sshSocket)
         }
+        #endif
         if autoLockSeconds > 0 { app.autoLockThresholdOverride = .seconds(autoLockSeconds) }
         // The AutoLock lives as long as the app model, which retains it.
+        #if os(macOS)
         _ = app.makeAutoLock(
             idle: SystemIdleSource(), events: WorkspaceLockEvents(),
             pollInterval: autoLockSeconds > 0 ? .seconds(1) : .seconds(15))
+        #else
+        // iOS shell (N4.1): the background idle source and device-lock events come with N4.2/N4.3.
+        _ = app.makeAutoLock(
+            idle: NoIdleSource(), events: NoLockEvents(),
+            pollInterval: autoLockSeconds > 0 ? .seconds(1) : .seconds(15))
+        #endif
         return app
     }
 
+    #if os(macOS)
     /// A name for this Mac to prefill the device name field.
     static var defaultDeviceName: String { Host.current().localizedName ?? "My Mac" }
+
+    private static func makePasteboard() -> any SystemPasteboard { NSPasteboardAdapter() }
+    #else
+    /// "iPhone" or "iPad" (iOS hides the user's device name from apps).
+    static var defaultDeviceName: String { DeviceWord.name }
+
+    private static func makePasteboard() -> any SystemPasteboard { ShellPasteboard() }
+    #endif
 
     private static func nonEmpty(_ value: Any?) -> String? {
         guard let text = value as? String, !text.isEmpty, !text.contains("$(") else { return nil }

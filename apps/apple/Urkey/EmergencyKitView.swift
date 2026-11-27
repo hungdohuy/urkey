@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import UrkeyAppModel
 
@@ -29,8 +31,10 @@ struct EmergencyKitView: View {
                 }
 
                 HStack {
+                    #if os(macOS)
                     Button("Save as a text file…") { saveAsText() }
                         .accessibilityIdentifier("kit.save")
+                    #endif
                     if saved { Text("Saved").font(.callout).foregroundStyle(Theme.ok) }
                 }
 
@@ -71,6 +75,7 @@ struct EmergencyKitView: View {
         }
     }
 
+    #if os(macOS)
     /// The kit as text, for printing or storing offline. The user picks the place.
     private func saveAsText() {
         let panel = NSSavePanel()
@@ -88,4 +93,5 @@ struct EmergencyKitView: View {
             saved = false
         }
     }
+    #endif
 }

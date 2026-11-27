@@ -1,10 +1,26 @@
+import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
+#if os(iOS)
+import UIKit
+#endif
+
+/// The word for this device in user-visible text: "Mac", "iPhone" or "iPad" (one constant, so the
+/// messages are not hard-coded to the Mac). Read on the main actor, where the views run.
+enum DeviceWord {
+    @MainActor static var name: String {
+        #if os(macOS)
+        "Mac"
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #endif
+    }
+}
 
 /// The words shown for an error. One generic message per failure kind: a wrong password, a wrong
 /// Secret Key and a damaged envelope all read the same (crypto §10). Never a value.
 extension UrkeyError {
-    var message: String {
+    @MainActor var message: String {
         switch self {
         case .couldNotUnlock: "Couldn't unlock. Check your master password."
         case .signInFailed: "Couldn't sign in. Check your email, Secret Key and master password."
@@ -12,8 +28,8 @@ extension UrkeyError {
         case .network: "No connection. Check your internet and try again."
         case .rateLimited: "Too many attempts. Wait a minute and try again."
         case .updateRequired: "This version of UrKey is too old. Update it to continue."
-        case .revoked: "This Mac was removed from your account."
-        case .unknownDevice: "The server doesn't recognise this Mac."
+        case .revoked: "This \(DeviceWord.name) was removed from your account."
+        case .unknownDevice: "The server doesn't recognise this \(DeviceWord.name)."
         case .server(409, "email_taken"): "That email already has an account."
         case .server: "The server refused the request. Try again in a moment."
         case .locked: "UrKey is locked."
@@ -26,24 +42,24 @@ extension UrkeyError {
 }
 
 extension FormProblem {
-    var message: String {
+    @MainActor var message: String {
         switch self {
         case .emailMissing: "Enter your email address."
         case .passwordTooShort: "Use at least 10 characters for your master password."
         case .passwordsDoNotMatch: "The two passwords don't match."
         case .secretKeyInvalid: "That Secret Key doesn't look right. Check it against your Emergency Kit."
         case .recoveryKeyMissing: "Enter your Recovery Key."
-        case .deviceNameMissing: "Give this Mac a name."
+        case .deviceNameMissing: "Give this \(DeviceWord.name) a name."
         }
     }
 }
 
 extension LockReason {
-    var message: String {
+    @MainActor var message: String {
         switch self {
         case .manual: "Locked."
         case .idle(let minutes): "Locked after \(minutes) minute\(minutes == 1 ? "" : "s") of inactivity."
-        case .sleep: "Locked when your Mac went to sleep."
+        case .sleep: "Locked when your \(DeviceWord.name) went to sleep."
         case .screenLocked: "Locked when the screen locked."
         case .userSwitch: "Locked when you switched users."
         case .keysChanged: "Your vault key was changed on another device. Unlock to continue."
@@ -52,7 +68,7 @@ extension LockReason {
 }
 
 extension SyncUIState {
-    var message: String {
+    @MainActor var message: String {
         switch self {
         case .synced: "Synced"
         case .syncing: "Syncing…"
@@ -60,7 +76,7 @@ extension SyncUIState {
         case .needsAttention(let count): "\(count) item\(count == 1 ? "" : "s") need attention"
         case .error: "Sync problem"
         case .updateRequired: "Update required to sync"
-        case .unknownDevice: "This Mac isn't known to the server"
+        case .unknownDevice: "This \(DeviceWord.name) isn't known to the server"
         }
     }
 }

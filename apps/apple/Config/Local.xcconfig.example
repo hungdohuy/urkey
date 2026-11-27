@@ -5,7 +5,12 @@
 DEVELOPMENT_TEAM = YOURTEAMID
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_IDENTITY = Apple Development
-CODE_SIGN_ENTITLEMENTS = $(SRCROOT)/Config/Urkey.team.entitlements
+CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = $(SRCROOT)/Config/Urkey.team.entitlements
 
 URKEY_KEYCHAIN_GROUP = $(AppIdentifierPrefix)dev.urkey.shared
 URKEY_APP_GROUP = $(TeamIdentifierPrefix)dev.urkey.shared
+
+// iPhone and iPad (N4, owner step O-18): iOS app group ids must start with "group." (register
+// group.dev.urkey.shared for your team). The simulator needs none of this (see Base.xcconfig).
+URKEY_KEYCHAIN_GROUP[sdk=iphoneos*] = $(AppIdentifierPrefix)dev.urkey.shared
+URKEY_APP_GROUP[sdk=iphoneos*] = group.dev.urkey.shared
