@@ -11,10 +11,25 @@ public enum UrkeyError: Error, Equatable, Sendable {
     case rateLimited
     case updateRequired
     case revoked
+    /// The server does not know this device (for example after a server restore): sign in again
+    /// without losing local data (review N-2).
+    case unknownDevice
     case server(status: Int, code: String)
     case invalid(String)
     /// A key change whose outcome could not be confirmed.
     case unconfirmed
+
+    /// Maps an HTTP failure: `426` needs an update, `429` is a rate limit, `401 device_revoked`
+    /// means this device was removed, status 0 is a network failure.
+    init(_ error: APIError) {
+        switch (error.status, error.code) {
+        case (0, _): self = .network
+        case (401, "device_revoked"): self = .revoked
+        case (426, _): self = .updateRequired
+        case (429, _): self = .rateLimited
+        default: self = .server(status: error.status, code: error.code)
+        }
+    }
 
     /// Maps a Core error code: `locked`, `decrypt`, `read_only`, `invalid: …`.
     init(_ error: CoreError) {

@@ -26,9 +26,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–3 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   for its §8.2 questions apply). **Tasks 1–4 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
    `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 4** — network + session (`HTTPTransport`, `APIClient`, `SessionManager`). No app/UI exists until task 9 (Xcode project).
+   17 tests, log-hygiene lint). **Next: task 5** — account flows + e2e harness (`AccountService`, `VaultSession`, `apple.sh e2e` against `cf dev`). No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -169,6 +169,13 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (s)** — N2 task 4: `HTTPTransport` (+ `URLSessionTransport`: ephemeral, no cache/cookies/credentials,
+  `FakeTransport`), `APIClient` (headers, origin validation, `APIError` with status + code only; challenge/refresh/logout),
+  `SessionManager` (token in memory, refresh 60 s before expiry with one shared refresh, one retry on 401, revoked /
+  unknown-device / update-required events, `drop()` on lock, a refresh finishing after a lock is discarded, best-effort
+  logout). 63 tests pass on macOS (8 repeats, no flakiness) and the iOS simulator. Found and fixed: `URL(string:)`
+  accepted `"not a url"`, so origins are now checked for http/https + host. Owner asked to keep shared code behind
+  platform-neutral abstractions for future Linux/Windows clients (design §1.1a, memory).
 - **2026-11-27 (r)** — N2 task 3: `SecretStore` (+ `InMemory`, `KeychainSecretStore` with the §2.2 attributes and a
   debug-only legacy fallback), `DeviceIdentity` (CSPRNG seed, CryptoKit Ed25519), `DeviceSigner` (signs only the four
   device labels, refuses step-up; RFC 8032 key vector), `Profile`, `FileVaultStore` (atomic, 0700/0600, versioned),

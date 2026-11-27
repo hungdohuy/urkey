@@ -61,6 +61,19 @@ Errors that reach the UI are one enum, `UrkeyError` (`locked`, `couldNotUnlock`,
 `CoreError.code == "decrypt"` maps to `couldNotUnlock` everywhere (one message for wrong password,
 wrong Secret Key, damaged envelope).
 
+### 1.1a Portability (owner request, 2026-11-27)
+
+The owner may build Linux and Windows clients later. UrkeyKit therefore keeps every platform
+dependency behind a small protocol: `SecretStore` (Keychain here; Secret Service or DPAPI there),
+`VaultStore`, `HTTPTransport`, the clock, and later the clipboard and idle/lock event sources. Rules
+that stay in the Rust `client-core`, not in Swift: key hierarchy, records, sync, conflicts. A
+Linux/Windows client would reuse `client-core` directly and re-implement these protocols; this
+document's flows (§4) are the reference for it. Apple types (Keychain, CryptoKit, AppKit) must not
+appear in a shared protocol's signature. Not built now.
+
+**App Transport Security (task 9):** the app's `Info.plist` must allow `http://localhost` (and
+the local network) for development against `cf dev`; production origins are `https` only.
+
 ### 1.2 Concurrency model (Swift 6 strict concurrency)
 
 | Isolation | Who | Why |
@@ -563,7 +576,7 @@ rate-limited (10/hour/IP); `e2e:server` wipes state per run.
 | 1 ✅ | **Byte-typed secrets in `apple-ffi`** (§1.4): `Vec<u8>` inputs, `CreatedAccount` / `PreparedLogin` records, `assert_not_debug!` | `crates/apple-ffi/src/lib.rs`, `apps/apple/UrkeyCore/Tests/…`, `apps/apple/UrkeyCore/Sources/UrkeyCore/*.swift` | `cargo test -p apple-ffi`, clippy, `scripts/apple.sh test` green; no `String` parameter for a secret in `apple-ffi`; web tests untouched |
 | 2 ✅ | **UrkeyKit skeleton + CoreActor**: `Package.swift` (Swift 6, macOS/iOS 26, depends on `../UrkeyCore`), `SecretBytes`, `B64URL`, `Environment`, `ManualClock`, Core models, `CoreActor` with the serial executor, `apple.sh` runs its tests + lint | `apps/apple/UrkeyKit/**`, `scripts/apple.sh` | tests of §6.1 rows 1–2 pass on macOS and the iOS simulator; lint rule active |
 | 3 ✅ | **Storage + device key**: `SecretStore` (Keychain with §2.2 attributes, DEBUG legacy fallback, in-memory), `DeviceIdentity`, `DeviceSigner`, `FileVaultStore`, container locator | `UrkeyKit/Sources/UrkeyKit/{Storage,Device}/*` + tests | §6.1 rows 3–5 pass; attribute test passes on the iOS simulator |
-| 4 | **Network + session**: `HTTPTransport`, `URLSessionTransport` (ephemeral, no cache/cookies, 60 s), `APIClient`, `SessionManager`, `FakeTransport` | `UrkeyKit/Sources/UrkeyKit/Network/*`, `Session/*` + tests | §6.1 `SessionManager` row passes |
+| 4 ✅ | **Network + session**: `HTTPTransport`, `URLSessionTransport` (ephemeral, no cache/cookies, 60 s), `APIClient`, `SessionManager`, `FakeTransport` | `UrkeyKit/Sources/UrkeyKit/Network/*`, `Session/*` + tests | §6.1 `SessionManager` row passes |
 | 5 | **Account flows + e2e harness**: `AccountService` (create, sign-in, recovery), `VaultSession` (unlock, lock, sign-out, revoked handling), `apple.sh e2e` | `UrkeyKit/Sources/UrkeyKit/Account/*`, `Tests/UrkeyE2ETests`, `scripts/apple.sh` | unit tests for each flow; `scripts/apple.sh e2e` passes create → sign-in on a 2nd device → revoke |
 | 6 | **Sync + key changes**: `SyncEngine` (§4.6–4.7, 4.10), `keyChange`/step-up, password / Secret Key / Recovery Key / vault key, devices list/rename/revoke, export/restore | `UrkeyKit/Sources/UrkeyKit/{Sync,Account}/*` + tests | §6.1 `SyncEngine`, `keyChange` rows pass; full e2e scenario (§6.3) passes |
 | 7 | **AutoLock + Clipboard** with AppKit adapters (`#if os(macOS)`) | `UrkeyKit/Sources/UrkeyKit/{Lock,Clipboard}/*` + tests | §6.1 rows pass; adapters compile for macOS, no-op stubs for iOS |
