@@ -60,7 +60,6 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | O-9 | Arrange the independent security review | Required before real credentials (M2) | crypto spec §13, threat model §6/§9a |
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
-| O-20 | Approve macOS UI automation once and run `scripts/apple.sh uitest` (the create → lock → unlock UI test has never run: macOS needs a system authentication for UI testing, which I cannot give) | Closes the task 9 UI-test criterion | `apps/apple/UrkeyUITests` |
 | O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
@@ -170,6 +169,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (y)** — Owner enabled macOS Developer Mode (`sudo DevToolsSecurity -enable`); `scripts/apple.sh uitest` now
+  runs the UI test for real and it passes. The script shows each test's result (a quiet run could not tell a skipped test from a
+  passed one). Task 9 criterion met.
 - **2026-11-27 (x)** — N2 task 9: `Urkey.xcodeproj` (hand-written, `objectVersion 77`, folder-synchronized groups; targets
   Urkey / UrkeyTests / UrkeyUITests; local package UrkeyKit), `Config/` (Base.xcconfig, entitlements, Info.plist with ATS for
   localhost, `Local.xcconfig.example` for a team id), SwiftUI shell (`Theme` from the web tokens, welcome, create, sign-in,
@@ -177,7 +179,7 @@ Newest first. One short entry per session: what changed, where it stopped.
   test mode. Debug and Release build ad-hoc signed; the Release binary has no test-mode switch. App-hosted Keychain tests: 2
   skip (need a team id), 2 pass (plain `-34018` error; the debug legacy-keychain fallback really writes/replaces/deletes
   in the login keychain from the sandboxed app and leaves nothing). Screens verified visually via an offscreen render test
-  (16 PNGs). **Not run:** the UI test (needs O-20). Renamed `UrkeyKit.Environment` to `UrkeyEnvironment` (clash with
+  (16 PNGs). **UI test:** after the owner enabled macOS Developer Mode it ran and passes (create, kit, ⌘L, wrong password refused, unlock; 17 s, real Worker). Renamed `UrkeyKit.Environment` to `UrkeyEnvironment` (clash with
   SwiftUI). **Finding:** the Playwright web e2e (`vault.spec.ts`) leaves `dev.urkey` Keychain items for its temp CLI profile
   on macOS; I removed the 6 items my runs left, the spec itself still needs a cleanup (`urk forget`).
 - **2026-11-27 (w)** — N2 task 8: `UrkeyAppModel` target (Observation only, no SwiftUI): `AppModel` (phases, sync state,
