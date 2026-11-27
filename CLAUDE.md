@@ -82,7 +82,7 @@ Never silently change an accepted ADR — propose a superseding one.
 
 ```text
 apps/web/              React + TS PWA (Vite)
-apps/apple/            V1.1 native macOS + iOS apps (ADR 0020); so far the UrkeyCore Swift package
+apps/apple/            V1.1 native macOS + iOS apps (ADR 0020); so far the UrkeyCore and UrkeyKit Swift packages
 crates/crypto-core/    KDF, AEAD, envelopes — no I/O, no workspace deps
 crates/vault-core/     items, TOTP, generator, SSH key parsing
 crates/sync-core/      sync state machine (storage/HTTP injected)
@@ -159,7 +159,8 @@ cargo run -p urkey-cli -- --version   # the `urk` binary
 
 # Apple (macOS only, full Xcode; ADR 0019/0020)
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
-scripts/apple.sh test [--debug]    # build, then Swift package tests on macOS + an iOS simulator
+scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit) on macOS + an iOS simulator
+scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume

@@ -1,0 +1,60 @@
+import Foundation
+
+/// A clock that only moves when a test calls `advance(by:)`. Used for auto-lock, clipboard
+/// clearing and session timing tests, so none of them wait in real time.
+public final class ManualClock: Clock, @unchecked Sendable {
+    public struct Instant: InstantProtocol {
+        public var offset: Duration
+        public init(offset: Duration) { self.offset = offset }
+        public func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        public func duration(to other: Instant) -> Duration { other.offset - offset }
+        public static func < (a: Instant, b: Instant) -> Bool { a.offset < b.offset }
+    }
+
+    private struct Waiter {
+        let deadline: Instant
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private let lock = NSLock()
+    private var current = Instant(offset: .zero)
+    private var waiters: [UInt64: Waiter] = [:]
+    private var nextID: UInt64 = 0
+
+    public init() {}
+
+    public var now: Instant { lock.withLock { current } }
+    public var minimumResolution: Duration { .nanoseconds(1) }
+
+    public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
+        try Task.checkCancellation()
+        let id = lock.withLock { () -> UInt64 in
+            nextID += 1
+            return nextID
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, any Error>) in
+                let due = lock.withLock { () -> Bool in
+                    if deadline <= current { return true }
+                    waiters[id] = Waiter(deadline: deadline, continuation: c)
+                    return false
+                }
+                if due { c.resume() }
+            }
+        } onCancel: {
+            let waiter = lock.withLock { waiters.removeValue(forKey: id) }
+            waiter?.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Moves time forward and wakes every sleeper whose deadline has passed, earliest first.
+    public func advance(by duration: Duration) {
+        let due = lock.withLock { () -> [Waiter] in
+            current = current.advanced(by: duration)
+            let ready = waiters.filter { $0.value.deadline <= current }
+            for key in ready.keys { waiters.removeValue(forKey: key) }
+            return ready.values.sorted { $0.deadline < $1.deadline }
+        }
+        for waiter in due { waiter.continuation.resume() }
+    }
+}

@@ -26,8 +26,10 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Task 1 ✅** (`apple-ffi` secrets as bytes; typed `CreatedAccount` /
-   `PreparedLogin`). **Next: task 2** — `UrkeyKit` package skeleton + `CoreActor` (`apps/apple/UrkeyKit`).
+   for its §8.2 questions apply). **Tasks 1–2 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
+   17 tests, log-hygiene lint). **Next: task 3** — storage + device key (`SecretStore`/Keychain, `DeviceIdentity`,
+   `DeviceSigner`, `FileVaultStore`). No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -168,6 +170,11 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (q)** — N2 task 2: `apps/apple/UrkeyKit` (Swift 6 strict concurrency, no warnings): `SecretBytes` (wiped in
+  `deinit`, no printable content), `B64URL`, `JSONValue`, `ManualClock`, `Environment`, `UrkeyError`, Core models decoded
+  from real-Core JSON, `CoreActor` (own `DispatchSerialQueue`, saves sync state after each mutation, `lockEpoch`),
+  `VaultStore`/`InMemoryVaultStore`. 17 tests pass on macOS and the iOS simulator; `scripts/apple.sh lint` bans
+  print-like calls (proved against a planted `print`). Owner asked for no UI before task 9: kept the design's order.
 - **2026-11-27 (p)** — Owner approved the N2 design (O-19) with its defaults. Task 1 done: every secret input of
   `apple-ffi` is `Vec<u8>` (`Data`), account creation and sign-in return the Secret Key as bytes in typed records;
   Rust (4) and Swift (5) tests pass, Swift on macOS + iOS simulator; `cargo deny` ok. R-MAC-2 evidence noted in `v1.1.md`.

@@ -2,8 +2,9 @@
 # urkey Apple builds (macOS only; ADR 0019, ADR 0020).
 #
 #   scripts/apple.sh build [--debug]   Rust core → UrkeyFFI.xcframework + generated Swift bindings
-#   scripts/apple.sh test  [--debug]   build, then run the Swift package tests on macOS and on an
-#                                      iOS simulator
+#   scripts/apple.sh test  [--debug]   build, lint, then run the tests of every Swift package
+#                                      (UrkeyCore, UrkeyKit) on macOS and on an iOS simulator
+#   scripts/apple.sh lint              log hygiene: no print/dump/NSLog in Sources (CLAUDE.md)
 #
 # Output (git-ignored): apps/apple/UrkeyCore/Frameworks/UrkeyFFI.xcframework and
 # apps/apple/UrkeyCore/Sources/UrkeyCore/Generated/urkey_ffi.swift.
@@ -89,16 +90,36 @@ for runtime, devs in json.load(sys.stdin)["devices"].items():
 sys.exit(1)'
 }
 
+# Log hygiene (CLAUDE.md security rules, design §6.1): nothing in a package's Sources may print.
+# Generated bindings are skipped. Item values must never reach a log, and the simplest rule that
+# guarantees it is that Sources contain no print-like call at all.
+cmd_lint() {
+  step "Swift log hygiene"
+  local hits
+  hits=$(grep -rnE '(^|[^A-Za-z0-9_.])(print|debugPrint|dump|NSLog)\(' \
+    "$ROOT"/apps/apple/*/Sources --include='*.swift' | grep -v '/Generated/' || true)
+  if [[ -n "$hits" ]]; then
+    printf '%s\n' "$hits" >&2
+    die "print/debugPrint/dump/NSLog is not allowed in Sources (use no logging, or an os.Logger with public codes only)"
+  fi
+  ok "no print-like calls in Sources"
+}
+
+PACKAGES=(UrkeyCore UrkeyKit)
+
 cmd_test() {
   cmd_build
-  step "Swift package tests on macOS"
-  (cd "$PKG" && swift test) || die "macOS Swift tests failed"
-  step "Swift package tests on the iOS simulator"
-  local sim
+  cmd_lint
+  local sim pkg
   sim=$(simulator_id) || die "no iPhone simulator available (Xcode › Settings › Components)"
-  (cd "$PKG" && xcodebuild test -quiet -scheme UrkeyCore -destination "id=$sim" \
-    -derivedDataPath "$ROOT/target/apple/DerivedData") || die "iOS simulator tests failed"
-  ok "Swift tests passed on macOS and the iOS simulator"
+  for pkg in "${PACKAGES[@]}"; do
+    step "$pkg tests on macOS"
+    (cd "$ROOT/apps/apple/$pkg" && swift test) || die "$pkg: macOS Swift tests failed"
+    step "$pkg tests on the iOS simulator"
+    (cd "$ROOT/apps/apple/$pkg" && xcodebuild test -quiet -scheme "$pkg" -destination "id=$sim" \
+      -derivedDataPath "$ROOT/target/apple/DerivedData-$pkg") || die "$pkg: iOS simulator tests failed"
+  done
+  ok "Swift tests passed on macOS and the iOS simulator (${PACKAGES[*]})"
 }
 
 PROFILE=release
@@ -112,6 +133,7 @@ for a in "$@"; do
 done
 case "$cmd" in
   build) cmd_build ;;
+  lint) cmd_lint ;;
   test) cmd_test ;;
-  *) sed -n '2,11p' "$0"; exit 1 ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
 esac
