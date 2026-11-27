@@ -50,17 +50,31 @@ struct GeneralTab: View {
     @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
 
     #if os(macOS)
+    private static let autoLockTitle = "Lock after"
+    #else
+    private static let autoLockTitle = "Lock after leaving the app"
+    #endif
+
+    #if os(macOS)
     private static var autoLockNote: String { "UrKey also locks when your \(DeviceWord.name) sleeps, the screen locks or you switch users." }
     #else
     private static var autoLockNote: String { "UrKey also locks when the screen locks." }
     #endif
 
+    private static func autoLockLabel(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: "Immediately"
+        case 60: "1 hour"
+        default: "\(minutes) minute\(minutes == 1 ? "" : "s")"
+        }
+    }
+
     var body: some View {
         Form {
             if let model = SettingsModel(app: app) {
-                Picker("Lock after", selection: Binding(get: { model.autoLockMinutes }, set: { model.setAutoLockMinutes($0) })) {
+                Picker(Self.autoLockTitle, selection: Binding(get: { model.autoLockMinutes }, set: { model.setAutoLockMinutes($0) })) {
                     ForEach(SettingsModel.autoLockChoices, id: \.self) { minutes in
-                        Text(minutes == 60 ? "1 hour" : "\(minutes) minute\(minutes == 1 ? "" : "s")").tag(minutes)
+                        Text(Self.autoLockLabel(minutes)).tag(minutes)
                     }
                 }
                 .accessibilityIdentifier("settings.autolock")

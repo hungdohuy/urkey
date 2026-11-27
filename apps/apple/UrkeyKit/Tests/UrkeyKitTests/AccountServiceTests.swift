@@ -227,6 +227,7 @@ func aRefusedCreationLeavesNothingBehind(status: Int, code: String, expected: Ur
     await #expect(throws: UrkeyError.revoked) { try await first.refreshAccount() }
     #expect(await first.handleRevoked() == 0)
     #expect(await first.isUnlocked == false)
+    #expect(try a.vault.readProfile()?.revoked == true)   // persisted for the AutoFill extension
     try await first.removeLocalAccount()
     let leftover = try a.vault.readProfile()
     #expect(a.secrets.names.isEmpty && leftover == nil)

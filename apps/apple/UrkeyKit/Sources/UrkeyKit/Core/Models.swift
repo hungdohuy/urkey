@@ -49,6 +49,28 @@ public struct EditableItem: Codable, Sendable, Equatable {
     }
 }
 
+/// How well a login's site matches the requested one.
+public enum AutofillRank: String, Codable, Sendable, Equatable {
+    case exact
+    case sameSite = "same_site"
+}
+
+/// One login offered to AutoFill. No concealed value: the password is released by `reveal`.
+public struct AutofillCandidate: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var title: String
+    public var username: String
+    public var rank: AutofillRank
+    public var host: String
+}
+
+/// One login for the system Quick fill list: where it works and who it is for. No secret.
+public struct CredentialIdentity: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var hosts: [String]
+    public var username: String
+}
+
 /// Counts for the sync indicator.
 public struct SyncCounts: Codable, Sendable, Equatable {
     public var pending: Int

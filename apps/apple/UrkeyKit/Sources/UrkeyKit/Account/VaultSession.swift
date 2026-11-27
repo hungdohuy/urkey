@@ -127,6 +127,9 @@ public actor VaultSession {
     public func handleRevoked() async -> Int {
         await core.lock()
         await session.drop()
+        // Persisted for the AutoFill extension (ios-app.md §6.6); best effort, the screen shows anyway.
+        profile.revoked = true
+        try? environment.vault.writeProfile(profile)
         return (try? await core.status().pending) ?? 0
     }
 

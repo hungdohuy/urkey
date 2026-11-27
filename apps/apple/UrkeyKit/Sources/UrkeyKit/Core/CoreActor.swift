@@ -144,6 +144,19 @@ public actor CoreActor {
         return try decode(TotpCode.self, try call { try core.totp(id: id, unixSeconds: seconds) })
     }
 
+    // MARK: AutoFill (ios-app.md §6, ADR 0022)
+
+    /// Ranked logins for the requested sites (exact host first, then same registrable domain).
+    /// Never holds a concealed value; `reveal` releases one.
+    public func autofillCandidates(_ servicesJson: String) throws -> [AutofillCandidate] {
+        try decode([AutofillCandidate].self, try call { try core.autofillCandidates(servicesJson: servicesJson) })
+    }
+
+    /// Service and username of each login that qualifies for Quick fill; nothing else.
+    public func credentialIdentities() throws -> [CredentialIdentity] {
+        try decode([CredentialIdentity].self, try call { try core.credentialIdentities() })
+    }
+
     // MARK: sync
 
     public func status() throws -> SyncCounts {

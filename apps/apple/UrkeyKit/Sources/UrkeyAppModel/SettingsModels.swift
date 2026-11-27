@@ -7,8 +7,18 @@ import UrkeyKit
 @MainActor
 @Observable
 public final class SettingsModel {
-    /// The idle times offered for auto-lock, in minutes (design §4.12).
-    public static let autoLockChoices = [1, 5, 10, 30, 60]
+    /// The idle times offered on the Mac, in minutes (design §4.12).
+    public nonisolated static let macAutoLockChoices = [1, 5, 10, 30, 60]
+    /// The times offered on iOS, in minutes after the app goes to the background; 0 is "Immediately"
+    /// (ios-app.md §5.3, Q-N4-2).
+    public nonisolated static let iOSAutoLockChoices = [0, 1, 5, 15, 60]
+    #if os(iOS)
+    public nonisolated static let autoLockChoices = iOSAutoLockChoices
+    public nonisolated static let defaultAutoLockMinutes = 5
+    #else
+    public nonisolated static let autoLockChoices = macAutoLockChoices
+    public nonisolated static let defaultAutoLockMinutes = 10
+    #endif
 
     public private(set) var isBusy = false
     public private(set) var error: UrkeyError?

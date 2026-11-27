@@ -61,6 +61,10 @@ extension LockReason {
         case .idle(let minutes): "Locked after \(minutes) minute\(minutes == 1 ? "" : "s") of inactivity."
         case .sleep: "Locked when your \(DeviceWord.name) went to sleep."
         case .screenLocked: "Locked when the screen locked."
+        case .background(let minutes):
+            minutes == 0
+                ? "Locked when you left UrKey."
+                : "Locked after \(minutes) minute\(minutes == 1 ? "" : "s") in the background."
         case .userSwitch: "Locked when you switched users."
         case .keysChanged: "Your vault key was changed on another device. Unlock to continue."
         }

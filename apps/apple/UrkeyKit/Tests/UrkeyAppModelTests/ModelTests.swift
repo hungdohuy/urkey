@@ -360,9 +360,9 @@ import Testing
     let h = await Harness.unlocked()
     let autoLock = h.app.makeAutoLock(idle: h.idle, events: h.events)
     let settings = try #require(SettingsModel(app: h.app))
-    #expect(settings.autoLockMinutes == 10)
+    #expect(settings.autoLockMinutes == SettingsModel.defaultAutoLockMinutes)
     settings.setAutoLockMinutes(7)   // not offered: ignored
-    #expect(h.settings.autoLockMinutes == 10)
+    #expect(h.settings.autoLockMinutes == SettingsModel.defaultAutoLockMinutes)
     settings.setAutoLockMinutes(5)
     #expect(h.settings.autoLockMinutes == 5)
 

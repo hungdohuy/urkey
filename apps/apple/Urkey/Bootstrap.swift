@@ -11,7 +11,7 @@ final class UserDefaultsSettings: SettingsStore {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     var autoLockMinutes: Int {
-        get { defaults.object(forKey: "autoLockMinutes") as? Int ?? 10 }
+        get { defaults.object(forKey: "autoLockMinutes") as? Int ?? SettingsModel.defaultAutoLockMinutes }
         set { defaults.set(newValue, forKey: "autoLockMinutes") }
     }
 }
@@ -73,7 +73,7 @@ enum AppBootstrap {
 
         let environment = UrkeyEnvironment(
             secrets: secrets, vault: vault, transport: URLSessionTransport(), apiOrigin: origin,
-            clientVersion: version, fastKDF: testMode)
+            clientVersion: version, platform: Self.clientPlatform, fastKDF: testMode)
 
         let app = AppModel(
             accounts: LiveAccounts(environment: environment),
@@ -95,9 +95,9 @@ enum AppBootstrap {
             idle: SystemIdleSource(), events: WorkspaceLockEvents(),
             pollInterval: autoLockSeconds > 0 ? .seconds(1) : .seconds(15))
         #else
-        // iOS shell (N4.1): the background idle source and device-lock events come with N4.2/N4.3.
+        // Background time as idle time, and the device lock (R-IOS-6); the scene forwards both.
         _ = app.makeAutoLock(
-            idle: NoIdleSource(), events: NoLockEvents(),
+            idle: IOSLockWiring.idle, events: IOSLockWiring.events,
             pollInterval: autoLockSeconds > 0 ? .seconds(1) : .seconds(15))
         #endif
         return app
@@ -108,11 +108,17 @@ enum AppBootstrap {
     static var defaultDeviceName: String { Host.current().localizedName ?? "My Mac" }
 
     private static func makePasteboard() -> any SystemPasteboard { NSPasteboardAdapter() }
+
+    /// The default `macos-app`.
+    private static var clientPlatform: String { APIClient.platform }
     #else
     /// "iPhone" or "iPad" (iOS hides the user's device name from apps).
     static var defaultDeviceName: String { DeviceWord.name }
 
-    private static func makePasteboard() -> any SystemPasteboard { ShellPasteboard() }
+    private static func makePasteboard() -> any SystemPasteboard { UIPasteboardAdapter() }
+
+    /// The `Urkey-Client` platform of this app (the server accepts `[a-z0-9-]{1,32}`).
+    private static var clientPlatform: String { "ios-app" }
     #endif
 
     private static func nonEmpty(_ value: Any?) -> String? {

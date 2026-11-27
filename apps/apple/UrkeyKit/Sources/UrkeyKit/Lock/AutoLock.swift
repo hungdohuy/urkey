@@ -7,6 +7,8 @@ public enum LockReason: Sendable, Equatable {
     case sleep
     case screenLocked
     case userSwitch
+    /// iOS: the app stayed in the background for `minutes` (0 = "Immediately", ios-app.md §5.3).
+    case background(minutes: Int)
     /// Another device rotated the vault key: unlock to continue (sync.md §8.4). Not an auto-lock
     /// trigger; the app model uses it for the lock screen.
     case keysChanged
@@ -20,8 +22,17 @@ public enum LockEvent: Sendable, Equatable {
 }
 
 /// How long the user has been away from the keyboard and mouse, system-wide.
+///
+/// A negative value means the user is present right now and never counts as idle, even against a
+/// zero threshold (`BackgroundIdleSource` returns it while the app is in the foreground).
 public protocol IdleSource: Sendable {
     func secondsSinceLastInput() -> TimeInterval
+    /// The reason shown on the lock screen when this source's idle time reaches the threshold.
+    func lockReason(minutes: Int) -> LockReason
+}
+
+extension IdleSource {
+    public func lockReason(minutes: Int) -> LockReason { .idle(minutes: minutes) }
 }
 
 /// A stream of system events that lock the vault (sleep, screen lock, fast user switching).
@@ -69,7 +80,7 @@ public final class AutoLock {
             while !Task.isCancelled {
                 do { try await clock.sleep(for: pollInterval) } catch { return }
                 guard let self else { return }
-                if self.idleThresholdReached() { return self.fire(.idle(minutes: self.thresholdMinutes)) }
+                if self.idleThresholdReached() { return self.fire(self.idleReason()) }
             }
         }
         eventsTask = Task { [weak self, events] in
@@ -85,6 +96,13 @@ public final class AutoLock {
         }
     }
 
+    /// Runs one idle check at once (iOS: the app returned to the foreground or just left it, so
+    /// the vault never shows for a poll interval). Does nothing unless watching.
+    public func checkNow() {
+        guard isRunning, idleThresholdReached() else { return }
+        fire(idleReason())
+    }
+
     /// Stops watching (call when locking for any other reason).
     public func stop() {
         idleTask?.cancel()
@@ -97,6 +115,8 @@ public final class AutoLock {
     public func setThreshold(_ threshold: Duration) { self.threshold = threshold }
 
     private var thresholdMinutes: Int { Int(threshold.components.seconds / 60) }
+
+    private func idleReason() -> LockReason { idle.lockReason(minutes: thresholdMinutes) }
 
     private func idleThresholdReached() -> Bool {
         Duration.seconds(idle.secondsSinceLastInput()) >= threshold

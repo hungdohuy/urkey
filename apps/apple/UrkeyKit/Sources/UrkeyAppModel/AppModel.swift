@@ -44,7 +44,7 @@ public protocol SettingsStore: AnyObject {
 }
 
 public final class InMemorySettings: SettingsStore {
-    public var autoLockMinutes = 10
+    public var autoLockMinutes = SettingsModel.defaultAutoLockMinutes
     public init() {}
 }
 
@@ -289,6 +289,9 @@ public final class AppModel {
         self.autoLock = autoLock
         return autoLock
     }
+
+    /// Runs one idle check at once (iOS: the scene went to the background or came back).
+    public func checkAutoLockNow() { autoLock?.checkNow() }
 
     private var autoLockThreshold: Duration { autoLockThresholdOverride ?? .seconds(settings.autoLockMinutes * 60) }
 
