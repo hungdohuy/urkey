@@ -18,7 +18,7 @@ struct ItemDetailView: View {
                 VStack(alignment: .leading, spacing: Theme.space4) {
                     header(item)
                     if let error = detail.error { Banner(kind: .error, text: error.message) }
-                    if !item.editable { Banner(kind: .warning, text: "This item was made by a newer version of urkey. Update to edit it.") }
+                    if !item.editable { Banner(kind: .warning, text: "This item was made by a newer version of UrKey. Update to edit it.") }
                     switch ItemKind(item.type) {
                     case .login: loginFields(item)
                     case .ssh: sshFields(item)

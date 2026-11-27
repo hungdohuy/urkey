@@ -231,7 +231,7 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
         </Menu.Root>
       </header>
       {summary?.conflict === true && <Banner tone="warn">This item was edited on two devices. Resolve it under Needs attention.</Banner>}
-      {item.editable !== true && <Banner tone="info">This item was made by a newer version of urkey. Update to edit it.</Banner>}
+      {item.editable !== true && <Banner tone="info">This item was made by a newer version of UrKey. Update to edit it.</Banner>}
       {summary?.pending === true && <span className={s.meta}>Not synced yet</span>}
 
       <div className={s.fields}>

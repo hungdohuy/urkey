@@ -395,7 +395,7 @@ function AboutTab() {
   }, []);
   return (
     <div className={s.section}>
-      <p style={{ margin: 0 }}>urkey web {__APP_VERSION__}</p>
+      <p style={{ margin: 0 }}>UrKey web {__APP_VERSION__}</p>
       <p className={s.meta} style={{ margin: 0 }}>
         Release hash: <span className={css.mono} data-testid="release-hash">{release}</span> — compare it with the published hash of this release.
       </p>
@@ -408,7 +408,7 @@ function AboutTab() {
       <Button className={css.danger} onClick={() => setForget(true)}>
         Sign out and remove data from this device
       </Button>
-      <Modal open={forget} onOpenChange={setForget} title="Remove urkey from this device?" description="Encrypted data and keys stored in this browser are deleted. Unsynced changes are lost. Your account and other devices are not affected.">
+      <Modal open={forget} onOpenChange={setForget} title="Remove UrKey from this device?" description="Encrypted data and keys stored in this browser are deleted. Unsynced changes are lost. Your account and other devices are not affected.">
         <Actions>
           <Button onClick={() => setForget(false)}>Cancel</Button>
           <Button variant="primary" onClick={() => void call("forget", undefined)}>

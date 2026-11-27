@@ -1,31 +1,38 @@
-/* urkey UI design tokens (docs/ux/design-principles.md §3.2). Original palette. */
+/* UrKey UI design tokens (docs/ux/design-principles.md §3.2). Palette from the UrKey logo (docs/ux/brand). */
 :root {
-  --surface-0: #f6f7f8;
+  --surface-0: #f3f6fc;
   --surface-1: #ffffff;
   --surface-2: #ffffff;
-  --border: #dde1e5;
+  --border: #d8dfee;
 
-  --text-1: #15191d;
-  --text-2: #4b5560;
-  --text-3: #646e79;
+  --text-1: #0a1130;
+  --text-2: #434e78;
+  --text-3: #5c6890;
 
-  --accent: #0f6e6a;
-  --accent-hover: #0b5753;
+  --accent: #1756e6;
+  --accent-hover: #1145c4;
   --accent-text: #ffffff;
 
-  --ok: #1d7a3e;
-  --ok-bg: #e5f4ea;
-  --warn: #8a5a00;
-  --warn-bg: #fdf1dc;
-  --danger: #b42318;
-  --danger-bg: #fdecea;
-  --info: #1d5fa8;
-  --info-bg: #e6effa;
+  --ok: #12763f;
+  --ok-bg: #e3f4ea;
+  --warn: #8a5700;
+  --warn-bg: #fdf1da;
+  --danger: #c1252c;
+  --danger-bg: #fdecec;
+  --info: #1756e6;
+  --info-bg: #e7eefe;
 
-  --type-login: #0f6e6a;
-  --type-note: #9a6200;
-  --type-ssh: #6b3fb8;
-  --type-unknown: #6f7a85;
+  --type-login: #1756e6;
+  --type-note: #9a5f00;
+  --type-ssh: #6a3cc8;
+  --type-unknown: #6b7795;
+
+  /* Brand (logo): the shield gradient and the navy it sits on. Decoration only, never text on white. */
+  --brand-1: #22d3ff;
+  --brand-2: #1a7bff;
+  --brand-3: #2a3fe0;
+  --brand-ink: #070b22;
+  --brand-gradient: linear-gradient(135deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));
 
   --space-1: 4px;
   --space-2: 8px;
@@ -58,54 +65,54 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --surface-0: #0f1215;
-    --surface-1: #161a1e;
-    --surface-2: #1d2227;
-    --border: #2b3238;
-    --text-1: #eef1f3;
-    --text-2: #b3bcc4;
-    --text-3: #8b959e;
-    --accent: #3cbfb6;
-    --accent-hover: #5fd0c8;
-    --accent-text: #06201e;
-    --ok: #5cc98a;
-    --ok-bg: #12301f;
-    --warn: #e6b450;
-    --warn-bg: #33270f;
-    --danger: #f2877d;
-    --danger-bg: #3a1714;
-    --info: #7fb2ec;
-    --info-bg: #13263b;
-    --type-login: #3cbfb6;
-    --type-note: #e6b450;
-    --type-ssh: #b195ec;
-    --type-unknown: #8b959e;
+    --surface-0: #070b22;
+    --surface-1: #0c1332;
+    --surface-2: #131b42;
+    --border: #25305c;
+    --text-1: #eef3ff;
+    --text-2: #aab6d8;
+    --text-3: #8693bb;
+    --accent: #2cc5ff;
+    --accent-hover: #62d6ff;
+    --accent-text: #03122e;
+    --ok: #4fd08c;
+    --ok-bg: #0e2d1e;
+    --warn: #f2b94b;
+    --warn-bg: #33270c;
+    --danger: #ff8e8a;
+    --danger-bg: #3a1518;
+    --info: #2cc5ff;
+    --info-bg: #0e2347;
+    --type-login: #2cc5ff;
+    --type-note: #f2b94b;
+    --type-ssh: #b89bff;
+    --type-unknown: #8d99be;
   }
 }
 
 :root[data-theme="dark"] {
-  --surface-0: #0f1215;
-  --surface-1: #161a1e;
-  --surface-2: #1d2227;
-  --border: #2b3238;
-  --text-1: #eef1f3;
-  --text-2: #b3bcc4;
-  --text-3: #8b959e;
-  --accent: #3cbfb6;
-  --accent-hover: #5fd0c8;
-  --accent-text: #06201e;
-  --ok: #5cc98a;
-  --ok-bg: #12301f;
-  --warn: #e6b450;
-  --warn-bg: #33270f;
-  --danger: #f2877d;
-  --danger-bg: #3a1714;
-  --info: #7fb2ec;
-  --info-bg: #13263b;
-  --type-login: #3cbfb6;
-  --type-note: #e6b450;
-  --type-ssh: #b195ec;
-  --type-unknown: #8b959e;
+  --surface-0: #070b22;
+  --surface-1: #0c1332;
+  --surface-2: #131b42;
+  --border: #25305c;
+  --text-1: #eef3ff;
+  --text-2: #aab6d8;
+  --text-3: #8693bb;
+  --accent: #2cc5ff;
+  --accent-hover: #62d6ff;
+  --accent-text: #03122e;
+  --ok: #4fd08c;
+  --ok-bg: #0e2d1e;
+  --warn: #f2b94b;
+  --warn-bg: #33270c;
+  --danger: #ff8e8a;
+  --danger-bg: #3a1518;
+  --info: #2cc5ff;
+  --info-bg: #0e2347;
+  --type-login: #2cc5ff;
+  --type-note: #f2b94b;
+  --type-ssh: #b89bff;
+  --type-unknown: #8d99be;
 }
 
 @media (prefers-reduced-motion: reduce) {

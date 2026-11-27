@@ -8,8 +8,8 @@ struct LockView: View {
 
     var body: some View {
         VStack(spacing: Theme.space4) {
-            Image(systemName: "lock.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
-            Text("urkey is locked").font(.title2.weight(.semibold)).accessibilityIdentifier("lock.title")
+            BrandMark(size: 64)
+            Text("UrKey is locked").font(.title2.weight(.semibold)).accessibilityIdentifier("lock.title")
             if let reason = model.reason {
                 Text(reason.message).font(.callout).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
             }

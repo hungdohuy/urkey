@@ -1,8 +1,8 @@
 /** Welcome, account creation with the Emergency Kit, sign-in and recovery (ux/screens.md §3.1–3.5). */
-import { LoaderCircle, Printer, ShieldCheck } from "lucide-react";
+import { LoaderCircle, Printer } from "lucide-react";
 import { useState } from "react";
 import { errorText, useApp } from "../app/context";
-import { Actions, Banner, Button, PasswordField, StrengthMeter, TextField, estimateStrength } from "../ui/kit";
+import { Actions, Banner, BrandMark, Button, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
 import s from "./screens.module.css";
 
 function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
@@ -10,7 +10,7 @@ function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }
     <main className={s.center}>
       <div className={`${s.card} ${wide === true ? s.wide : ""}`}>
         <div className={s.brand}>
-          <ShieldCheck size={22} aria-hidden="true" /> urkey
+          <BrandMark size={32} /> <Wordmark />
         </div>
         {children}
       </div>
@@ -33,7 +33,7 @@ export function Welcome() {
   return (
     <Shell>
       <h1 className={s.title}>Your passwords, encrypted on your devices</h1>
-      <p className={s.lead}>urkey encrypts everything before it leaves this device. The server only stores data it can't read.</p>
+      <p className={s.lead}>UrKey encrypts everything before it leaves this device. The server only stores data it can't read.</p>
       <div className={s.choices}>
         <Button variant="primary" onClick={() => setMode("create")}>
           Create a new vault
@@ -50,7 +50,7 @@ export function Welcome() {
 export function EmergencyKit({ email, secretKey, recoveryKey, server }: { email: string; secretKey?: string; recoveryKey?: string; server: string }) {
   return (
     <section className={s.kit} aria-label="Emergency Kit">
-      <strong>urkey Emergency Kit</strong>
+      <strong>UrKey Emergency Kit</strong>
       <div className={s.kitRow}>
         <span className={s.kitLabel}>Sign-in address</span>
         <span className={s.kitValue}>{server}</span>
@@ -103,7 +103,7 @@ export function KitStep({ email, secretKey, recoveryKey, onDone, doneLabel = "Co
   const tail = (recoveryKey ?? secretKey ?? "").replace(/-/g, "").slice(-4);
   const ok = confirm.trim().toUpperCase() === tail.toUpperCase();
   const text = [
-    "urkey Emergency Kit",
+    "UrKey Emergency Kit",
     `Sign-in address: ${state.apiOrigin}`,
     `Email: ${email}`,
     secretKey === undefined ? "" : `Secret Key: ${secretKey}`,

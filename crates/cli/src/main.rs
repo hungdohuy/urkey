@@ -36,7 +36,7 @@ use crate::profile::{Config, Profile, now_ms, read_password, short_id};
 #[command(
     name = "urk",
     version,
-    about = "urkey password manager CLI and SSH agent"
+    about = "UrKey password manager CLI and SSH agent"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -349,7 +349,7 @@ fn create(email: &str, password_stdin: bool) -> Result<()> {
     p.refresh_account()?;
     let secret = encoding::format_account_secret_key(&new.secret_key);
     let recovery = encoding::format_recovery_key(&new.recovery_key);
-    say("\n=== urkey Emergency Kit ===");
+    say("\n=== UrKey Emergency Kit ===");
     say(&format!(
         "Sign-in address: {}\nEmail:           {}",
         p.config.server, new.payload.email
@@ -359,7 +359,7 @@ fn create(email: &str, password_stdin: bool) -> Result<()> {
     say("\nPrint this or store it offline. Anyone with this kit can open your vault.");
     say("You need the Secret Key to sign in on a new device, and the Recovery Key if you forget");
     say(
-        "your master password. urkey cannot recover them for you. Don't keep them in email or notes.",
+        "your master password. UrKey cannot recover them for you. Don't keep them in email or notes.",
     );
     Ok(())
 }
@@ -963,7 +963,7 @@ fn agent_status() -> Result<()> {
 fn forget(yes: bool) -> Result<()> {
     if !yes {
         return Err(CliError::new(
-            "this deletes all urkey data on this device; run again with --yes",
+            "this deletes all UrKey data on this device; run again with --yes",
         ));
     }
     let dir = paths::data_dir()?;
@@ -978,6 +978,6 @@ fn forget(yes: bool) -> Result<()> {
     for f in ["vault.db", "secrets.json", "secrets.tmp"] {
         let _ = std::fs::remove_file(dir.join(f));
     }
-    say("Removed urkey data from this device.");
+    say("Removed UrKey data from this device.");
     Ok(())
 }

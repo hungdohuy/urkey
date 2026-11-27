@@ -10,9 +10,8 @@ struct WelcomeView: View {
         ScrollView {
             VStack(spacing: Theme.space6) {
                 VStack(spacing: Theme.space2) {
-                    Text("urkey")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .foregroundStyle(Theme.accent)
+                    BrandMark(size: 72)
+                    Wordmark(size: 34)
                         .accessibilityIdentifier("welcome.title")
                     Text("A password manager that keeps everything on your devices, encrypted.")
                         .font(.callout).foregroundStyle(Theme.text2).multilineTextAlignment(.center)

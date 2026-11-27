@@ -12,7 +12,7 @@ struct EmergencyKitView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space4) {
                 Text("Your Emergency Kit").font(.title2.weight(.semibold)).accessibilityIdentifier("kit.title")
-                Text("Save these two keys somewhere safe, offline. urkey can't recover them for you, and anyone who has them can open your vault.")
+                Text("Save these two keys somewhere safe, offline. UrKey can't recover them for you, and anyone who has them can open your vault.")
                     .font(.callout).foregroundStyle(Theme.text2)
 
                 if !model.secretKeyText.isEmpty {
@@ -77,7 +77,7 @@ struct EmergencyKitView: View {
         panel.nameFieldStringValue = "urkey-emergency-kit.txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        var lines = ["urkey Emergency Kit", ""]
+        var lines = ["UrKey Emergency Kit", ""]
         if !model.secretKeyText.isEmpty { lines += ["Secret Key:   \(model.secretKeyText)"] }
         if !model.recoveryKeyText.isEmpty { lines += ["Recovery Key: \(model.recoveryKeyText)"] }
         lines += ["", "Keep this offline. Anyone with it can open your vault."]

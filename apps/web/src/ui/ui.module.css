@@ -122,3 +122,8 @@
 .kbd { font-family: var(--font-mono); font-size: var(--text-xs); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 .digit { color: var(--info); }
 .symbol { color: var(--type-ssh); }
+
+/* Brand (docs/ux/brand.md): the mark in its navy tile and the two-tone wordmark. */
+.brandMark { display: block; flex: none; border-radius: 22%; }
+.wordmark { color: var(--text-1); font-weight: 700; letter-spacing: -0.01em; }
+.wordmarkKey { color: var(--accent); }

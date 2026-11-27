@@ -193,5 +193,10 @@ current task.
   `dangerouslySetInnerHTML`, Rust `unwrap/expect/panic/print` denied outside tests.
 - Exact versions everywhere (`save-exact`, pinned toolchain, `wasm-bindgen = "=0.2.130"`).
 - Commits: imperative subject, body explains why; reference R-/D- ids where relevant.
+- Product name in UI: every user-visible text writes it **"UrKey"** (capital U and K) — titles,
+  headings, messages, notifications, exported file text, bundle display name, web `<title>`.
+  Code, identifiers, package/binary/file names, storage keys and event names keep `urkey`/`Urkey`/`urk`.
+- Brand and visual design: follow `docs/ux/brand.md` (logo, icons, palette, gradient) and
+  `docs/ux/design-principles.md`; colours come from the tokens (web `tokens.css`, macOS `Theme.swift`).
 - UI: original design system (no third-party product assets, names or copy); sensitive values masked by
   default; every action has visible feedback; keyboard accessible.

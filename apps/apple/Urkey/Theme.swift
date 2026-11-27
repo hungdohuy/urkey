@@ -2,27 +2,34 @@ import AppKit
 import SwiftUI
 
 /// The design tokens of `docs/ux/design-principles.md` §3.2 as SwiftUI values, with the light and
-/// dark variants the web app uses (`apps/web/src/ui/tokens.css`). One accent colour, calm neutral
-/// surfaces. Original design: no third-party product assets, names or copy (R-UX-4).
+/// dark variants the web app uses (`apps/web/src/ui/tokens.css`). Palette from the UrKey logo
+/// (`docs/ux/brand.md` §3): azure accent in light mode, cyan on navy in dark mode.
 enum Theme {
     // Surfaces and text.
-    static let surface0 = Color.adaptive(light: 0xF6F7F8, dark: 0x0F1215)
-    static let surface1 = Color.adaptive(light: 0xFFFFFF, dark: 0x161A1E)
-    static let surface2 = Color.adaptive(light: 0xFFFFFF, dark: 0x1D2227)
-    static let border = Color.adaptive(light: 0xDDE1E5, dark: 0x2B3238)
-    static let text1 = Color.adaptive(light: 0x15191D, dark: 0xEEF1F3)
-    static let text2 = Color.adaptive(light: 0x4B5560, dark: 0xB3BCC4)
-    static let text3 = Color.adaptive(light: 0x646E79, dark: 0x8B959E)
+    static let surface0 = Color.adaptive(light: 0xF3F6FC, dark: 0x070B22)
+    static let surface1 = Color.adaptive(light: 0xFFFFFF, dark: 0x0C1332)
+    static let surface2 = Color.adaptive(light: 0xFFFFFF, dark: 0x131B42)
+    static let border = Color.adaptive(light: 0xD8DFEE, dark: 0x25305C)
+    static let text1 = Color.adaptive(light: 0x0A1130, dark: 0xEEF3FF)
+    static let text2 = Color.adaptive(light: 0x434E78, dark: 0xAAB6D8)
+    static let text3 = Color.adaptive(light: 0x5C6890, dark: 0x8693BB)
 
     // Accent and state.
-    static let accent = Color.adaptive(light: 0x0F6E6A, dark: 0x3CBFB6)
-    static let accentText = Color.adaptive(light: 0xFFFFFF, dark: 0x06201E)
-    static let ok = Color.adaptive(light: 0x1D7A3E, dark: 0x5CC98A)
-    static let okBackground = Color.adaptive(light: 0xE5F4EA, dark: 0x12301F)
-    static let warn = Color.adaptive(light: 0x8A5A00, dark: 0xE6B450)
-    static let warnBackground = Color.adaptive(light: 0xFDF1DC, dark: 0x33270F)
-    static let danger = Color.adaptive(light: 0xB42318, dark: 0xF2877D)
-    static let dangerBackground = Color.adaptive(light: 0xFDECEA, dark: 0x3A1714)
+    static let accent = Color.adaptive(light: 0x1756E6, dark: 0x2CC5FF)
+    static let accentHover = Color.adaptive(light: 0x1145C4, dark: 0x62D6FF)
+    static let accentText = Color.adaptive(light: 0xFFFFFF, dark: 0x03122E)
+    static let ok = Color.adaptive(light: 0x12763F, dark: 0x4FD08C)
+    static let okBackground = Color.adaptive(light: 0xE3F4EA, dark: 0x0E2D1E)
+    static let warn = Color.adaptive(light: 0x8A5700, dark: 0xF2B94B)
+    static let warnBackground = Color.adaptive(light: 0xFDF1DA, dark: 0x33270C)
+    static let danger = Color.adaptive(light: 0xC1252C, dark: 0xFF8E8A)
+    static let dangerBackground = Color.adaptive(light: 0xFDECEC, dark: 0x3A1518)
+
+    // Brand (docs/ux/brand.md §3): the logo's gradient and navy. Decoration only, never text.
+    static let brandInk = Color(nsColor: NSColor(rgb: 0x070B22))
+    static let brandGradient = LinearGradient(
+        colors: [Color(nsColor: NSColor(rgb: 0x22D3FF)), Color(nsColor: NSColor(rgb: 0x1A7BFF)), Color(nsColor: NSColor(rgb: 0x2A3FE0))],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
 
     // Spacing (4 pt scale) and radii.
     static let space1: CGFloat = 4
@@ -51,6 +58,32 @@ extension NSColor {
         self.init(
             srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
             blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
+}
+
+/// The UrKey mark (shield with keyhole) from the asset catalog, in its navy tile.
+struct BrandMark: View {
+    var size: CGFloat = 64
+
+    var body: some View {
+        Image("BrandMark")
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The UrKey wordmark: "Ur" in the primary text colour, "Key" in the accent, like the logo.
+/// VoiceOver reads it as one word.
+struct Wordmark: View {
+    var size: CGFloat = 34
+
+    var body: some View {
+        Text("\(Text("Ur").foregroundStyle(Theme.text1))\(Text("Key").foregroundStyle(Theme.accent))")
+            .font(.system(size: size, weight: .bold, design: .rounded))
+            .accessibilityLabel("UrKey")
     }
 }
 

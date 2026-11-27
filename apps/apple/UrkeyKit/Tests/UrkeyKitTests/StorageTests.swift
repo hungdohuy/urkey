@@ -153,7 +153,7 @@ func keychainItemsAreThisDeviceOnlyAndNotSynchronizable() throws {
     #expect(attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
     #expect((attributes[kSecAttrSynchronizable as String] as? Bool ?? false) == false)
     #expect(attributes[kSecAttrAccount as String] as? String == "ask:TESTACCOUNT")
-    #expect(attributes[kSecAttrLabel as String] as? String == "urkey Secret Key")
+    #expect(attributes[kSecAttrLabel as String] as? String == "UrKey Secret Key")
 }
 
 @Test(.enabled(if: keychainUsable, "needs a host with a keychain entitlement"))

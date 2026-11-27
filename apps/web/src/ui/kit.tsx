@@ -13,6 +13,20 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button({ 
   return <button ref={ref} type="button" className={[s.button, v, className].filter(Boolean).join(" ")} {...rest} />;
 });
 
+/** The UrKey mark (shield with keyhole) in its navy tile (docs/ux/brand.md §2). Decorative. */
+export function BrandMark({ size }: { size: number }) {
+  return <img className={s.brandMark} src="/apple-touch-icon.png" alt="" width={size} height={size} draggable={false} />;
+}
+
+/** The UrKey wordmark: "Ur" in the text colour, "Key" in the accent, like the logo. */
+export function Wordmark() {
+  return (
+    <span className={s.wordmark}>
+      Ur<span className={s.wordmarkKey}>Key</span>
+    </span>
+  );
+}
+
 export function IconButton({ label, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button type="button" className={s.iconButton} aria-label={label} title={label} {...rest}>

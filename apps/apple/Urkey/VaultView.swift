@@ -52,7 +52,7 @@ struct VaultView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { app.lock() } label: { Label("Lock", systemImage: "lock.fill") }
-                    .help("Lock urkey (⌘L)")
+                    .help("Lock UrKey (⌘L)")
                     .accessibilityIdentifier("toolbar.lock")
             }
         }
@@ -68,10 +68,13 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             List(selection: $vault.filter) {
-                Text("urkey")
-                    .font(.headline).foregroundStyle(Theme.accent)
-                    .accessibilityIdentifier("vault.title")
-                    .selectionDisabled()
+                HStack(spacing: Theme.space2) {
+                    BrandMark(size: 20)
+                    Text("UrKey")
+                        .font(.headline).foregroundStyle(Theme.text1)
+                        .accessibilityIdentifier("vault.title")
+                }
+                .selectionDisabled()
                 Section {
                     row("All items", "tray.full", .all)
                     row("Favorites", "star", .favorites)

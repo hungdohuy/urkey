@@ -1,10 +1,10 @@
 /** The vault: sidebar, list and detail panes (ux/screens.md §2, §3.6–3.8), shortcuts, auto-lock. */
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ArrowLeft, CircleAlert, CloudOff, FileText, Folder, KeyRound, Lock, Plus, RefreshCw, Settings as Cog, ShieldCheck, SquareTerminal, Star, Tag, TriangleAlert, Wand2 } from "lucide-react";
+import { ArrowLeft, CircleAlert, CloudOff, FileText, Folder, KeyRound, Lock, Plus, RefreshCw, Settings as Cog, SquareTerminal, Star, Tag, TriangleAlert, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemSummary } from "../core/protocol";
-import { Banner, Button, EmptyState, IconButton, Modal, TypeTile, css } from "../ui/kit";
+import { Banner, BrandMark, Button, EmptyState, IconButton, Modal, TypeTile, Wordmark, css } from "../ui/kit";
 import { Attention } from "./Attention";
 import { GeneratorPage } from "./Generator";
 import { ItemDetail } from "./ItemDetail";
@@ -238,7 +238,7 @@ export function Vault() {
       <nav className={s.sidebar} aria-label="Vault">
         <div className={s.sideHeader}>
           <span className={s.brand}>
-            <ShieldCheck size={18} aria-hidden="true" /> <span className={s.brandText}>urkey</span>
+            <BrandMark size={22} /> <span className={s.brandText}><Wordmark /></span>
           </span>
           <IconButton label="Lock now (Shift+L)" onClick={() => void call("lock", { reason: "manual" })}>
             <Lock size={16} />

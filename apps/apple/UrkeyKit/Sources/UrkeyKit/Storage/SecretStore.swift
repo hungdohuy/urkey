@@ -17,8 +17,8 @@ public enum SecretName: Sendable, Hashable {
     /// A non-secret label shown in Keychain Access.
     var label: String {
         switch self {
-        case .accountSecretKey: "urkey Secret Key"
-        case .deviceSeed: "urkey device key"
+        case .accountSecretKey: "UrKey Secret Key"
+        case .deviceSeed: "UrKey device key"
         }
     }
 }

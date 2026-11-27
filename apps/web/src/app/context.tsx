@@ -43,10 +43,10 @@ export function errorText(e: unknown): string {
     email_taken: "An account with this email already exists.",
     rate_limited: "Too many attempts. Wait a minute and try again.",
     device_revoked: "This device was removed from your account.",
-    update_required: "This version of urkey is too old. Reload to update.",
+    update_required: "This version of UrKey is too old. Reload to update.",
     secret_key_missing: "This device no longer has your Secret Key. Sign in again.",
     vault_changed: "Your vault changed while preparing this. Try again.",
-    read_only: "This item was made by a newer version of urkey and can't be edited here.",
+    read_only: "This item was made by a newer version of UrKey and can't be edited here.",
     locked: "Your vault is locked.",
     unconfirmed: "We couldn't reach the server to confirm the change. Remember both passwords; after you reconnect, the vault asks for the one that is active.",
   };

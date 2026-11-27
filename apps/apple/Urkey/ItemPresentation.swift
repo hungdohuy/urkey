@@ -34,10 +34,10 @@ enum ItemKind {
 
     var tint: Color {
         switch self {
-        case .login: Color.adaptive(light: 0x0F6E6A, dark: 0x3CBFB6)
-        case .note: Color.adaptive(light: 0x9A6200, dark: 0xE6B450)
-        case .ssh: Color.adaptive(light: 0x6B3FB8, dark: 0xB195EC)
-        case .unknown: Color.adaptive(light: 0x6F7A85, dark: 0x8B959E)
+        case .login: Color.adaptive(light: 0x1756E6, dark: 0x2CC5FF)
+        case .note: Color.adaptive(light: 0x9A5F00, dark: 0xF2B94B)
+        case .ssh: Color.adaptive(light: 0x6A3CC8, dark: 0xB89BFF)
+        case .unknown: Color.adaptive(light: 0x6B7795, dark: 0x8D99BE)
         }
     }
 }

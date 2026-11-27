@@ -21,7 +21,7 @@ struct SettingsView: View {
             } else {
                 VStack(spacing: Theme.space3) {
                     Image(systemName: "lock.fill").font(.system(size: 28)).foregroundStyle(Theme.text3)
-                    Text("Unlock urkey to change its settings.").foregroundStyle(Theme.text2)
+                    Text("Unlock UrKey to change its settings.").foregroundStyle(Theme.text2)
                         .accessibilityIdentifier("settings.locked")
                 }
             }
@@ -53,7 +53,7 @@ struct GeneralTab: View {
                     }
                 }
                 .accessibilityIdentifier("settings.autolock")
-                Text("urkey also locks when your Mac sleeps, the screen locks or you switch users.")
+                Text("UrKey also locks when your Mac sleeps, the screen locks or you switch users.")
                     .font(.caption).foregroundStyle(Theme.text2)
             }
             Picker("Appearance", selection: $theme) {
@@ -403,7 +403,8 @@ struct AboutTab: View {
     var body: some View {
         let info = Bundle.main
         VStack(spacing: Theme.space3) {
-            Text("urkey").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(Theme.accent)
+            BrandMark(size: 72)
+            Wordmark(size: 28)
             Text("Version \(info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(info.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                 .foregroundStyle(Theme.text2).accessibilityIdentifier("about.version")
             Text("Your vault is encrypted on this Mac before anything is stored or sent. The server holds only ciphertext.")

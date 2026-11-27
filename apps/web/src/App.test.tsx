@@ -97,7 +97,7 @@ describe("vault", () => {
 
   it("keeps the document title generic", async () => {
     await unlockedWithLogin();
-    expect(document.title).toBe("urkey");
+    expect(document.title).toBe("UrKey");
     expect(document.title).not.toMatch(/Example/);
   });
 });

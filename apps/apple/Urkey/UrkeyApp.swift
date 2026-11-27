@@ -8,7 +8,7 @@ struct UrkeyApp: App {
     @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
 
     var body: some Scene {
-        Window("urkey", id: "main") {
+        Window("UrKey", id: "main") {
             RootView(app: app)
                 .environment(app)
                 .preferredColorScheme(ThemeChoice(rawValue: theme)?.scheme)

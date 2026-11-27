@@ -40,7 +40,9 @@ for this (R-UX-4).
 8. **Never lose work silently.** Unsynced, conflicting or damaged items are visible and
    actionable (sync.md §6).
 
-## 3. Design system ("urkey UI")
+## 3. Design system ("UrKey UI")
+
+Brand (name, mark, icons, palette, gradient): [`brand.md`](brand.md).
 
 ### 3.1 Building blocks (D-16)
 - **Radix UI primitives** (unstyled, accessible: dialog, popover, menu, tooltip, tabs, toast,
@@ -57,9 +59,10 @@ All values are CSS variables in `apps/web/src/ui/tokens.css`, defined for light 
 |-------|--------|
 | Colour — surfaces | `--surface-0` app background, `--surface-1` panes, `--surface-2` raised (cards, popovers), `--border` |
 | Colour — text | `--text-1` primary, `--text-2` secondary, `--text-3` hints/disabled |
-| Colour — accent | `--accent` (deep teal, original choice), `--accent-hover`, `--accent-text` (on accent) |
+| Colour — accent | `--accent` (brand azure in light, brand cyan in dark — brand.md §3), `--accent-hover`, `--accent-text` (on accent) |
 | Colour — state | `--ok` green, `--warn` amber, `--danger` red, `--info` blue — each with a `-bg` tint |
-| Colour — item types | `--type-login` (teal), `--type-note` (amber), `--type-ssh` (violet), `--type-unknown` (grey) |
+| Colour — brand | `--brand-1..3`, `--brand-ink`, `--brand-gradient` (decoration only) |
+| Colour — item types | `--type-login` (accent blue), `--type-note` (amber), `--type-ssh` (violet), `--type-unknown` (grey) |
 | Spacing | 4 px scale: `--space-1` 4 … `--space-8` 32, `--space-12` 48 |
 | Radius | `--radius-s` 6, `--radius-m` 10, `--radius-l` 14 |
 | Type | `--font-ui` system stack, `--font-mono` system monospace; sizes 12 / 13 / 14 (body) / 16 / 20 / 24 |
@@ -76,7 +79,7 @@ outlines); checked by a token test.
 | Login | key | `--type-login` | username, else first URL host |
 | Secure Note | file-text | `--type-note` | first line of the note (max 60 chars) |
 | SSH Key | terminal | `--type-ssh` | key type + short fingerprint |
-| Unsupported / damaged | alert-circle | `--type-unknown` | "Update urkey to view" / "Damaged item" |
+| Unsupported / damaged | alert-circle | `--type-unknown` | "Update UrKey to view" / "Damaged item" |
 
 Each list row shows a 32 px rounded tile: the type icon on its tint, or a monogram (first letter
 of the title) for logins. **No favicons are fetched** — that would leak which sites you use.
