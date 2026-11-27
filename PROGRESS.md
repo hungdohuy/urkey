@@ -168,6 +168,12 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (n)** — N1 part 2 started: `crates/apple-ffi` (UniFFI 0.33.0, MPL-2.0 exception for the uniffi crates in
+  `deny.toml`, owner decision), `scripts/apple.sh build|test` (xcframework for macOS/iOS/simulator + Swift bindings; uses
+  `DEVELOPER_DIR` if `xcode-select` points at the CLT), Swift package `apps/apple/UrkeyCore` with 4 tests (Secret Key
+  vectors, RFC 6238, create/write/reveal/lock) passing on macOS. **Left:** run the tests on the iOS simulator
+  (`scripts/apple.sh test`), `scripts/dev.sh check` with the new crate, CI macOS job for the Swift package, docs
+  (CLAUDE.md layout/commands), then N2.
 - **2026-11-27 (m)** — Playwright Chromium installed on the Mac; all 15 browser tests pass on the refactor. At the owner's
   request CI now runs only on demand (manual dispatch, `[ci]` in the commit message, or a `ci` PR label); concurrency
   moved to the jobs so skipped runs cancel nothing. The fuzz workflow is manual-only too (no nightly schedule); the

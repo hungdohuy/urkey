@@ -6,6 +6,7 @@ members = [
     "crates/sync-core",
     "crates/client-core",
     "crates/wasm-bindings",
+    "crates/apple-ffi",
     "crates/cli",
     "crates/ssh-agent",
 ]

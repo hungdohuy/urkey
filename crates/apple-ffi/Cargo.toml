@@ -1,0 +1,33 @@
+[package]
+name = "apple-ffi"
+description = "UniFFI wrapper over client-core for the Apple apps (ADR 0019)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+# Module name in Swift: `urkey_ffiFFI` (C header) wrapped by the generated `urkey_ffi.swift`.
+name = "urkey_ffi"
+# staticlib for the xcframework; cdylib so uniffi-bindgen can read the metadata (library mode).
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# Build-time only: the Swift binding generator (`scripts/apple.sh`). Never in the app library.
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+client-core.workspace = true
+thiserror = "2.0.21"
+# Exact version; MPL-2.0, allowed by a named exception in deny.toml (owner, 2026-11-27).
+uniffi = "=0.33.0"

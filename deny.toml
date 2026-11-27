@@ -37,6 +37,17 @@ unused-allowed-license = "allow"
 # OS trust store.
 exceptions = [
     { name = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+    # UniFFI (ADR 0019, Swift bindings for the Apple apps) is MPL-2.0: file-level copyleft, used
+    # unmodified. Named exception only for its crates (owner decision, 2026-11-27).
+    { name = "uniffi", allow = ["MPL-2.0"] },
+    { name = "uniffi_bindgen", allow = ["MPL-2.0"] },
+    { name = "uniffi_core", allow = ["MPL-2.0"] },
+    { name = "uniffi_internal_macros", allow = ["MPL-2.0"] },
+    { name = "uniffi_macros", allow = ["MPL-2.0"] },
+    { name = "uniffi_meta", allow = ["MPL-2.0"] },
+    { name = "uniffi_parse_rs", allow = ["MPL-2.0"] },
+    { name = "uniffi_pipeline", allow = ["MPL-2.0"] },
+    { name = "uniffi_udl", allow = ["MPL-2.0"] },
 ]
 
 [licenses.private]
