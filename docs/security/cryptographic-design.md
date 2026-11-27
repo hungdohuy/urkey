@@ -466,6 +466,7 @@ Before real credentials are stored, a reviewer must check at least:
 | 2026-11-28 | §8.4 narrower reading **C-1** (design `biometric-unlock.md` §3.3): every password unlock while the option is on re-seals under a **new** `BUK` (fresh random key, replaces the Keychain item), not just a fresh nonce under the old key; reusing the old `BUK` would need a biometric prompt right after the password. Stricter, same construction. No format change. | Pending owner review (Q-N5-3) |
 | 2026-11-28 | §8.4 narrower reading **C-2**: "any failure → delete the wrap" is done by the app only. The iOS AutoFill extension never writes (ios-app §6.5): on a failed open it leaves the wrap, which cannot be opened anyway, and the app deletes or replaces it later. No format change. | Pending owner review (Q-N5-5) |
 | 2026-11-28 | §8.4 narrower reading **C-3**: "any failure" means a failure of the wrap or its checks (tag, kind/alg/`key_ref`, length, expiry, boot time). A user cancelling the biometric prompt or a system biometric lockout deletes nothing. No format change. | Pending owner review |
+| 2026-11-28 | §8.4 policy rule **Q-N5-6** (N5.2, `vault-core::account::check_biometric_policy`): besides `now ≤ not_after` and the boot-time check, a wrap is refused when `now < not_after − 14 d − 1 h`, i.e. when the clock reads more than an hour before the seal time (derivable from `not_after`). Closes a clock rollback that would extend the 14 days. Same uniform error (§10). No format change. | Pending owner review (Q-N5-6) |
 | 2026-11-26 | Encrypted export (ADR 0017): an export file holds the account's existing unlock envelope and item records unchanged. It is opened with the normal unlock (§7.3) and record checks (§7.2). No new construction; kind 0x07 and Q-5 stay open. | Approved by owner, 2026-11-27 (O-10) |
 
 ## 16. Implementation
@@ -483,7 +484,7 @@ Rust in WASM, and an independent Python check in `tests/interop/python/`). Fuzz 
   `test-vectors` feature, which refuses to compile in release builds.
 - Kind 0x08 (§8.4) is implemented by `wrap_vmk_biometric` / `unwrap_vmk_biometric`, which check
   only the byte layout (plaintext exactly 48 bytes) and the AEAD; the time checks (`now ≤
-  not_after`, boot time) are policy in `vault-core` (N5.2). `BiometricUnlockKey` and
+  not_after`, the clock-rollback rule, boot time) are policy in `vault-core::account` (N5.2, vectors `biometric-unlock.json` consumed by its tests). `BiometricUnlockKey` and
   `BiometricWrapContents` are in the `assert_not_debug!` guard. **Awaiting the owner's crypto
   review** (CLAUDE.md: crypto changes need vectors and owner review).
 - TOTP (§11.1), the password generator (§11.2) and SSH keys (§11.3) are `vault-core` work (P2/P6).

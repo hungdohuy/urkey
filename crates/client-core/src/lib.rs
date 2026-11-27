@@ -6,7 +6,8 @@
 //! device key or store; they never receive raw vault keys (overview §5, R-NAT-2). Concealed
 //! values are withheld from item display data and released one at a time by
 //! [`Core::reveal_field`]. Inputs and outputs are JSON strings or byte arrays.
-//! Errors are short codes (`locked`, `decrypt`, `read_only`, `invalid: …`), never secrets.
+//! Errors are short codes (`locked`, `decrypt`, `read_only`, `password_required`, `invalid: …`),
+//! never secrets.
 #![forbid(unsafe_code)]
 
 /// Re-exported so binding crates can guard their own wrapper types (O-2).
@@ -22,7 +23,9 @@ use sync_core::vault_core::crypto_core::container::Context;
 use sync_core::vault_core::crypto_core::encoding;
 use sync_core::vault_core::crypto_core::ids::{AccountId, DeviceId, ItemId, KdfSalt, VmkId};
 use sync_core::vault_core::crypto_core::kdf::KdfParams;
-use sync_core::vault_core::crypto_core::secret::{AccountSecretKey, RecoveryKey};
+use sync_core::vault_core::crypto_core::secret::{
+    AccountSecretKey, BiometricUnlockKey, RecoveryKey,
+};
 use sync_core::vault_core::crypto_core::sign;
 use sync_core::vault_core::domain::{self, Rank};
 use sync_core::vault_core::generator::{self, PassphraseOptions, PasswordOptions};
@@ -38,7 +41,8 @@ use sync_core::vault_core::{VaultError, export, ssh};
 use sync_core::{PullOutcome, Resolution, RotationSnapshot, SyncState, Write};
 use zeroize::Zeroizing;
 
-/// A short, non-secret error code: `locked`, `decrypt`, `read_only` or `invalid: …`.
+/// A short, non-secret error code: `locked`, `decrypt`, `read_only`, `password_required` or
+/// `invalid: …`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct CoreError(String);
@@ -107,11 +111,62 @@ enum PendingChange {
     Recover(RecoverySetup),
 }
 
+/// What the unlocked core holds (biometric unlock design §2.2, crypto §8.4).
+// One value per core; boxing would only scatter secret memory.
+#[allow(clippy::large_enum_variant)]
+enum Session {
+    /// Unlocked with the master password and Secret Key: vault key and account auth key.
+    Full(Unlocked),
+    /// Unlocked with the biometric wrap: the vault key only, never the auth key or the Secret
+    /// Key. Everything that needs them returns `password_required`.
+    VaultOnly(VaultKey),
+}
+
+impl Session {
+    fn vault(&self) -> &VaultKey {
+        match self {
+            Session::Full(u) => &u.vault,
+            Session::VaultOnly(v) => v,
+        }
+    }
+}
+
+/// The vault key of a session, or `locked`. A free function so callers can keep borrowing the
+/// other fields of the core (the sync state) at the same time.
+fn session_vault(session: &Option<Session>) -> Result<&VaultKey> {
+    session
+        .as_ref()
+        .map(Session::vault)
+        .ok_or_else(|| err("locked"))
+}
+
+/// The full session, `locked` when there is none and `password_required` for a vault-only one.
+fn session_full(session: &Option<Session>) -> Result<&Unlocked> {
+    match session {
+        Some(Session::Full(u)) => Ok(u),
+        Some(Session::VaultOnly(_)) => Err(err(PASSWORD_REQUIRED)),
+        None => Err(err("locked")),
+    }
+}
+
+/// The error code of every operation that needs the password-derived keys in a vault-only
+/// (biometric) session. Not secret: the app answers it by asking for the master password once.
+pub const PASSWORD_REQUIRED: &str = "password_required";
+
+/// What [`Core::seal_biometric`] returns: the wrap to keep in the local cache and the new
+/// biometric unlock key for the platform to put in its biometry-gated store. No `Debug`.
+pub struct BiometricSeal {
+    /// Container kind 0x08 (ciphertext; never uploaded).
+    pub wrap: Vec<u8>,
+    /// The fresh 32-byte unlock key; the platform stores it and wipes its copy.
+    pub unlock_key: Zeroizing<Vec<u8>>,
+}
+
 /// The vault core: all secret state for one account on this device. No `Debug` (O-2).
 pub struct Core {
     account: Option<AccountState>,
     secret_key: Option<AccountSecretKey>,
-    unlocked: Option<Unlocked>,
+    session: Option<Session>,
     recovery_vault: Option<VaultKey>,
     sync: SyncState,
     device_id: String,
@@ -125,7 +180,7 @@ impl Core {
         Core {
             account: None,
             secret_key: None,
-            unlocked: None,
+            session: None,
             recovery_vault: None,
             sync: SyncState::default(),
             device_id: device_id.to_owned(),
@@ -158,12 +213,18 @@ impl Core {
     }
 
     pub fn is_unlocked(&self) -> bool {
-        self.unlocked.is_some()
+        self.session.is_some()
+    }
+
+    /// True when the session came from the master password (and Secret Key): step-up operations,
+    /// export and the Emergency Kit are available. False when locked or unlocked by biometrics.
+    pub fn has_password_session(&self) -> bool {
+        matches!(self.session, Some(Session::Full(_)))
     }
 
     /// Wipes every key from memory (R-ACC-5).
     pub fn lock(&mut self) {
-        self.unlocked = None;
+        self.session = None;
         self.secret_key = None;
         self.recovery_vault = None;
         self.pending = None;
@@ -171,10 +232,7 @@ impl Core {
     }
 
     fn vault(&self) -> Result<&VaultKey> {
-        self.unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))
+        session_vault(&self.session)
     }
 
     fn account_id(&self) -> Result<AccountId> {
@@ -243,7 +301,7 @@ impl Core {
             "recovery_key_text": encoding::format_recovery_key(&recovery_key).as_str(),
         });
         self.secret_key = Some(secret_key);
-        self.unlocked = Some(Unlocked { vault, auth });
+        self.session = Some(Session::Full(Unlocked { vault, auth }));
         to_json(&out)
     }
 
@@ -310,7 +368,7 @@ impl Core {
         let material = account::material_from_wire(account).map_err(verr)?;
         let ask = AccountSecretKey::from_slice(secret_key).map_err(|_| err("decrypt"))?;
         let unlocked = account::unlock(&material, password, &ask).map_err(verr)?;
-        self.unlocked = Some(unlocked);
+        self.session = Some(Session::Full(unlocked));
         self.secret_key = Some(ask);
         Ok(())
     }
@@ -350,8 +408,77 @@ impl Core {
 
     /// The Secret Key in Emergency Kit format (Settings › Security, recovery.md §1).
     pub fn secret_key_text(&self) -> Result<String> {
+        session_full(&self.session)?;
         let k = self.secret_key.as_ref().ok_or_else(|| err("locked"))?;
         Ok(encoding::format_account_secret_key(k).to_string())
+    }
+
+    // ---------------------------------------------------------------- biometric unlock (crypto §8.4)
+
+    /// Seals the vault key under a **new** biometric unlock key (ADR 0021, design C-1: every
+    /// password unlock draws a new key). Only a password session may seal: `password_required`
+    /// otherwise, `locked` when locked. `now_unix` and `boot_time_unix` come from the platform
+    /// (the core has no clock); `not_after = now + 14 days`. Returns the wrap for the local cache
+    /// and the key for the platform's biometry-gated store; neither the vault key nor any other
+    /// key leaves the core.
+    pub fn seal_biometric(&self, now_unix: u64, boot_time_unix: u64) -> Result<BiometricSeal> {
+        let unlocked = session_full(&self.session)?;
+        let material = self.unlock_material()?;
+        let device_id = self.own_device_id()?;
+        let buk = BiometricUnlockKey::generate().map_err(|e| verr(e.into()))?;
+        let wrap = account::seal_biometric(
+            &unlocked.vault,
+            &material,
+            device_id,
+            &buk,
+            now_unix,
+            boot_time_unix,
+        )
+        .map_err(verr)?;
+        Ok(BiometricSeal {
+            wrap,
+            unlock_key: Zeroizing::new(buk.expose_secret().to_vec()),
+        })
+    }
+
+    /// Unlocks from a biometric wrap into a vault-only session: no auth key and no Secret Key
+    /// (every step-up operation then returns `password_required`). `unlock_key` is the platform's
+    /// biometric unlock key; our copy is wiped on every path. Uses only the cached account state
+    /// and this core's device id. Every failure of the key, the wrap or its time and boot checks is
+    /// the one code `decrypt`; the state is unchanged on failure. Refused (`invalid: …`) when the
+    /// core is already unlocked.
+    pub fn unlock_biometric(
+        &mut self,
+        unlock_key: Vec<u8>,
+        wrap: Vec<u8>,
+        now_unix: u64,
+        boot_time_unix: u64,
+    ) -> Result<()> {
+        let unlock_key_z = Zeroizing::new(unlock_key);
+        if self.session.is_some() {
+            return Err(err("invalid: already unlocked"));
+        }
+        let buk = BiometricUnlockKey::from_slice(&unlock_key_z).map_err(|_| err("decrypt"))?;
+        let material = self.unlock_material()?;
+        let device_id = self.own_device_id()?;
+        let vault =
+            account::open_biometric(&material, device_id, &buk, &wrap, now_unix, boot_time_unix)
+                .map_err(verr)?;
+        self.session = Some(Session::VaultOnly(vault));
+        self.secret_key = None;
+        Ok(())
+    }
+
+    fn unlock_material(&self) -> Result<account::UnlockMaterial> {
+        let account = self
+            .account
+            .as_ref()
+            .ok_or_else(|| err("invalid: no account"))?;
+        account::material_from_wire(account).map_err(verr)
+    }
+
+    fn own_device_id(&self) -> Result<DeviceId> {
+        DeviceId::from_slice(&bytes(&self.device_id)?).map_err(|_| err("invalid: device id"))
     }
 
     // ---------------------------------------------------------------- sync
@@ -359,11 +486,7 @@ impl Core {
     /// Applies one page of `GET /v1/sync/changes`. Returns `{outcome, …report}`.
     pub fn apply_changes(&mut self, json_text: &str) -> Result<String> {
         let resp: ChangesResponse = from_json(json_text)?;
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         match sync_core::apply_changes(&mut self.sync, vault, &resp).map_err(verr)? {
             PullOutcome::Applied(r) => to_json(&json!({
                 "outcome": "applied", "applied": r.applied, "quarantined": r.quarantined, "conflicts": r.conflicts,
@@ -389,11 +512,7 @@ impl Core {
     pub fn apply_push(&mut self, request_json: &str, response_json: &str) -> Result<String> {
         let req: PushRequest = from_json(request_json)?;
         let resp: PushResponse = from_json(response_json)?;
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         let r = sync_core::apply_push_results(&mut self.sync, vault, &req, &resp).map_err(verr)?;
         to_json(
             &json!({ "applied": r.applied, "conflicts": r.conflicts, "invalid": r.invalid, "keyset_changed": r.keyset_changed }),
@@ -407,11 +526,7 @@ impl Core {
     /// Starts handling a vault-key rotation made elsewhere: snapshot pending edits with the old
     /// key. Next: `set_account(new)`, `unlock(...)`, pull all pages, `finish_rotation()`.
     pub fn begin_rotation(&mut self) -> Result<()> {
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         self.rotation = Some(sync_core::begin_rotation(&mut self.sync, vault).map_err(verr)?);
         Ok(())
     }
@@ -421,11 +536,7 @@ impl Core {
             .rotation
             .take()
             .ok_or_else(|| err("invalid: no rotation in progress"))?;
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         sync_core::finish_rotation(&mut self.sync, vault, snapshot).map_err(verr)
     }
 
@@ -438,6 +549,11 @@ impl Core {
             "failed": self.sync.failed.len(),
             "rollback": self.sync.rollback_warning,
             "unread_events": self.sync.events.iter().filter(|e| !e.acknowledged).count(),
+            "session": match self.session {
+                None => "locked",
+                Some(Session::Full(_)) => "full",
+                Some(Session::VaultOnly(_)) => "vault_only",
+            },
         }))
     }
 
@@ -638,11 +754,7 @@ impl Core {
         item.updated_at = now.to_owned();
         item.updated_by = self.device_id.clone();
         item.validate().map_err(verr)?;
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         let out = if id.is_empty() {
             item.created_at = now.to_owned();
             sync_core::write(&mut self.sync, vault, Write::Create(&item)).map_err(verr)?
@@ -664,11 +776,7 @@ impl Core {
 
     pub fn delete_item(&mut self, id: &str) -> Result<()> {
         let item_id = ItemId::from_slice(&bytes(id)?).map_err(|_| err("invalid: id"))?;
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         sync_core::write(&mut self.sync, vault, Write::Delete(item_id)).map_err(verr)?;
         Ok(())
     }
@@ -681,6 +789,7 @@ impl Core {
     /// Encrypted export of this device's live items (ADR 0017): the account's own ciphertext,
     /// which opens with the current master password and Secret Key. Returns the file's JSON.
     pub fn export_vault(&self, now_ms: i64) -> Result<String> {
+        session_full(&self.session)?;
         let vault = self.vault()?;
         let account = self
             .account
@@ -718,11 +827,7 @@ impl Core {
         let ask = encoding::parse_account_secret_key(secret_key_text)
             .map_err(|_| err("invalid: secret key"))?;
         let items = export::open(&file, password, &ask).map_err(verr)?;
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         for item in &items {
             let mut item = item.clone();
             item.updated_at = now.to_owned();
@@ -840,11 +945,7 @@ impl Core {
             "both" => Resolution::KeepBoth,
             _ => return Err(err("invalid: choice")),
         };
-        let vault = self
-            .unlocked
-            .as_ref()
-            .map(|u| &u.vault)
-            .ok_or_else(|| err("locked"))?;
+        let vault = session_vault(&self.session)?;
         sync_core::resolve(&mut self.sync, vault, id, choice).map_err(verr)?;
         Ok(())
     }
@@ -879,7 +980,7 @@ impl Core {
         challenge_id: &str,
         nonce: &str,
     ) -> Result<String> {
-        let unlocked = self.unlocked.as_ref().ok_or_else(|| err("locked"))?;
+        let unlocked = session_full(&self.session)?;
         let payload: Value = from_json(payload_json)?;
         let new_auth = match &self.pending {
             Some(PendingChange::Unlock(c)) if operation == "change_unlock_keys" => {
@@ -904,6 +1005,7 @@ impl Core {
     pub fn prepare_password_change(&mut self, new_password: String) -> Result<String> {
         let new_password_z = Zeroizing::new(new_password);
         let new_password: &str = &new_password_z;
+        session_full(&self.session)?;
         let vault = self.vault()?;
         let ask = self.secret_key.as_ref().ok_or_else(|| err("locked"))?;
         let change =
@@ -917,6 +1019,7 @@ impl Core {
     pub fn prepare_secret_key_rotation(&mut self, password: String) -> Result<String> {
         let password_z = Zeroizing::new(password);
         let password: &str = &password_z;
+        session_full(&self.session)?;
         let vault = self.vault()?;
         let change =
             account::rotate_secret_key(vault, password, KdfParams::DEFAULT).map_err(verr)?;
@@ -932,6 +1035,7 @@ impl Core {
 
     /// Prepares a Recovery Key replacement (R-REC-3). Returns `{payload, recovery_key_text}`.
     pub fn prepare_recovery_key(&mut self) -> Result<String> {
+        session_full(&self.session)?;
         let change = account::replace_recovery_key(self.vault()?).map_err(verr)?;
         let out = json!({ "payload": change.payload, "recovery_key_text": encoding::format_recovery_key(&change.recovery_key).as_str() });
         self.pending = Some(PendingChange::Recovery);
@@ -944,6 +1048,7 @@ impl Core {
     pub fn prepare_rekey(&mut self, password: String, expected_vault_seq: u64) -> Result<String> {
         let password_z = Zeroizing::new(password);
         let password: &str = &password_z;
+        session_full(&self.session)?;
         let account = self
             .account
             .as_ref()
@@ -993,14 +1098,16 @@ impl Core {
                     new_secret = k.expose_secret().to_vec();
                     self.secret_key = Some(k);
                 }
-                if let Some(u) = self.unlocked.as_mut() {
+                if let Some(Session::Full(u)) = self.session.as_mut() {
                     u.auth = c.new_auth;
                 }
             }
             PendingChange::Recovery => {}
             PendingChange::Rekey(r) => {
-                if let Some(u) = self.unlocked.as_mut() {
-                    u.vault = r.vault;
+                match self.session.as_mut() {
+                    Some(Session::Full(u)) => u.vault = r.vault,
+                    Some(Session::VaultOnly(v)) => *v = r.vault,
+                    None => {}
                 }
                 // Every record changed key: pull everything again with the new key.
                 sync_core::begin_resync(&mut self.sync);
@@ -1011,10 +1118,10 @@ impl Core {
                     .recovery_vault
                     .take()
                     .ok_or_else(|| err("invalid: no recovery"))?;
-                self.unlocked = Some(Unlocked {
+                self.session = Some(Session::Full(Unlocked {
                     vault,
                     auth: s.auth,
-                });
+                }));
                 self.secret_key = Some(s.secret_key);
                 sync_core::begin_resync(&mut self.sync);
             }
@@ -1042,7 +1149,7 @@ impl Core {
         device_json: &str,
         origin: &str,
     ) -> Result<String> {
-        let unlocked = self.unlocked.as_ref().ok_or_else(|| err("locked"))?;
+        let unlocked = session_full(&self.session)?;
         let pre: PreloginResponse = from_json(prelogin_json)?;
         let account_id =
             AccountId::from_slice(&pre.account_id.0).map_err(|_| err("invalid: account id"))?;
@@ -1139,7 +1246,7 @@ impl Core {
 }
 
 // Secret-holding types: fail the build if one gains `Debug` (O-2).
-sync_core::vault_core::crypto_core::assert_not_debug!(Core, PendingChange);
+sync_core::vault_core::crypto_core::assert_not_debug!(Core, PendingChange, Session, BiometricSeal);
 
 fn totp_json(cfg: &TotpConfig, unix_seconds: u64) -> Result<String> {
     let t = Totp::from_config(cfg).map_err(verr)?;
@@ -1409,6 +1516,436 @@ mod tests {
             fresh.autofill_candidates("[]").unwrap_err().code(),
             "locked"
         );
+    }
+
+    // ---------------------------------------------------------------- biometric unlock (crypto §8.4)
+
+    const PASSWORD: &str = "test-only password";
+    const NOW: u64 = 1_800_000_000;
+    const BOOT: u64 = 1_790_000_000;
+    const DAY: u64 = 86_400;
+
+    /// A password-unlocked core with an account state, one item, and its Secret Key bytes.
+    fn full_core() -> (Core, Vec<u8>, Value, String) {
+        let mut core = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        let out: Value = serde_json::from_str(
+            &core
+                .create_account("t@example.test", PASSWORD.into(), DEVICE, true)
+                .unwrap(),
+        )
+        .unwrap();
+        let payload: Value = serde_json::from_slice(
+            &b64::decode(out["request"]["payload"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let mut state = payload.clone();
+        state["keyset_version"] = json!(1);
+        state["vault_seq"] = json!(0);
+        state["min_client_version"] = json!("0.0.0");
+        core.set_account(&state.to_string()).unwrap();
+        let id = core
+            .save_item(
+                "",
+                &login("Site", "me", &["https://example.com"]),
+                "2026-11-28T10:00:00Z",
+            )
+            .unwrap();
+        let sk = b64::decode(out["secret_key"].as_str().unwrap()).unwrap();
+        (core, sk, state, id)
+    }
+
+    /// Seals a password session and returns a locked core plus the key and wrap.
+    fn sealed() -> (Core, Vec<u8>, Vec<u8>, Vec<u8>, Value, String) {
+        let (mut core, sk, state, id) = full_core();
+        let seal = core.seal_biometric(NOW, BOOT).unwrap();
+        core.lock();
+        (
+            core,
+            sk,
+            seal.unlock_key.to_vec(),
+            seal.wrap.clone(),
+            state,
+            id,
+        )
+    }
+
+    fn vault_only_core() -> (Core, Vec<u8>, String) {
+        let (mut core, sk, buk, wrap, _, id) = sealed();
+        core.unlock_biometric(buk, wrap, NOW + DAY, BOOT).unwrap();
+        (core, sk, id)
+    }
+
+    #[test]
+    fn biometric_round_trip_gives_a_vault_only_session() {
+        let (mut core, _, buk, wrap, _, id) = sealed();
+        assert!(!core.is_unlocked() && !core.has_password_session());
+        core.unlock_biometric(buk, wrap, NOW + DAY, BOOT).unwrap();
+        assert!(core.is_unlocked());
+        assert!(!core.has_password_session());
+        let status: Value = serde_json::from_str(&core.status().unwrap()).unwrap();
+        assert_eq!(status["session"], "vault_only");
+        // The vault is usable: list, reveal, edit, outbox.
+        assert_eq!(core.list_items().unwrap().matches("Site").count(), 1);
+        assert_eq!(core.reveal_field(&id, "password").unwrap(), "SECRET-PW");
+        core.save_item(
+            &id,
+            &login("Site 2", "me", &["https://example.com"]),
+            "2026-11-28T11:00:00Z",
+        )
+        .unwrap();
+        assert!(!core.prepare_push().unwrap().is_empty());
+    }
+
+    #[test]
+    fn biometric_wrap_boundaries_and_uniform_errors() {
+        let (mut core, _, buk, wrap, state, _) = sealed();
+        let codes = std::cell::RefCell::new(Vec::<String>::new());
+        let try_open = |core: &mut Core, key: &[u8], wrap: &[u8], now: u64, boot: u64| {
+            let r = core.unlock_biometric(key.to_vec(), wrap.to_vec(), now, boot);
+            if let Err(e) = &r {
+                codes.borrow_mut().push(e.code().to_owned());
+                assert!(!core.is_unlocked(), "a failure leaves the core locked");
+            }
+            r.is_ok()
+        };
+        // Expiry: now = not_after is fine (checked on a copy of the state below), +1 is not.
+        assert!(!try_open(&mut core, &buk, &wrap, NOW + 14 * DAY + 1, BOOT));
+        assert!(!try_open(&mut core, &buk, &wrap, NOW + 14 * DAY + 2, BOOT));
+        // Another boot, either direction.
+        assert!(!try_open(&mut core, &buk, &wrap, NOW, BOOT + 1));
+        assert!(!try_open(&mut core, &buk, &wrap, NOW, BOOT - 1));
+        // Clock rolled back more than 1 h before the seal time.
+        assert!(!try_open(&mut core, &buk, &wrap, NOW - 3601, BOOT));
+        assert!(!try_open(&mut core, &buk, &wrap, 0, BOOT));
+        // Wrong key, short key, empty key, tampered or truncated wrap.
+        assert!(!try_open(&mut core, &[7u8; 32], &wrap, NOW, BOOT));
+        assert!(!try_open(&mut core, &buk[..31], &wrap, NOW, BOOT));
+        assert!(!try_open(&mut core, &[], &wrap, NOW, BOOT));
+        let mut bad = wrap.clone();
+        *bad.last_mut().unwrap() ^= 1;
+        assert!(!try_open(&mut core, &buk, &bad, NOW, BOOT));
+        assert!(!try_open(
+            &mut core,
+            &buk,
+            &wrap[..wrap.len() - 1],
+            NOW,
+            BOOT
+        ));
+        assert!(!try_open(&mut core, &buk, &[], NOW, BOOT));
+        // Stale account context: salt (password / Secret Key change) and vmk_id (rotation).
+        for field in ["kdf_salt", "vmk_id"] {
+            let mut other = state.clone();
+            other[field] = json!(b64::encode(&[9u8; 16]));
+            core.set_account(&other.to_string()).unwrap();
+            assert!(!try_open(&mut core, &buk, &wrap, NOW, BOOT));
+        }
+        core.set_account(&state.to_string()).unwrap();
+        // Another device cannot open this device's wrap.
+        let mut elsewhere = Core::new("AAAAAAAAAAAAAAAAAAAAAQ");
+        elsewhere.set_account(&state.to_string()).unwrap();
+        assert!(!try_open(&mut elsewhere, &buk, &wrap, NOW, BOOT));
+        // Another account cannot either.
+        let (mut stranger, ..) = sealed();
+        assert!(!try_open(&mut stranger, &buk, &wrap, NOW, BOOT));
+        // The one error code for all of it: nothing says which input was wrong.
+        let codes = codes.borrow();
+        assert_eq!(codes.len(), 16);
+        assert!(codes.iter().all(|c| c == "decrypt"), "{codes:?}");
+        // And the boundaries themselves open: seal time, seal - 1 h, not_after.
+        for now in [NOW - 3600, NOW, NOW + 14 * DAY] {
+            assert!(try_open(&mut core, &buk, &wrap, now, BOOT), "{now}");
+            core.lock();
+        }
+    }
+
+    #[test]
+    fn biometric_unlock_needs_an_account_and_a_locked_core() {
+        let mut fresh = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        assert_eq!(
+            fresh
+                .unlock_biometric(vec![1; 32], vec![0; 80], NOW, BOOT)
+                .unwrap_err()
+                .code(),
+            "invalid: no account"
+        );
+        let (mut core, _, buk, wrap, ..) = sealed();
+        core.unlock_biometric(buk.clone(), wrap.clone(), NOW, BOOT)
+            .unwrap();
+        assert_eq!(
+            core.unlock_biometric(buk, wrap, NOW, BOOT)
+                .unwrap_err()
+                .code(),
+            "invalid: already unlocked"
+        );
+        assert!(!core.has_password_session());
+    }
+
+    #[test]
+    fn sealing_needs_a_password_session_and_draws_a_new_key_each_time() {
+        let locked = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        assert_eq!(
+            locked.seal_biometric(NOW, BOOT).err().unwrap().code(),
+            "locked"
+        );
+        let (vault_only, ..) = vault_only_core();
+        assert_eq!(
+            vault_only.seal_biometric(NOW, BOOT).err().unwrap().code(),
+            PASSWORD_REQUIRED
+        );
+        let (full, ..) = full_core();
+        let a = full.seal_biometric(NOW, BOOT).unwrap();
+        let b = full.seal_biometric(NOW, BOOT).unwrap();
+        assert_eq!(a.unlock_key.len(), 32);
+        assert_ne!(*a.unlock_key, *b.unlock_key, "C-1: a new key every time");
+        assert_ne!(a.wrap, b.wrap);
+        // The old key does not open the new wrap.
+        let (mut core, ..) = full_core();
+        let first = core.seal_biometric(NOW, BOOT).unwrap();
+        let second = core.seal_biometric(NOW, BOOT).unwrap();
+        core.lock();
+        assert_eq!(
+            core.unlock_biometric(first.unlock_key.to_vec(), second.wrap.clone(), NOW, BOOT)
+                .unwrap_err()
+                .code(),
+            "decrypt"
+        );
+        core.unlock_biometric(second.unlock_key.to_vec(), second.wrap, NOW, BOOT)
+            .unwrap();
+        // A time that overflows is refused, not wrapped.
+        let (full, ..) = full_core();
+        assert!(full.seal_biometric(u64::MAX, BOOT).is_err());
+    }
+
+    #[test]
+    fn wrap_and_key_hold_no_plaintext_secret() {
+        let (full, ..) = full_core();
+        let seal = full.seal_biometric(NOW, BOOT).unwrap();
+        // 21-byte header + 24-byte nonce + 48-byte plaintext + 16-byte tag.
+        assert_eq!(seal.wrap.len(), 21 + 24 + 48 + 16);
+        assert_eq!(&seal.wrap[..4], &[b'U', b'K', 1, 8]);
+    }
+
+    type GuardedCall = (&'static str, Box<dyn Fn(&mut Core) -> Result<()>>);
+
+    /// Every operation that needs the password-derived keys (`auth_sk` or the Secret Key).
+    /// Each must return `password_required` in a vault-only session.
+    fn guarded_calls() -> Vec<GuardedCall> {
+        vec![
+            (
+                "stepup_request",
+                Box::new(|c| {
+                    c.stepup_request("change_unlock_keys", "{}", "AAAA", &b64::encode(&[0u8; 32]))
+                        .map(|_| ())
+                }),
+            ),
+            (
+                "prepare_password_change",
+                Box::new(|c| c.prepare_password_change("new pw".into()).map(|_| ())),
+            ),
+            (
+                "prepare_secret_key_rotation",
+                Box::new(|c| c.prepare_secret_key_rotation(PASSWORD.into()).map(|_| ())),
+            ),
+            (
+                "prepare_recovery_key",
+                Box::new(|c| c.prepare_recovery_key().map(|_| ())),
+            ),
+            (
+                "prepare_rekey",
+                Box::new(|c| c.prepare_rekey(PASSWORD.into(), 0).map(|_| ())),
+            ),
+            ("export_vault", Box::new(|c| c.export_vault(0).map(|_| ()))),
+            (
+                "secret_key_text",
+                Box::new(|c| c.secret_key_text().map(|_| ())),
+            ),
+            (
+                "prepare_relogin",
+                Box::new(|c| {
+                    c.prepare_relogin(
+                        "{}",
+                        "AAAA",
+                        &b64::encode(&[0u8; 32]),
+                        DEVICE,
+                        "https://x.test",
+                    )
+                    .map(|_| ())
+                }),
+            ),
+            (
+                "seal_biometric",
+                Box::new(|c| c.seal_biometric(NOW, BOOT).map(|_| ())),
+            ),
+        ]
+    }
+
+    /// Public `Core` methods that are deliberately allowed in a vault-only session or need no
+    /// session at all. Adding a public method without listing it in one of the two tables fails
+    /// `every_public_method_is_classified`.
+    const NOT_GUARDED: &[&str] = &[
+        // construction, state, lifecycle
+        "new",
+        "set_account",
+        "load_sync",
+        "export_sync",
+        "is_unlocked",
+        "has_password_session",
+        "lock",
+        "unlock",
+        "unlock_biometric",
+        "unlock_with_rotation",
+        "cursor",
+        "status",
+        // vault key only: items, sync, conflicts
+        "apply_changes",
+        "prepare_push",
+        "apply_push",
+        "begin_resync",
+        "begin_rotation",
+        "finish_rotation",
+        "list_items",
+        "agent_keys",
+        "autofill_candidates",
+        "credential_identities",
+        "get_item",
+        "get_item_for_edit",
+        "reveal_field",
+        "save_item",
+        "delete_item",
+        "restore_item",
+        "totp",
+        "search",
+        "conflicts",
+        "open_conflict",
+        "resolve_conflict",
+        "events",
+        "ack_event",
+        "accept_server_rollback",
+        // take the credentials as arguments (the caller proved them just now)
+        "restore_export",
+        "commit_change",
+        "discard_change",
+        "prepare_login",
+        "prepare_recovery_login",
+        "open_recovery",
+        "prepare_recovery_setup",
+        "create_account",
+        // no session involved
+        "local_wrap_context",
+        "refresh_message",
+        "parse_secret_key",
+        "totp_preview",
+        "parse_otpauth",
+        "generate_password",
+        "generate_passphrase",
+        "import_ssh",
+    ];
+
+    fn public_core_methods() -> Vec<String> {
+        let src = include_str!("lib.rs");
+        let body = &src[..src.find("#[cfg(test)]").unwrap()];
+        let start = body.find("impl Core {").unwrap();
+        body[start..]
+            .lines()
+            .filter_map(|l| l.strip_prefix("    pub fn "))
+            .map(|l| l.split(['(', '<']).next().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn every_public_method_is_classified() {
+        let guarded: Vec<&str> = guarded_calls().iter().map(|(n, _)| *n).collect();
+        for name in public_core_methods() {
+            let g = guarded.contains(&name.as_str());
+            let n = NOT_GUARDED.contains(&name.as_str());
+            assert!(
+                g ^ n,
+                "`Core::{name}` must be in exactly one of guarded_calls() and NOT_GUARDED \
+                 (does it need auth_sk or the Secret Key? then it returns password_required)"
+            );
+        }
+        for n in guarded.iter().chain(NOT_GUARDED) {
+            assert!(
+                public_core_methods().iter().any(|m| m == n),
+                "stale entry {n}"
+            );
+        }
+    }
+
+    #[test]
+    fn vault_only_refuses_every_guarded_call_with_password_required() {
+        let (mut core, ..) = vault_only_core();
+        for (name, call) in guarded_calls() {
+            assert_eq!(
+                call(&mut core).unwrap_err().code(),
+                PASSWORD_REQUIRED,
+                "{name}"
+            );
+            // Nothing was prepared or changed by the refused call.
+            assert!(core.pending.is_none(), "{name}");
+            assert!(!core.has_password_session(), "{name}");
+        }
+    }
+
+    #[test]
+    fn guarded_calls_say_locked_when_locked_and_work_in_a_password_session() {
+        let mut locked = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        for (name, call) in guarded_calls() {
+            assert_eq!(call(&mut locked).unwrap_err().code(), "locked", "{name}");
+        }
+        let (mut full, ..) = full_core();
+        for (name, call) in guarded_calls() {
+            if let Err(e) = call(&mut full) {
+                assert_ne!(e.code(), PASSWORD_REQUIRED, "{name}");
+            }
+        }
+        assert!(full.secret_key_text().is_ok());
+        assert!(full.export_vault(0).is_ok());
+    }
+
+    #[test]
+    fn password_unlock_upgrades_a_vault_only_session() {
+        let (mut core, sk, ..) = vault_only_core();
+        assert_eq!(
+            core.secret_key_text().unwrap_err().code(),
+            PASSWORD_REQUIRED
+        );
+        assert_eq!(
+            core.unlock("wrong".into(), sk.clone()).unwrap_err().code(),
+            "decrypt"
+        );
+        assert!(
+            !core.has_password_session(),
+            "a failed upgrade changes nothing"
+        );
+        core.unlock(PASSWORD.into(), sk).unwrap();
+        assert!(core.has_password_session());
+        assert!(core.secret_key_text().is_ok());
+        assert!(core.export_vault(0).is_ok());
+        let status: Value = serde_json::from_str(&core.status().unwrap()).unwrap();
+        assert_eq!(status["session"], "full");
+    }
+
+    #[test]
+    fn lock_wipes_the_session_kind_and_the_secret_key() {
+        let (mut core, ..) = vault_only_core();
+        core.lock();
+        assert!(!core.is_unlocked() && !core.has_password_session());
+        assert_eq!(core.list_items().unwrap_err().code(), "locked");
+        let status: Value = serde_json::from_str(&core.status().unwrap()).unwrap();
+        assert_eq!(status["session"], "locked");
+        let (mut full, ..) = full_core();
+        full.lock();
+        assert!(!full.has_password_session());
+        assert_eq!(full.secret_key_text().unwrap_err().code(), "locked");
+        assert_eq!(
+            full.seal_biometric(NOW, BOOT).err().unwrap().code(),
+            "locked"
+        );
+        // A biometric session never holds the Secret Key, even after an earlier password one.
+        let (mut again, _, buk, wrap, ..) = sealed();
+        again.unlock_biometric(buk, wrap, NOW, BOOT).unwrap();
+        assert!(again.secret_key.is_none());
     }
 
     #[test]

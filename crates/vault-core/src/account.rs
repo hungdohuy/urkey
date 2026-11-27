@@ -5,7 +5,7 @@
 use crypto_core::container;
 use crypto_core::ids::{AccountId, DeviceId, ItemId, KdfSalt, VmkId};
 use crypto_core::kdf::{self, KdfParams};
-use crypto_core::secret::{AccountSecretKey, RecoveryKey, VaultMasterKey};
+use crypto_core::secret::{AccountSecretKey, BiometricUnlockKey, RecoveryKey, VaultMasterKey};
 use crypto_core::sign::{self, AuthKey, CHALLENGE_LEN};
 
 use crate::b64::B64;
@@ -192,6 +192,93 @@ pub fn unlock(
             vmk,
         },
         auth: keys.auth,
+    })
+}
+
+/// How long a biometric wrap stays valid after the password unlock that sealed it (crypto §8.4:
+/// 14 days).
+pub const BIOMETRIC_RETENTION_SECS: u64 = 14 * 24 * 60 * 60;
+
+/// Clock-rollback tolerance (crypto §8.4 policy rule, Q-N5-6): the wrap's seal time is
+/// `not_after - BIOMETRIC_RETENTION_SECS`; a clock that reads more than this earlier than the
+/// seal time is treated as rolled back and the wrap is refused.
+pub const BIOMETRIC_CLOCK_SKEW_SECS: u64 = 60 * 60;
+
+/// The time and boot policy of a biometric wrap (crypto §8.4). Accepts only when
+/// `now <= not_after`, `now >= not_after - 14 d - 1 h` (clock rollback) and the boot time equals
+/// the one sealed. Every refusal is the same [`crypto_core::CryptoError::Decrypt`] (§10): the
+/// caller cannot tell expiry from a reboot from a rollback.
+pub fn check_biometric_policy(
+    not_after: u64,
+    sealed_boot_time: u64,
+    now: u64,
+    current_boot_time: u64,
+) -> Result<()> {
+    let earliest = not_after.saturating_sub(BIOMETRIC_RETENTION_SECS + BIOMETRIC_CLOCK_SKEW_SECS);
+    // Evaluate every check, then decide once, so the outcome does not depend on which failed.
+    let ok = (now <= not_after) & (now >= earliest) & (sealed_boot_time == current_boot_time);
+    if ok {
+        Ok(())
+    } else {
+        Err(crypto_core::CryptoError::Decrypt.into())
+    }
+}
+
+/// Seals the unlocked vault key under a fresh biometric unlock key (crypto §8.4), right after a
+/// password unlock. `not_after = now + 14 days`; `boot_time` is the system boot time. The wrap
+/// is bound to this account, device, vault-key generation and KDF salt, so it cannot outlive a
+/// password, Secret Key or vault-key change.
+pub fn seal_biometric(
+    vault: &VaultKey,
+    material: &UnlockMaterial,
+    device_id: DeviceId,
+    buk: &BiometricUnlockKey,
+    now: u64,
+    boot_time: u64,
+) -> Result<Vec<u8>> {
+    if vault.account_id != material.account_id || vault.vmk_id != material.vmk_id {
+        return Err(VaultError::Invalid("the vault key is changing"));
+    }
+    let not_after = now
+        .checked_add(BIOMETRIC_RETENTION_SECS)
+        .ok_or(VaultError::Invalid("time"))?;
+    Ok(container::wrap_vmk_biometric(
+        buk,
+        &vault.vmk,
+        material.account_id,
+        device_id,
+        material.vmk_id,
+        material.kdf_salt,
+        not_after,
+        boot_time,
+    )?)
+}
+
+/// Opens a biometric wrap with the context from trusted local state (`material`, own
+/// `device_id`) and applies the time policy. Any failure is the one
+/// [`crypto_core::CryptoError::Decrypt`]: wrong key, other account, device, vault-key generation
+/// or salt, tampering, expiry, reboot, clock rollback.
+pub fn open_biometric(
+    material: &UnlockMaterial,
+    device_id: DeviceId,
+    buk: &BiometricUnlockKey,
+    wrap: &[u8],
+    now: u64,
+    boot_time: u64,
+) -> Result<VaultKey> {
+    let contents = container::unwrap_vmk_biometric(
+        buk,
+        wrap,
+        material.account_id,
+        device_id,
+        material.vmk_id,
+        material.kdf_salt,
+    )?;
+    check_biometric_policy(contents.not_after, contents.boot_time, now, boot_time)?;
+    Ok(VaultKey {
+        account_id: material.account_id,
+        vmk_id: material.vmk_id,
+        vmk: contents.vmk,
     })
 }
 
@@ -721,5 +808,212 @@ mod tests {
         );
         // Wrong password is refused before any work.
         assert!(rotate_vmk(&a.vault, &material(&a), "bad", &a.secret_key, &[], 0).is_err());
+    }
+
+    // ---- biometric wrap policy (crypto §8.4), driven by the shared vectors
+
+    fn unhex(s: &str) -> Vec<u8> {
+        (0..s.len() / 2)
+            .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn id16(v: &serde_json::Value) -> [u8; 16] {
+        unhex(v.as_str().unwrap()).try_into().unwrap()
+    }
+
+    struct BioVectors {
+        json: serde_json::Value,
+        material: UnlockMaterial,
+        device: DeviceId,
+        key: BiometricUnlockKey,
+    }
+
+    fn bio_vectors() -> BioVectors {
+        let json: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/crypto-v1/biometric-unlock.json"
+        ))
+        .unwrap();
+        let ctx = &json["context"];
+        let material = UnlockMaterial {
+            account_id: AccountId::from_bytes(id16(&ctx["account_id"])),
+            kdf_salt: KdfSalt::from_bytes(id16(&ctx["kdf_salt"])),
+            kdf_params: KdfParams::DEFAULT,
+            unlock_env: Vec::new(),
+            vmk_id: VmkId::from_bytes(id16(&ctx["vmk_id"])),
+        };
+        let device = DeviceId::from_bytes(id16(&ctx["device_id"]));
+        let key = BiometricUnlockKey::from_slice(&unhex(json["key"].as_str().unwrap())).unwrap();
+        BioVectors {
+            json,
+            material,
+            device,
+            key,
+        }
+    }
+
+    fn valid_wrap(v: &BioVectors) -> Vec<u8> {
+        unhex(v.json["crypto_cases"][0]["container"].as_str().unwrap())
+    }
+
+    #[test]
+    fn biometric_vectors_constants_match_the_policy() {
+        let v = bio_vectors();
+        assert_eq!(
+            v.json["retention_seconds"].as_u64().unwrap(),
+            BIOMETRIC_RETENTION_SECS
+        );
+        assert_eq!(
+            v.json["not_after"].as_u64().unwrap(),
+            v.json["seal_time"].as_u64().unwrap() + BIOMETRIC_RETENTION_SECS
+        );
+    }
+
+    #[test]
+    fn biometric_policy_vectors() {
+        let v = bio_vectors();
+        let wrap = valid_wrap(&v);
+        let vmk = unhex(v.json["vmk"].as_str().unwrap());
+        for case in v.json["policy"].as_array().unwrap() {
+            let r = open_biometric(
+                &v.material,
+                v.device,
+                &v.key,
+                &wrap,
+                case["now"].as_u64().unwrap(),
+                case["boot_time"].as_u64().unwrap(),
+            );
+            let what = case["description"].as_str().unwrap();
+            match case["expect"].as_str().unwrap() {
+                "ok" => {
+                    let vault = r.unwrap_or_else(|_| panic!("{what}"));
+                    assert_eq!(vault.vmk.expose_secret().as_slice(), vmk.as_slice());
+                    assert_eq!(vault.vmk_id, v.material.vmk_id);
+                    assert_eq!(vault.account_id, v.material.account_id);
+                }
+                _ => assert_eq!(
+                    r.err().unwrap(),
+                    VaultError::Crypto(CryptoError::Decrypt),
+                    "{what}"
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn biometric_crypto_vectors_through_the_policy_layer() {
+        // The layout cases (wrong plaintext length) must also fail here, with the same error.
+        let v = bio_vectors();
+        let boot = v.json["boot_time"].as_u64().unwrap();
+        let now = v.json["seal_time"].as_u64().unwrap();
+        for case in v.json["crypto_cases"].as_array().unwrap() {
+            let r = open_biometric(
+                &v.material,
+                v.device,
+                &v.key,
+                &unhex(case["container"].as_str().unwrap()),
+                now,
+                boot,
+            );
+            match case["expect_crypto"].as_str().unwrap() {
+                "ok" => assert!(r.is_ok()),
+                _ => assert_eq!(
+                    r.err().unwrap(),
+                    VaultError::Crypto(CryptoError::Decrypt),
+                    "{}",
+                    case["description"]
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn biometric_clock_rollback_rule() {
+        // Q-N5-6: reject now < not_after - 14 d - 1 h, derived from the vector's seal time.
+        let v = bio_vectors();
+        let wrap = valid_wrap(&v);
+        let seal = v.json["seal_time"].as_u64().unwrap();
+        let boot = v.json["boot_time"].as_u64().unwrap();
+        let open = |now| open_biometric(&v.material, v.device, &v.key, &wrap, now, boot);
+        assert!(open(seal - BIOMETRIC_CLOCK_SKEW_SECS).is_ok());
+        assert_eq!(
+            open(seal - BIOMETRIC_CLOCK_SKEW_SECS - 1).err().unwrap(),
+            VaultError::Crypto(CryptoError::Decrypt)
+        );
+        assert_eq!(
+            open(0).err().unwrap(),
+            VaultError::Crypto(CryptoError::Decrypt)
+        );
+        // The rule never underflows for small `not_after` values.
+        assert!(check_biometric_policy(5, 1, 0, 1).is_ok());
+        assert!(check_biometric_policy(0, 1, 0, 1).is_ok());
+        assert!(check_biometric_policy(0, 1, 1, 1).is_err());
+        assert!(check_biometric_policy(u64::MAX, 1, u64::MAX, 1).is_ok());
+    }
+
+    #[test]
+    fn biometric_wrong_context_boot_or_key_is_the_same_error() {
+        let v = bio_vectors();
+        let wrap = valid_wrap(&v);
+        let seal = v.json["seal_time"].as_u64().unwrap();
+        let boot = v.json["boot_time"].as_u64().unwrap();
+        let dec = VaultError::Crypto(CryptoError::Decrypt);
+        let other = |f: &dyn Fn(&mut UnlockMaterial)| {
+            let mut m = v.material.clone();
+            f(&mut m);
+            open_biometric(&m, v.device, &v.key, &wrap, seal, boot).err()
+        };
+        assert_eq!(
+            other(&|m| m.account_id = AccountId::from_bytes([9; 16])),
+            Some(dec.clone())
+        );
+        assert_eq!(
+            other(&|m| m.kdf_salt = KdfSalt::from_bytes([9; 16])),
+            Some(dec.clone())
+        );
+        assert_eq!(
+            other(&|m| m.vmk_id = VmkId::from_bytes([9; 16])),
+            Some(dec.clone())
+        );
+        assert_eq!(
+            open_biometric(
+                &v.material,
+                DeviceId::from_bytes([9; 16]),
+                &v.key,
+                &wrap,
+                seal,
+                boot
+            )
+            .err(),
+            Some(dec.clone())
+        );
+        let wrong_key = BiometricUnlockKey::from_slice(&[7; 32]).unwrap();
+        assert_eq!(
+            open_biometric(&v.material, v.device, &wrong_key, &wrap, seal, boot).err(),
+            Some(dec)
+        );
+    }
+
+    #[test]
+    fn biometric_seal_then_open_round_trip() {
+        let (info, _) = device();
+        let a = create_account("a@example.com", "pw one", &info, fast()).unwrap();
+        let m = material(&a);
+        let dev = DeviceId::from_slice(&info.device_id.0).unwrap();
+        let buk = BiometricUnlockKey::generate().unwrap();
+        let now = 1_700_000_000;
+        let wrap = seal_biometric(&a.vault, &m, dev, &buk, now, 42).unwrap();
+        // Boundaries follow `not_after = now + 14 d`.
+        let at = |t, boot| open_biometric(&m, dev, &buk, &wrap, t, boot);
+        let got = at(now + BIOMETRIC_RETENTION_SECS, 42).unwrap();
+        assert_eq!(got.vmk.expose_secret(), a.vault.vmk.expose_secret());
+        assert!(at(now + BIOMETRIC_RETENTION_SECS + 1, 42).is_err());
+        assert!(at(now, 43).is_err());
+        // A different generation of the same account state refuses to seal.
+        let mut stale = material(&a);
+        stale.vmk_id = VmkId::from_bytes([5; 16]);
+        assert!(seal_biometric(&a.vault, &stale, dev, &buk, now, 42).is_err());
+        // A time that cannot add 14 days is refused rather than wrapped.
+        assert!(seal_biometric(&a.vault, &m, dev, &buk, u64::MAX, 42).is_err());
     }
 }
