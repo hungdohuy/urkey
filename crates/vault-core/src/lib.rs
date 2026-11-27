@@ -7,12 +7,14 @@
 //! - [`totp`]: RFC 6238 one-time codes (crypto design §11.1)
 //! - [`generator`]: password and passphrase generator (§11.2)
 //! - [`ssh`]: OpenSSH key import and signing (§11.3)
+//! - [`domain`]: registrable-domain matching for AutoFill (ADR 0022)
 //! - [`search`]: in-memory search of the unlocked vault
 //! - [`wire`]: JSON shapes shared with the API and clients (base64url binary fields)
 #![forbid(unsafe_code)]
 
 pub mod account;
 pub mod b64;
+pub mod domain;
 mod error;
 pub mod export;
 pub mod generator;

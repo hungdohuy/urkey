@@ -50,6 +50,9 @@ exceptions = [
     { name = "uniffi_udl", allow = ["MPL-2.0"] },
 ]
 
+# Data files are invisible to cargo-deny: crates/vault-core/data/public_suffix_list.dat is MPL-2.0
+# (unmodified, recorded in crates/vault-core/data/README.md).
+
 [licenses.private]
 ignore = true
 

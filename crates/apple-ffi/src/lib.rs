@@ -383,6 +383,18 @@ impl Core {
         Ok(self.core()?.search(&query)?)
     }
 
+    // ---------------------------------------------------------------- AutoFill (ADR 0022)
+
+    /// Ranked matching logins for the requested sites; never holds a concealed value.
+    pub fn autofill_candidates(&self, services_json: String) -> Result<String> {
+        Ok(self.core()?.autofill_candidates(&services_json)?)
+    }
+
+    /// Service and username of each login for Quick fill; nothing else.
+    pub fn credential_identities(&self) -> Result<String> {
+        Ok(self.core()?.credential_identities()?)
+    }
+
     // ---------------------------------------------------------------- conflicts and events
 
     pub fn conflicts(&self) -> Result<String> {
@@ -562,6 +574,40 @@ mod tests {
         );
         core.lock();
         assert!(core.reveal_field(id, "password".into()).is_err());
+    }
+
+    #[test]
+    fn autofill_through_the_ffi() {
+        let device = r#"{"device_id":"AAAAAAAAAAAAAAAAAAAAAA","device_pk":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"test","platform":"ios-app","client_version":"0.0.0"}"#;
+        let core = Core::new("AAAAAAAAAAAAAAAAAAAAAA".into());
+        match core.autofill_candidates("[]".into()) {
+            Err(CoreError::Failed { code }) => assert_eq!(code, "locked"),
+            Ok(_) => unreachable!("a locked core matched"),
+        }
+        core.create_account(
+            "a@example.test".into(),
+            b"test-only password".to_vec(),
+            device.into(),
+            true,
+        )
+        .unwrap();
+        let item = r#"{"schema":1,"type":"login","title":"Example","fields":{"username":"alice","password":"test-only-pw","totp":{"secret":"JBSWY3DPEHPK3PXP"},"urls":[{"url":"https://example.com","label":"website"}]}}"#;
+        core.save_item(String::new(), item.into(), "2026-11-28T10:00:00Z".into())
+            .unwrap();
+        let hits = core
+            .autofill_candidates(r#"[{"kind":"domain","value":"www.example.com"}]"#.into())
+            .unwrap();
+        assert!(hits.contains("\"same_site\"") && hits.contains("alice"));
+        let ids = core.credential_identities().unwrap();
+        assert!(ids.contains("example.com") && ids.contains("alice"));
+        for out in [&hits, &ids] {
+            assert!(!out.contains("test-only-pw") && !out.contains("JBSWY3DPEHPK3PXP"));
+        }
+        core.lock();
+        match core.credential_identities() {
+            Err(CoreError::Failed { code }) => assert_eq!(code, "locked"),
+            Ok(_) => unreachable!("a locked core listed identities"),
+        }
     }
 
     #[test]

@@ -24,6 +24,7 @@ use sync_core::vault_core::crypto_core::ids::{AccountId, DeviceId, ItemId, KdfSa
 use sync_core::vault_core::crypto_core::kdf::KdfParams;
 use sync_core::vault_core::crypto_core::secret::{AccountSecretKey, RecoveryKey};
 use sync_core::vault_core::crypto_core::sign;
+use sync_core::vault_core::domain::{self, Rank};
 use sync_core::vault_core::generator::{self, PassphraseOptions, PasswordOptions};
 use sync_core::vault_core::item::{Content, Item, TotpConfig};
 use sync_core::vault_core::record::{self, VaultKey};
@@ -470,6 +471,91 @@ impl Core {
             }
         }
         Ok(out)
+    }
+
+    // ---------------------------------------------------------------- AutoFill (ADR 0022)
+
+    /// Logins matching the requested sites, best first (ADR 0022 "Matching").
+    ///
+    /// `services_json` is a list of what the system asks for, each either a string or
+    /// `{"kind": "domain" | "url", "value": "..."}`. A login matches by the host of any of its
+    /// URLs: the same host ranks `exact`, the same registrable domain `same_site`. Logins without a
+    /// URL are never candidates. The result is
+    /// `[{"id", "title", "username", "rank", "host"}]`, best rank first, then by title; it holds no
+    /// concealed value. `locked` when the vault is locked.
+    pub fn autofill_candidates(&self, services_json: &str) -> Result<String> {
+        let vault = self.vault()?;
+        let wanted = requested_hosts(services_json)?;
+        let mut found: Vec<(Rank, String, String, String, String)> = Vec::new();
+        for (key, e) in sync_core::effective(&self.sync).map_err(verr)? {
+            let Ok(opened) = record::open(vault, &e.record) else {
+                continue;
+            };
+            let Some(item) = opened.item else { continue };
+            let Content::Login(l) = &item.content else {
+                continue;
+            };
+            let best = login_hosts(l)
+                .flat_map(|host| {
+                    wanted
+                        .iter()
+                        .filter_map(|w| domain::match_rank(&host, w))
+                        .max()
+                        .map(|rank| (rank, host))
+                })
+                .max_by(|a, b| a.0.cmp(&b.0));
+            if let Some((rank, host)) = best {
+                found.push((rank, item.title.clone(), key, l.username.clone(), host));
+            }
+        }
+        found.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+                .then_with(|| a.2.cmp(&b.2))
+        });
+        let out: Vec<Value> = found
+            .into_iter()
+            .map(|(rank, title, id, username, host)| {
+                let rank = match rank {
+                    Rank::Exact => "exact",
+                    Rank::SameSite => "same_site",
+                };
+                json!({ "id": id, "title": title, "username": username, "rank": rank, "host": host })
+            })
+            .collect();
+        to_json(&out)
+    }
+
+    /// What the app may give iOS for Quick fill (R-IOS-4, iOS design §6.7):
+    /// `[{"id", "hosts", "username"}]` for logins that have a username and at least one URL host.
+    /// No password, TOTP secret, title, notes or tags. `locked` when the vault is locked.
+    pub fn credential_identities(&self) -> Result<String> {
+        let vault = self.vault()?;
+        let mut out: Vec<(String, Value)> = Vec::new();
+        for (key, e) in sync_core::effective(&self.sync).map_err(verr)? {
+            let Ok(opened) = record::open(vault, &e.record) else {
+                continue;
+            };
+            let Some(item) = opened.item else { continue };
+            let Content::Login(l) = &item.content else {
+                continue;
+            };
+            let mut hosts: Vec<String> = Vec::new();
+            for h in login_hosts(l) {
+                if !hosts.contains(&h) {
+                    hosts.push(h);
+                }
+            }
+            if l.username.is_empty() || hosts.is_empty() {
+                continue;
+            }
+            out.push((
+                key.clone(),
+                json!({ "id": key, "hosts": hosts, "username": l.username }),
+            ));
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        to_json(&out.into_iter().map(|(_, v)| v).collect::<Vec<_>>())
     }
 
     /// One item for display: concealed values replaced by `null` (use `reveal_field`).
@@ -1121,6 +1207,42 @@ fn summary(id: &str, item: &Item, pending: bool, conflict: bool) -> Value {
     })
 }
 
+/// Hosts of a login's URLs, lower-cased; URLs without a host are skipped.
+fn login_hosts(l: &sync_core::vault_core::item::LoginFields) -> impl Iterator<Item = String> + '_ {
+    l.urls.iter().filter_map(|u| domain::host_of_url(&u.url))
+}
+
+/// The hosts named by an AutoFill request (`autofill_candidates`). At most 32 entries.
+fn requested_hosts(services_json: &str) -> Result<Vec<String>> {
+    let v: Value = from_json(services_json)?;
+    let list = v.as_array().ok_or_else(|| err("invalid: services"))?;
+    if list.len() > 32 {
+        return Err(err("invalid: services"));
+    }
+    let mut out = Vec::new();
+    for s in list {
+        let value = match s {
+            Value::String(t) => t.as_str(),
+            Value::Object(o) => {
+                if !matches!(
+                    o.get("kind").and_then(Value::as_str),
+                    None | Some("domain" | "url")
+                ) {
+                    return Err(err("invalid: services"));
+                }
+                o.get("value")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| err("invalid: services"))?
+            }
+            _ => return Err(err("invalid: services")),
+        };
+        if let Some(h) = domain::host_of_url(value) {
+            out.push(h);
+        }
+    }
+    Ok(out)
+}
+
 fn host_of(url: &str) -> String {
     let rest = url.split("://").nth(1).unwrap_or(url);
     rest.split(['/', '?', '#']).next().unwrap_or("").to_owned()
@@ -1140,6 +1262,141 @@ mod tests {
         let core = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
         assert_eq!(core.list_items().map(|_| ()), Err(err("locked")));
         assert_eq!(core.secret_key_text().map(|_| ()), Err(err("locked")));
+    }
+
+    const DEVICE: &str = r#"{"device_id":"AAAAAAAAAAAAAAAAAAAAAA","device_pk":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"test","platform":"macos-app","client_version":"0.0.0"}"#;
+
+    fn login(title: &str, user: &str, urls: &[&str]) -> String {
+        let urls: Vec<Value> = urls
+            .iter()
+            .map(|u| json!({ "url": u, "label": "website" }))
+            .collect();
+        json!({ "schema": 1, "type": "login", "title": title, "notes": "SECRET-NOTE",
+            "fields": { "username": user, "password": "SECRET-PW", "urls": urls,
+                "totp": { "secret": "SECRET-TOTP" } } })
+        .to_string()
+    }
+
+    fn autofill_core() -> (Core, Vec<String>) {
+        let mut core = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        core.create_account("t@example.test", "test-only password".into(), DEVICE, true)
+            .unwrap();
+        let now = "2026-11-28T10:00:00Z";
+        let mut ids = Vec::new();
+        for item in [
+            login("Sub", "sub-user", &["https://login.example.com/x"]),
+            login("Exact", "exact-user", &["https://www.example.com:8443/a?b"]),
+            login("Multi", "multi-user", &["https://other.test", "https://WWW.Example.com"]),
+            login("Evil", "evil-user", &["https://evilexample.com", "https://example.com.evil.com"]),
+            login("Nourl", "nourl-user", &[]),
+            login("Pages", "pages-user", &["https://alice.github.io"]),
+            json!({ "schema": 1, "type": "note", "title": "Note example.com", "notes": "SECRET-NOTE",
+                "fields": {} })
+            .to_string(),
+        ] {
+            ids.push(core.save_item("", &item, now).unwrap());
+        }
+        (core, ids)
+    }
+
+    #[test]
+    fn autofill_candidates_rank_and_exclude() {
+        let (core, ids) = autofill_core();
+        let out = core
+            .autofill_candidates(r#"[{"kind":"domain","value":"www.example.com"}]"#)
+            .unwrap();
+        let v: Value = serde_json::from_str(&out).unwrap();
+        let titles: Vec<&str> = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["title"].as_str().unwrap())
+            .collect();
+        // Exact first (by title), then same site; look-alikes, no-URL logins and notes never.
+        assert_eq!(titles, ["Exact", "Multi", "Sub"]);
+        assert_eq!(v[0]["rank"], "exact");
+        assert_eq!(v[1]["rank"], "exact");
+        assert_eq!(v[1]["host"], "www.example.com");
+        assert_eq!(v[2]["rank"], "same_site");
+        assert_eq!(v[2]["host"], "login.example.com");
+        assert_eq!(v[0]["username"], "exact-user");
+        assert_eq!(v[0]["id"], ids[1]);
+        for secret in [
+            "SECRET-PW",
+            "SECRET-TOTP",
+            "SECRET-NOTE",
+            "password",
+            "totp",
+            "notes",
+        ] {
+            assert!(!out.contains(secret), "{secret} leaked");
+        }
+        // Urls and bare hosts, strings and objects; userinfo cannot redirect the match.
+        let by_url = core
+            .autofill_candidates(r#"["https://evil.test@login.example.com/","x.test"]"#)
+            .unwrap();
+        assert!(by_url.contains("\"Sub\"") && by_url.contains("\"exact\""));
+        let phish = core
+            .autofill_candidates(r#"["https://example.com@evil.test/"]"#)
+            .unwrap();
+        assert_eq!(phish, "[]");
+        // Public suffix: another github.io site does not match.
+        assert_eq!(
+            core.autofill_candidates(r#"["bob.github.io"]"#).unwrap(),
+            "[]"
+        );
+        assert!(
+            core.autofill_candidates(r#"["alice.github.io"]"#)
+                .unwrap()
+                .contains("Pages")
+        );
+        assert_eq!(core.autofill_candidates("[]").unwrap(), "[]");
+        for bad in ["{}", "[1]", r#"[{"kind":"app","value":"x"}]"#, "nope"] {
+            assert!(
+                core.autofill_candidates(bad)
+                    .unwrap_err()
+                    .code()
+                    .starts_with("invalid")
+            );
+        }
+    }
+
+    #[test]
+    fn credential_identities_hold_only_service_and_username() {
+        let (core, ids) = autofill_core();
+        let out = core.credential_identities().unwrap();
+        let v: Value = serde_json::from_str(&out).unwrap();
+        let list = v.as_array().unwrap();
+        // Logins with a username and a URL host only: no note, no Nourl.
+        assert_eq!(list.len(), 5);
+        assert!(list.iter().all(|e| e.as_object().unwrap().len() == 3));
+        let multi = list.iter().find(|e| e["id"] == ids[2]).unwrap();
+        assert_eq!(multi["username"], "multi-user");
+        assert_eq!(multi["hosts"], json!(["other.test", "www.example.com"]));
+        assert!(!out.contains(&ids[4]));
+        for secret in [
+            "SECRET-PW",
+            "SECRET-TOTP",
+            "SECRET-NOTE",
+            "Multi",
+            "title",
+            "tags",
+        ] {
+            assert!(!out.contains(secret), "{secret} leaked");
+        }
+    }
+
+    #[test]
+    fn autofill_needs_unlock() {
+        let (mut core, _) = autofill_core();
+        core.lock();
+        assert_eq!(core.autofill_candidates("[]").unwrap_err().code(), "locked");
+        assert_eq!(core.credential_identities().unwrap_err().code(), "locked");
+        let fresh = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        assert_eq!(
+            fresh.autofill_candidates("[]").unwrap_err().code(),
+            "locked"
+        );
     }
 
     #[test]
