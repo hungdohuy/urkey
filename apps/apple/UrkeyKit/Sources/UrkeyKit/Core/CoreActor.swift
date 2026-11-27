@@ -196,6 +196,107 @@ public actor CoreActor {
         try persistAfterMutation()
     }
 
+    // MARK: account flows (design §4.1, §4.2, §4.11)
+
+    /// Creates an account (crypto §7.1). The core is unlocked afterwards. The caller adds
+    /// `sig_device` to `requestJSON` by signing `message` with the device key.
+    public func createAccount(
+        email: String, password: SecretBytes, deviceJSON: String, fastKDF: Bool
+    ) throws -> NewAccountMaterial {
+        var created = try call {
+            try password.withData { pw in
+                try core.createAccount(email: email, password: pw, deviceJson: deviceJSON, fastKdf: fastKDF)
+            }
+        }
+        defer { created.secretKey.resetBytes(in: 0..<created.secretKey.count) }
+        return NewAccountMaterial(
+            requestJSON: created.requestJson, message: created.message, accountId: created.accountId,
+            secretKey: SecretBytes(created.secretKey),
+            kit: EmergencyKit(secretKeyText: created.secretKeyText, recoveryKeyText: created.recoveryKeyText))
+    }
+
+    /// Prepares a login on this device (crypto §7.4). Does not unlock; `unlock` does, once the
+    /// account state is loaded.
+    public func prepareLogin(
+        preloginJSON: String, password: SecretBytes, secretKeyText: SecretBytes, challengeId: String,
+        nonce: String, deviceJSON: String, origin: String
+    ) throws -> LoginMaterial {
+        var prepared = try call {
+            try password.withData { pw in
+                try secretKeyText.withData { text in
+                    try core.prepareLogin(
+                        preloginJson: preloginJSON, password: pw, secretKeyText: text, challengeId: challengeId,
+                        nonce: nonce, deviceJson: deviceJSON, origin: origin)
+                }
+            }
+        }
+        defer { prepared.secretKey.resetBytes(in: 0..<prepared.secretKey.count) }
+        return LoginMaterial(
+            requestJSON: prepared.requestJson, message: prepared.message, secretKey: SecretBytes(prepared.secretKey))
+    }
+
+    public func prepareRecoveryLogin(
+        accountId: String, challengeId: String, nonce: String, recoveryKeyText: SecretBytes,
+        deviceJSON: String, origin: String
+    ) throws -> RecoveryLoginMaterial {
+        let out = try call {
+            try recoveryKeyText.withData { text in
+                try core.prepareRecoveryLogin(
+                    accountId: accountId, challengeId: challengeId, nonce: nonce, recoveryKeyText: text,
+                    deviceJson: deviceJSON, origin: origin)
+            }
+        }
+        struct Prepared: Decodable {
+            var request: JSONValue
+            var message: String
+        }
+        let prepared = try decode(Prepared.self, out)
+        guard let message = B64URL.decode(prepared.message) else { throw UrkeyError.invalid("unexpected core output") }
+        return RecoveryLoginMaterial(request: prepared.request, message: message)
+    }
+
+    /// Opens the recovery envelope with the Recovery Key (crypto §7.7).
+    public func openRecovery(
+        accountId: String, vmkId: String, recoveryEnv: String, recoveryKeyText: SecretBytes
+    ) throws {
+        try call {
+            try recoveryKeyText.withData { text in
+                try core.openRecovery(
+                    accountId: accountId, vmkId: vmkId, recoveryEnv: recoveryEnv, recoveryKeyText: text)
+            }
+        }
+    }
+
+    /// New credentials after recovery (R-REC-2): the payload to post and the new Emergency Kit.
+    public func prepareRecoverySetup(newPassword: SecretBytes) throws -> RecoverySetupMaterial {
+        let out = try call { try newPassword.withData { try core.prepareRecoverySetup(newPassword: $0) } }
+        struct Setup: Decodable {
+            var payload: JSONValue
+            var secretKeyText: String
+            var recoveryKeyText: String
+        }
+        let setup = try decode(Setup.self, out)
+        return RecoverySetupMaterial(
+            payload: setup.payload,
+            kit: EmergencyKit(secretKeyText: setup.secretKeyText, recoveryKeyText: setup.recoveryKeyText))
+    }
+
+    /// Call after the server accepted a prepared change, with the new account state. Returns the
+    /// new Secret Key when the change created one (recovery), otherwise `nil`.
+    public func commitChange(account: AccountStateJSON) throws -> SecretBytes? {
+        var bytes = try call { try core.commitChange(accountJson: account) }
+        defer { bytes.resetBytes(in: 0..<bytes.count) }
+        return bytes.isEmpty ? nil : SecretBytes(bytes)
+    }
+
+    /// Encrypted export of this device's items (ADR 0017). Needs the vault unlocked.
+    public func exportVault(now: Date) throws -> String {
+        try call { try core.exportVault(nowMs: Int64(now.timeIntervalSince1970 * 1000)) }
+    }
+
+    /// Saves the sync state now (after `load`, so a new account's empty state exists on disk).
+    public func saveSyncState() throws { try persist() }
+
     // MARK: helpers
 
     private func persistAfterMutation() throws {

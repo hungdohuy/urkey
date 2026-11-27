@@ -26,9 +26,9 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    `apps/apple/UrkeyCore` has 4 Swift tests passing on macOS and the iOS simulator. Full
    `scripts/dev.sh check` is green on the Mac (incl. 15 Playwright tests).
 2. **N2 — macOS app** (design approved 2026-11-27: `docs/architecture/native-apps.md`, 10 tasks; defaults
-   for its §8.2 questions apply). **Tasks 1–4 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
+   for its §8.2 questions apply). **Tasks 1–5 ✅** (`apple-ffi` secrets as bytes; `apps/apple/UrkeyKit` skeleton:
    `SecretBytes`, `B64URL`, `ManualClock`, `Environment`, Core models, `CoreActor` on its own serial queue, `VaultStore`,
-   17 tests, log-hygiene lint). **Next: task 5** — account flows + e2e harness (`AccountService`, `VaultSession`, `apple.sh e2e` against `cf dev`). No app/UI exists until task 9 (Xcode project).
+   17 tests, log-hygiene lint). **Next: task 6** — sync + key changes (`SyncEngine`, step-up helper, password / Secret Key / Recovery Key / vault key changes, devices list/rename/revoke, export/restore). No app/UI exists until task 9 (Xcode project).
 3. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
    Optional: `pip install -r tests/interop/python/requirements.txt` so `check` runs the Python vector check.
    Rules that carry over: no secrets in logs, no `Debug` on secret types (`assert_not_debug!`),
@@ -169,6 +169,14 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-27 (t)** — N2 task 5: `AccountService` (create, sign in, recovery via `RecoveryAttempt`), `VaultSession`
+  (open/unlock/lock, kit confirmation, refresh account, sign-out, revocation handling + offline export of unsynced
+  changes), `CoreActor` account methods, `EmergencyKit` (unprintable), `Environment` now carries secrets/vault/transport.
+  Unit tests (81) use a fake Worker that keeps real envelopes and verifies the device signature of creation; and
+  `scripts/apple.sh e2e` runs the same flows against the **real** `cf dev` Worker (real Ed25519 verification, fresh D1):
+  create, refresh, 2nd device sign-in, wrong password / unknown email, recovery, revocation, sign-out: passes. Fixed along
+  the way: sign-in 401 mapping never triggered (raw `APIError` vs mapped error); an `EXIT` trap that used a `local`
+  variable aborted under `set -u` and left the Worker running. Revoking a device from another device needs step-up: task 6.
 - **2026-11-27 (s)** — N2 task 4: `HTTPTransport` (+ `URLSessionTransport`: ephemeral, no cache/cookies/credentials,
   `FakeTransport`), `APIClient` (headers, origin validation, `APIError` with status + code only; challenge/refresh/logout),
   `SessionManager` (token in memory, refresh 60 s before expiry with one shared refresh, one retry on 401, revoked /

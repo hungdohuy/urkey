@@ -1,0 +1,120 @@
+import Foundation
+
+/// One configured account on this device (design §1.1): unlock and lock, the Emergency Kit
+/// confirmation, sign-out, and what to do when this device is revoked. Sync, key changes and
+/// devices are added by task 6.
+public actor VaultSession {
+    public private(set) var profile: Profile
+    public nonisolated let core: CoreActor
+    public nonisolated let session: SessionManager
+    private let environment: Environment
+
+    init(profile: Profile, environment: Environment, core: CoreActor, session: SessionManager) {
+        self.profile = profile
+        self.environment = environment
+        self.core = core
+        self.session = session
+    }
+
+    /// Opens the account saved by a previous run, or `nil` if there is none. The vault stays
+    /// locked; `unlock` opens it.
+    public static func open(environment: Environment) async throws -> VaultSession? {
+        guard let profile = try environment.vault.readProfile() else { return nil }
+        return try await assemble(profile: profile, environment: environment)
+    }
+
+    static func assemble(profile: Profile, environment: Environment) async throws -> VaultSession {
+        let core = CoreActor(deviceId: profile.deviceId, store: environment.vault)
+        try await core.load(account: try profile.accountJSON())
+        let manager = SessionManager(
+            api: environment.api(origin: profile.apiOrigin), accountId: profile.accountId,
+            deviceId: profile.deviceId,
+            signer: DeviceSigner(store: environment.secrets, deviceId: profile.deviceId), now: environment.now)
+        return VaultSession(profile: profile, environment: environment, core: core, session: manager)
+    }
+
+    public var isUnlocked: Bool { get async { await core.isUnlocked } }
+
+    // MARK: unlock and lock
+
+    /// Unlocks with the master password and the Secret Key kept on this device (crypto §7.3). Works
+    /// offline. One error for a wrong password and a damaged envelope: `couldNotUnlock`.
+    public func unlock(password: SecretBytes) async throws {
+        guard !profile.needsSecretKey,
+            let secretKey = try environment.secrets.read(.accountSecretKey(accountId: profile.accountId))
+        else { throw UrkeyError.secretKeyMissing }
+        // A freshly created account whose first account fetch was offline has no cached state yet.
+        if profile.account == nil { try await refreshAccount() }
+        try await core.unlock(password: password, secretKey: secretKey)
+    }
+
+    /// Saves the sync state, wipes every key and drops the session token (R-ACC-5). No server call.
+    public func lock() async {
+        await core.lock()
+        await session.drop()
+    }
+
+    // MARK: setup
+
+    /// The user saved the Emergency Kit and typed the check characters (design §4.1 step 7).
+    public func confirmKit() throws {
+        profile.kitConfirmed = true
+        try environment.vault.writeProfile(profile)
+    }
+
+    /// Fetches the account state (`GET /v1/account`) and caches it in the core and the profile.
+    public func refreshAccount() async throws {
+        let account = try await Self.fetchAccount(session)
+        try await core.setAccount(try account.jsonText())
+        profile.account = account
+        try environment.vault.writeProfile(profile)
+    }
+
+    static func fetchAccount(_ session: SessionManager) async throws -> JSONValue {
+        let data = try await session.send("GET", "/v1/account")
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: data), let account = value["account"] else {
+            throw UrkeyError.invalid("unexpected account response")
+        }
+        return account
+    }
+
+    // MARK: sign-out and revocation
+
+    /// Signs out of this Mac: ends the session on the server (best effort), then removes the
+    /// Secret Key, the device key and every local file (design §4.8).
+    public func signOut() async throws {
+        await session.logout()
+        try await removeLocalAccount()
+    }
+
+    /// Everything on this device that belongs to the account. Idempotent.
+    public func removeLocalAccount() async throws {
+        await core.lock()
+        await session.drop()
+        try environment.secrets.delete(.accountSecretKey(accountId: profile.accountId))
+        try environment.secrets.delete(.deviceSeed(deviceId: profile.deviceId))
+        try environment.vault.deleteAll()
+    }
+
+    /// `401 device_revoked`: wipes the keys and drops the token. Returns how many local changes were
+    /// never synced, so the screen can offer an export first (sync.md §8.3).
+    public func handleRevoked() async -> Int {
+        await core.lock()
+        await session.drop()
+        return (try? await core.status().pending) ?? 0
+    }
+
+    /// Writes the unsynced changes of a revoked device into an encrypted export: unlocks from the
+    /// cached envelope (offline), exports, locks again (design §4.8 step 2).
+    public func exportUnsyncedChanges(password: SecretBytes) async throws -> String {
+        try await unlock(password: password)
+        do {
+            let file = try await core.exportVault(now: environment.now())
+            await lock()
+            return file
+        } catch {
+            await lock()
+            throw error
+        }
+    }
+}

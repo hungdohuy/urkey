@@ -161,6 +161,7 @@ cargo run -p urkey-cli -- --version   # the `urk` binary
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
 scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
+scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume

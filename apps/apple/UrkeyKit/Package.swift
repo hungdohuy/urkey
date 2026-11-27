@@ -21,6 +21,8 @@ let package = Package(
             dependencies: [.product(name: "UrkeyCore", package: "UrkeyCore")]
         ),
         .testTarget(name: "UrkeyKitTests", dependencies: ["UrkeyKit"]),
+        // Runs against a real local Worker, only when URKEY_E2E_API is set: `scripts/apple.sh e2e`.
+        .testTarget(name: "UrkeyE2ETests", dependencies: ["UrkeyKit"]),
     ],
     swiftLanguageModes: [.v6]
 )

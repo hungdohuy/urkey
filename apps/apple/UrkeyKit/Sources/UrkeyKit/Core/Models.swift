@@ -131,3 +131,31 @@ public enum ConcealedField: Sendable, Equatable {
         }
     }
 }
+
+// MARK: account flow material
+
+/// What account creation hands back: the signed request, the bytes the device key must sign, and
+/// the secrets to store and show once.
+public struct NewAccountMaterial: Sendable {
+    public let requestJSON: String
+    public let message: Data
+    public let accountId: String
+    public let secretKey: SecretBytes
+    public let kit: EmergencyKit
+}
+
+public struct LoginMaterial: Sendable {
+    public let requestJSON: String
+    public let message: Data
+    public let secretKey: SecretBytes
+}
+
+public struct RecoveryLoginMaterial: Sendable {
+    public let request: JSONValue
+    public let message: Data
+}
+
+public struct RecoverySetupMaterial: Sendable {
+    public let payload: JSONValue
+    public let kit: EmergencyKit
+}

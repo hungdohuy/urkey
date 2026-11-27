@@ -5,6 +5,8 @@
 #   scripts/apple.sh test  [--debug]   build, lint, then run the tests of every Swift package
 #                                      (UrkeyCore, UrkeyKit) on macOS and on an iOS simulator
 #   scripts/apple.sh lint              log hygiene: no print/dump/NSLog in Sources (CLAUDE.md)
+#   scripts/apple.sh e2e               UrkeyKit against a real local Worker (cf dev on :8787, fresh D1):
+#                                      create, sign in on a 2nd device, recovery, revocation
 #
 # Output (git-ignored): apps/apple/UrkeyCore/Frameworks/UrkeyFFI.xcframework and
 # apps/apple/UrkeyCore/Sources/UrkeyCore/Generated/urkey_ffi.swift.
@@ -122,6 +124,49 @@ cmd_test() {
   ok "Swift tests passed on macOS and the iOS simulator (${PACKAGES[*]})"
 }
 
+# The e2e Worker and its log. Globals, because the EXIT trap runs after cmd_e2e has returned.
+E2E_PID=""
+E2E_LOG=""
+E2E_PORT=8787
+
+stop_e2e_worker() {
+  [[ -n "$E2E_PID" ]] && kill "$E2E_PID" 2>/dev/null || true
+  [[ -n "$E2E_PID" ]] && pkill -P "$E2E_PID" 2>/dev/null || true
+  # cf dev runs vite in a child of a child: stop whatever still listens on the port we started.
+  lsof -ti "tcp:$E2E_PORT" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true
+  [[ -n "$E2E_LOG" ]] && rm -f "$E2E_LOG" || true
+}
+
+# End to end against the real Worker (design §6.3). Test data only; the local D1 is wiped first.
+cmd_e2e() {
+  use_xcode
+  local port=$E2E_PORT api="$ROOT/cloud/workers/api" ok=1 i
+  E2E_LOG=$(mktemp)
+  command -v pnpm >/dev/null || die "pnpm is missing (see CLAUDE.md, Toolchain)"
+  if curl -s --noproxy '*' -o /dev/null -m 2 "http://localhost:$port/"; then
+    die "port $port is in use; stop that server first (scripts/dev.sh stop)"
+  fi
+  step "local Worker on :$port (fresh D1)"
+  (cd "$api" && exec pnpm -s e2e:server >"$E2E_LOG" 2>&1) &
+  E2E_PID=$!
+  trap stop_e2e_worker EXIT
+  for ((i = 0; i < 90; i++)); do
+    curl -sf --noproxy '*' -o /dev/null -m 2 "http://localhost:$port/v1/health" && { ok=0; break; }
+    sleep 1
+  done
+  if [[ $ok -ne 0 ]]; then cat "$E2E_LOG" >&2; die "the Worker did not start (needs the Node version in .nvmrc: nvm use)"; fi
+  build_if_needed
+  step "UrkeyKit end-to-end tests"
+  (cd "$ROOT/apps/apple/UrkeyKit" && URKEY_E2E_API="http://localhost:$port" swift test --filter UrkeyE2ETests) \
+    || die "end-to-end tests failed"
+  ok "end-to-end tests passed against the real Worker"
+}
+
+# The tests need the xcframework and bindings; build them if they are missing.
+build_if_needed() {
+  [[ -d "$XCF" && -f "$GEN/urkey_ffi.swift" ]] || cmd_build
+}
+
 PROFILE=release
 cmd=${1:-}
 shift || true
@@ -134,6 +179,7 @@ done
 case "$cmd" in
   build) cmd_build ;;
   lint) cmd_lint ;;
+  e2e) cmd_e2e ;;
   test) cmd_test ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  *) sed -n '2,15p' "$0"; exit 1 ;;
 esac

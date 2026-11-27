@@ -1,28 +1,46 @@
 import Foundation
 
-/// Dependencies injected into the services, so tests replace the clock, network and storage.
-/// Later tasks add the secret store, vault store and transport here (design §1.1).
+/// Dependencies injected into the services, so tests replace the clock, network and storage and a
+/// future platform (iOS, Linux, Windows) brings its own (design §1.1, §1.1a).
 public struct Environment: Sendable {
+    public var secrets: any SecretStore
+    public var vault: any VaultStore
+    public var transport: any HTTPTransport
     public var clock: any Clock<Duration>
     /// Wall-clock time, for timestamps written into items.
     public var now: @Sendable () -> Date
-    /// The API origin signed into login messages (must equal the server's `API_ORIGIN`).
+    /// The default API origin; an account remembers its own in the profile.
     public var apiOrigin: String
     public var clientVersion: String
+    /// The `Urkey-Client` platform; the server accepts `[a-z0-9-]{1,32}`.
+    public var platform: String
     /// Cheap key derivation for tests and debug builds (never in release builds).
     public var fastKDF: Bool
 
     public init(
+        secrets: any SecretStore,
+        vault: any VaultStore,
+        transport: any HTTPTransport,
         clock: any Clock<Duration> = ContinuousClock(),
         now: @escaping @Sendable () -> Date = { Date() },
         apiOrigin: String,
         clientVersion: String,
+        platform: String = APIClient.platform,
         fastKDF: Bool = false
     ) {
+        self.secrets = secrets
+        self.vault = vault
+        self.transport = transport
         self.clock = clock
         self.now = now
         self.apiOrigin = apiOrigin
         self.clientVersion = clientVersion
+        self.platform = platform
         self.fastKDF = fastKDF
+    }
+
+    func api(origin: String? = nil) -> APIClient {
+        APIClient(
+            transport: transport, origin: origin ?? apiOrigin, clientVersion: clientVersion, platform: platform)
     }
 }

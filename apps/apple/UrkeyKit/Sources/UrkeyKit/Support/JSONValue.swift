@@ -44,6 +44,11 @@ public enum JSONValue: Codable, Sendable, Equatable {
         return nil
     }
 
+    /// The document as compact JSON text.
+    public func jsonText() throws -> String {
+        String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+    }
+
     public var stringValue: String? {
         if case .string(let s) = self { return s }
         return nil

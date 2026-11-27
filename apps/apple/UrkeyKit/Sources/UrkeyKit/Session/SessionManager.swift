@@ -94,6 +94,13 @@ public actor SessionManager {
         refreshing = nil
     }
 
+    /// Uses a session the server just issued (account creation, sign-in, recovery) instead of
+    /// refreshing for one.
+    public func adopt(_ session: SessionResponse) {
+        token = session.sessionToken
+        expiresAt = Date(timeIntervalSince1970: Double(session.expiresAt) / 1000)
+    }
+
     /// Ends the session on the server (best effort), then forgets it (sign-out).
     public func logout() async {
         if let token { try? await api.logout(token: token) }

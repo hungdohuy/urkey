@@ -7,6 +7,8 @@ public enum UrkeyError: Error, Equatable, Sendable {
     /// One message for a wrong password, a wrong Secret Key and a damaged envelope.
     case couldNotUnlock
     case secretKeyMissing
+    /// One message for every reason a sign-in was refused (wrong email, Secret Key or password).
+    case signInFailed
     case network
     case rateLimited
     case updateRequired
