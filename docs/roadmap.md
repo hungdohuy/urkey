@@ -44,7 +44,7 @@ P4 only for CLI sync.
 - CI green on GitHub. **Done** — all four jobs passed on GitHub Actions (runs 1 and 2,
   2026-11-26).
 
-## P1 — Crypto core (current)
+## P1 — Crypto core
 
 **Deliverables:** `crypto-core` implementing crypto design §3–§10: encodings, KDFs, containers,
 AEAD, signatures message builders, zeroizing secret types, uniform errors; test vectors in
@@ -198,7 +198,29 @@ point), threat-model and docs refresh, external review.
 Allowed only when: P7 gate passed, the review findings are closed, the brief's definition of
 done (§11) holds, and the owner explicitly approves.
 
-## After v1 (candidates)
-Native macOS app (Touch ID unlock, per-use SSH confirmation — R-SSH-5), enrollment approval from
-an existing device (R-DEV-4), recovery delay (D-11), attachments and more item types, RSA signing
-(D-7), iOS features, browser extension.
+## V1.1 — Native macOS and iOS apps (current, owner directive 2026-11-27)
+
+Requirements: `docs/requirements/v1.1.md`. Decisions: ADRs 0019–0023 (Proposed until the owner
+accepts them). Phases run in order; each needs its ADRs accepted first.
+
+- **N0 — Design**: requirements and ADRs written (done 2026-11-27); owner review of ADRs and of
+  the crypto spec amendment for biometric unlock (ADR 0021).
+- **N1 — Shared core** (ADR 0019): move `Core` from `wasm-bindings` into `client-core` with the
+  web tests unchanged and green; add `apple-ffi` (UniFFI), the xcframework build script and a
+  Swift package whose tests open the crypto vectors (R-NAT-1…3). Gate: web e2e + canary green,
+  `xcodebuild test` green in CI.
+- **N2 — macOS app** (ADR 0020): account, unlock, items, sync, devices, settings, clipboard
+  (R-MAC-1/2/4/5). Gate: UI tests in CI, owner manual check.
+- **N3 — SSH confirmation** (ADR 0023): `Confirm` hook in `ssh-agent`, app-hosted agent
+  (R-SSH-5/7). Gate: manual `ssh` allow/deny test on a Mac.
+- **N4 — iOS app + AutoFill** (ADRs 0020, 0022): R-IOS-1…4, R-IOS-6. Gate: simulator UI tests;
+  device test needs the owner's team id.
+- **N5 — Biometric unlock** (ADR 0021, after the spec amendment is approved): kind 0x08 with
+  vectors, macOS Touch ID and iOS Face ID (R-MAC-3, R-IOS-5).
+- **N6 — Release**: signing, notarization, TestFlight (owner, R-REL-2).
+
+Needs full Xcode (not only the Command Line Tools) from N1 on.
+
+## After V1.1 (candidates)
+Enrollment approval from an existing device (R-DEV-4), recovery delay (D-11), attachments and
+more item types, RSA signing (D-7), iOS SSH agent, browser extension.

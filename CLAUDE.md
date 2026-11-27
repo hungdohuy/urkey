@@ -4,15 +4,20 @@ urkey is a personal, local-first, end-to-end encrypted password manager: a React
 a Rust core (compiled to WASM for the web), a Rust CLI + SSH agent for macOS, and a
 Cloudflare Workers API that stores ciphertext only.
 
-## Current phase: P2–P7 (owner directive, 2026-11-26)
+## Current phase: V1.1 — native macOS and iOS apps (owner directive, 2026-11-27)
 
-The owner approved `docs/security/cryptographic-design.md` for implementation and then directed
-that all remaining roadmap phases (P2–P7) be completed. Implement the specs exactly; any
-deviation or ambiguity is a spec change recorded in the relevant change log and flagged in
-`PROGRESS.md` for the owner. Owner-only steps (code review, device measurements, deployment
-credentials, M1/M2) stay listed in `PROGRESS.md` and are never faked.
-Real credentials must not be stored until milestone M2 (independent review, roadmap).
-The owner updates this section when the phase changes.
+P2–P7 engineering is complete; their owner-only gates stay in `PROGRESS.md`. V1.1 builds the
+native macOS and iOS apps on the shared Rust core (roadmap "V1.1", `docs/requirements/v1.1.md`).
+Touch ID unlock changes the key hierarchy: it is a spec change and needs owner approval before
+code. The V1.1 ADRs (0019–0023) are Proposed until the owner accepts them; work that does not
+depend on an unaccepted decision may proceed.
+
+Implement the specs exactly; any deviation or ambiguity is a spec change recorded in the
+relevant change log and flagged in `PROGRESS.md` for the owner. Owner-only steps (code review,
+device measurements, Apple signing, deployment credentials, M1/M2) stay listed in `PROGRESS.md`
+and are never faked. Real credentials must not be stored until milestone M2 (independent
+review, roadmap). The owner updates this section when the phase changes (this text was written
+at the owner's request on 2026-11-27).
 
 ## Read before working
 
