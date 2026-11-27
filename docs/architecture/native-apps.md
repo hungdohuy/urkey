@@ -1,6 +1,6 @@
 # Native Apple apps — N2 design (macOS app on UrkeyKit)
 
-Status: **Draft — for owner review** (2026-11-27). Written before any N2 code, as `PROGRESS.md`
+Status: **Approved by the owner, 2026-11-27** (O-19), with the §8.2 defaults and the §8.3 R-MAC-2 evidence proposal. Written before any N2 code, as `PROGRESS.md`
 asks. Binding inputs: ADR 0019–0023, crypto spec §7, §8.2, §8.4, `sync.md`, `data-model.md`,
 `docs/ux/`. Requirements: R-NAT-1/2, R-MAC-1, R-MAC-2, R-MAC-4, R-MAC-5. Deferred from N2: Touch ID
 (R-MAC-3, kind 0x08), the app-hosted SSH agent and its confirmation (R-SSH-5/7, ADR 0023), iOS and
@@ -560,7 +560,7 @@ rate-limited (10/hour/IP); `e2e:server` wipes state per run.
 
 | # | Task | Files | Done when |
 |---|------|-------|-----------|
-| 1 | **Byte-typed secrets in `apple-ffi`** (§1.4): `Vec<u8>` inputs, `CreatedAccount` / `PreparedLogin` records, `assert_not_debug!` | `crates/apple-ffi/src/lib.rs`, `apps/apple/UrkeyCore/Tests/…`, `apps/apple/UrkeyCore/Sources/UrkeyCore/*.swift` | `cargo test -p apple-ffi`, clippy, `scripts/apple.sh test` green; no `String` parameter for a secret in `apple-ffi`; web tests untouched |
+| 1 ✅ | **Byte-typed secrets in `apple-ffi`** (§1.4): `Vec<u8>` inputs, `CreatedAccount` / `PreparedLogin` records, `assert_not_debug!` | `crates/apple-ffi/src/lib.rs`, `apps/apple/UrkeyCore/Tests/…`, `apps/apple/UrkeyCore/Sources/UrkeyCore/*.swift` | `cargo test -p apple-ffi`, clippy, `scripts/apple.sh test` green; no `String` parameter for a secret in `apple-ffi`; web tests untouched |
 | 2 | **UrkeyKit skeleton + CoreActor**: `Package.swift` (Swift 6, macOS/iOS 26, depends on `../UrkeyCore`), `SecretBytes`, `B64URL`, `Environment`, `ManualClock`, Core models, `CoreActor` with the serial executor, `apple.sh` runs its tests + lint | `apps/apple/UrkeyKit/**`, `scripts/apple.sh` | tests of §6.1 rows 1–2 pass on macOS and the iOS simulator; lint rule active |
 | 3 | **Storage + device key**: `SecretStore` (Keychain with §2.2 attributes, DEBUG legacy fallback, in-memory), `DeviceIdentity`, `DeviceSigner`, `FileVaultStore`, container locator | `UrkeyKit/Sources/UrkeyKit/{Storage,Device}/*` + tests | §6.1 rows 3–5 pass; attribute test passes on the iOS simulator |
 | 4 | **Network + session**: `HTTPTransport`, `URLSessionTransport` (ephemeral, no cache/cookies, 60 s), `APIClient`, `SessionManager`, `FakeTransport` | `UrkeyKit/Sources/UrkeyKit/Network/*`, `Session/*` + tests | §6.1 `SessionManager` row passes |

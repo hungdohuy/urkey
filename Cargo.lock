@@ -100,8 +100,11 @@ name = "apple-ffi"
 version = "0.0.0"
 dependencies = [
  "client-core",
+ "serde_json",
+ "sync-core",
  "thiserror",
  "uniffi",
+ "zeroize",
 ]
 
 [[package]]

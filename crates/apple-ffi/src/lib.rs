@@ -6,13 +6,20 @@
 //!   auth key. Secrets only come out where the web API already releases them: one concealed field
 //!   at a time (`reveal_field`), the Secret Key for the Emergency Kit / local storage
 //!   (`secret_key_text`, `parse_secret_key`, `commit_change`, account creation output).
-//! - Passwords and keys passed in are owned `String`/`Vec<u8>` that `client-core` wraps in
-//!   `Zeroizing`, so the Rust copies are wiped. Swift should overwrite its own buffers.
+//! - Every secret input (passwords, Secret Key and Recovery Key texts, PEM keys, passphrases) is
+//!   `Vec<u8>` (Swift `Data`), never a `String`, so Swift can overwrite its copy. Rust turns it
+//!   into a `String` in place (no copy) and `client-core` wraps that in `Zeroizing`. The new Secret
+//!   Key comes back from account creation and sign-in as bytes (`CreatedAccount`, `PreparedLogin`),
+//!   not inside a JSON string.
 //! - Errors carry only the non-secret code from `client-core`.
 //!
 //! No hand-written `unsafe` here; the UniFFI scaffolding generates the FFI glue.
 
 use std::sync::{Arc, Mutex, MutexGuard};
+
+use serde_json::Value;
+use sync_core::vault_core::b64;
+use zeroize::Zeroize;
 
 uniffi::setup_scaffolding!();
 
@@ -33,6 +40,65 @@ impl From<client_core::CoreError> for CoreError {
 
 type Result<T> = std::result::Result<T, CoreError>;
 
+fn failed(code: &str) -> CoreError {
+    CoreError::Failed {
+        code: code.to_owned(),
+    }
+}
+
+/// Turns secret bytes from Swift into the `String` `client-core` expects, reusing the buffer.
+/// `client-core` wraps it in `Zeroizing`; on invalid UTF-8 the bytes are wiped here.
+fn secret(bytes: Vec<u8>) -> Result<String> {
+    String::from_utf8(bytes).map_err(|e| {
+        let mut b = e.into_bytes();
+        b.zeroize();
+        failed("invalid: utf8")
+    })
+}
+
+/// A new account's request and the Emergency Kit secrets, shown once (crypto §7.1).
+#[derive(uniffi::Record)]
+pub struct CreatedAccount {
+    /// The signed create request (JSON). Swift adds `sig_device` by signing `message`.
+    pub request_json: String,
+    /// The exact bytes the device key must sign.
+    pub message: Vec<u8>,
+    /// Base64url account id.
+    pub account_id: String,
+    /// The new Secret Key's bytes, for Keychain storage. Swift overwrites its copy afterwards.
+    pub secret_key: Vec<u8>,
+    pub secret_key_text: String,
+    pub recovery_key_text: String,
+}
+
+/// A prepared login on this device (crypto §7.4).
+#[derive(uniffi::Record)]
+pub struct PreparedLogin {
+    /// The login request (JSON); Swift adds `sig_device` by signing `message`.
+    pub request_json: String,
+    /// The exact bytes the device key must sign.
+    pub message: Vec<u8>,
+    /// The Secret Key's bytes (parsed from the text the user typed), for Keychain storage.
+    pub secret_key: Vec<u8>,
+}
+
+fn text(v: &Value, key: &str) -> Result<String> {
+    v.get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| failed("invalid: core output"))
+}
+
+fn bytes_of(v: &Value, key: &str) -> Result<Vec<u8>> {
+    b64::decode(&text(v, key)?).map_err(|_| failed("invalid: core output"))
+}
+
+fn json_of(v: &Value, key: &str) -> Result<String> {
+    v.get(key)
+        .map(Value::to_string)
+        .ok_or_else(|| failed("invalid: core output"))
+}
+
 /// Version of the urkey core in this library.
 #[uniffi::export]
 pub fn core_version() -> String {
@@ -51,8 +117,8 @@ pub fn refresh_message(account_id: String, nonce: String, device_id: String) -> 
 
 /// Parses a typed Secret Key into its bytes (for local storage in the Keychain).
 #[uniffi::export]
-pub fn parse_secret_key(text: String) -> Result<Vec<u8>> {
-    Ok(client_core::Core::parse_secret_key(text)?)
+pub fn parse_secret_key(text: Vec<u8>) -> Result<Vec<u8>> {
+    Ok(client_core::Core::parse_secret_key(secret(text)?)?)
 }
 
 /// Validates a TOTP configuration and returns a preview code (edit form).
@@ -79,8 +145,11 @@ pub fn generate_passphrase(options_json: String) -> Result<String> {
 
 /// Parses an OpenSSH private key into SSH item fields (R-SSH-1).
 #[uniffi::export]
-pub fn import_ssh(pem: String, passphrase: String) -> Result<String> {
-    Ok(client_core::Core::import_ssh(pem, passphrase)?)
+pub fn import_ssh(pem: Vec<u8>, passphrase: Vec<u8>) -> Result<String> {
+    Ok(client_core::Core::import_ssh(
+        secret(pem)?,
+        secret(passphrase)?,
+    )?)
 }
 
 /// The vault core: all secret state for one account on this device. Swift must use one `Core`
@@ -91,7 +160,7 @@ pub struct Core {
 }
 
 // Holds every key of the unlocked vault: fail the build if it gains `Debug` (O-2).
-client_core::assert_not_debug!(Core);
+client_core::assert_not_debug!(Core, CreatedAccount, PreparedLogin);
 
 impl Core {
     fn core(&self) -> Result<MutexGuard<'_, client_core::Core>> {
@@ -141,27 +210,38 @@ impl Core {
     pub fn create_account(
         &self,
         email: String,
-        password: String,
+        password: Vec<u8>,
         device_json: String,
         fast_kdf: bool,
-    ) -> Result<String> {
-        Ok(self
+    ) -> Result<CreatedAccount> {
+        let password = secret(password)?;
+        let out = self
             .core()?
-            .create_account(&email, password, &device_json, fast_kdf)?)
+            .create_account(&email, password, &device_json, fast_kdf)?;
+        let v: Value = serde_json::from_str(&out).map_err(|_| failed("invalid: core output"))?;
+        Ok(CreatedAccount {
+            request_json: json_of(&v, "request")?,
+            message: bytes_of(&v, "message")?,
+            account_id: text(&v, "account_id")?,
+            secret_key: bytes_of(&v, "secret_key")?,
+            secret_key_text: text(&v, "secret_key_text")?,
+            recovery_key_text: text(&v, "recovery_key_text")?,
+        })
     }
 
     #[allow(clippy::too_many_arguments)]
     pub fn prepare_login(
         &self,
         prelogin_json: String,
-        password: String,
-        secret_key_text: String,
+        password: Vec<u8>,
+        secret_key_text: Vec<u8>,
         challenge_id: String,
         nonce: String,
         device_json: String,
         origin: String,
-    ) -> Result<String> {
-        Ok(self.core()?.prepare_login(
+    ) -> Result<PreparedLogin> {
+        let (password, secret_key_text) = (secret(password)?, secret(secret_key_text)?);
+        let out = self.core()?.prepare_login(
             &prelogin_json,
             password,
             secret_key_text,
@@ -169,22 +249,28 @@ impl Core {
             &nonce,
             &device_json,
             &origin,
-        )?)
+        )?;
+        let v: Value = serde_json::from_str(&out).map_err(|_| failed("invalid: core output"))?;
+        Ok(PreparedLogin {
+            request_json: json_of(&v, "request")?,
+            message: bytes_of(&v, "message")?,
+            secret_key: bytes_of(&v, "secret_key")?,
+        })
     }
 
-    pub fn unlock(&self, password: String, secret_key: Vec<u8>) -> Result<()> {
-        Ok(self.core()?.unlock(password, secret_key)?)
+    pub fn unlock(&self, password: Vec<u8>, secret_key: Vec<u8>) -> Result<()> {
+        Ok(self.core()?.unlock(secret(password)?, secret_key)?)
     }
 
     pub fn unlock_with_rotation(
         &self,
-        password: String,
+        password: Vec<u8>,
         secret_key: Vec<u8>,
         old_account_json: String,
         new_account_json: String,
     ) -> Result<()> {
         Ok(self.core()?.unlock_with_rotation(
-            password,
+            secret(password)?,
             secret_key,
             &old_account_json,
             &new_account_json,
@@ -268,10 +354,11 @@ impl Core {
     pub fn restore_export(
         &self,
         json_text: String,
-        password: String,
-        secret_key_text: String,
+        password: Vec<u8>,
+        secret_key_text: Vec<u8>,
         now: String,
     ) -> Result<u32> {
+        let (password, secret_key_text) = (secret(password)?, secret(secret_key_text)?);
         Ok(self
             .core()?
             .restore_export(&json_text, password, secret_key_text, &now)?)
@@ -327,20 +414,26 @@ impl Core {
             .stepup_request(&operation, &payload_json, &challenge_id, &nonce)?)
     }
 
-    pub fn prepare_password_change(&self, new_password: String) -> Result<String> {
-        Ok(self.core()?.prepare_password_change(new_password)?)
+    pub fn prepare_password_change(&self, new_password: Vec<u8>) -> Result<String> {
+        Ok(self
+            .core()?
+            .prepare_password_change(secret(new_password)?)?)
     }
 
-    pub fn prepare_secret_key_rotation(&self, password: String) -> Result<String> {
-        Ok(self.core()?.prepare_secret_key_rotation(password)?)
+    pub fn prepare_secret_key_rotation(&self, password: Vec<u8>) -> Result<String> {
+        Ok(self
+            .core()?
+            .prepare_secret_key_rotation(secret(password)?)?)
     }
 
     pub fn prepare_recovery_key(&self) -> Result<String> {
         Ok(self.core()?.prepare_recovery_key()?)
     }
 
-    pub fn prepare_rekey(&self, password: String, expected_vault_seq: u64) -> Result<String> {
-        Ok(self.core()?.prepare_rekey(password, expected_vault_seq)?)
+    pub fn prepare_rekey(&self, password: Vec<u8>, expected_vault_seq: u64) -> Result<String> {
+        Ok(self
+            .core()?
+            .prepare_rekey(secret(password)?, expected_vault_seq)?)
     }
 
     /// Returns the new Secret Key's bytes if this change created one (empty otherwise); Swift
@@ -378,7 +471,7 @@ impl Core {
         account_id: String,
         challenge_id: String,
         nonce: String,
-        recovery_key_text: String,
+        recovery_key_text: Vec<u8>,
         device_json: String,
         origin: String,
     ) -> Result<String> {
@@ -386,7 +479,7 @@ impl Core {
             &account_id,
             &challenge_id,
             &nonce,
-            recovery_key_text,
+            secret(recovery_key_text)?,
             &device_json,
             &origin,
         )?)
@@ -397,15 +490,18 @@ impl Core {
         account_id: String,
         vmk_id: String,
         recovery_env: String,
-        recovery_key_text: String,
+        recovery_key_text: Vec<u8>,
     ) -> Result<()> {
-        Ok(self
-            .core()?
-            .open_recovery(&account_id, &vmk_id, &recovery_env, recovery_key_text)?)
+        Ok(self.core()?.open_recovery(
+            &account_id,
+            &vmk_id,
+            &recovery_env,
+            secret(recovery_key_text)?,
+        )?)
     }
 
-    pub fn prepare_recovery_setup(&self, new_password: String) -> Result<String> {
-        Ok(self.core()?.prepare_recovery_setup(new_password)?)
+    pub fn prepare_recovery_setup(&self, new_password: Vec<u8>) -> Result<String> {
+        Ok(self.core()?.prepare_recovery_setup(secret(new_password)?)?)
     }
 }
 
@@ -423,14 +519,25 @@ mod tests {
     fn create_write_reveal_lock() {
         let device = r#"{"device_id":"AAAAAAAAAAAAAAAAAAAAAA","device_pk":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"test","platform":"macos-app","client_version":"0.0.0"}"#;
         let core = Core::new("AAAAAAAAAAAAAAAAAAAAAA".into());
-        core.create_account(
-            "test@example.test".into(),
-            "test-only password".into(),
-            device.into(),
-            true,
-        )
-        .unwrap();
+        let created = core
+            .create_account(
+                "test@example.test".into(),
+                b"test-only password".to_vec(),
+                device.into(),
+                true,
+            )
+            .unwrap();
         assert!(core.is_unlocked());
+        // The Secret Key comes back as bytes that match its Emergency Kit text, and is not
+        // repeated inside the request JSON.
+        assert_eq!(created.secret_key.len(), 16);
+        assert_eq!(
+            parse_secret_key(created.secret_key_text.clone().into_bytes()).unwrap(),
+            created.secret_key
+        );
+        assert!(!created.request_json.contains(&created.secret_key_text));
+        assert!(created.recovery_key_text.starts_with("UKR1-"));
+        assert!(!created.message.is_empty() && !created.account_id.is_empty());
         let item = r#"{"schema":1,"type":"login","title":"Example","fields":{"username":"alice","password":"test-only-pw","urls":[{"url":"https://example.com","label":"website"}]}}"#;
         let id = core
             .save_item(String::new(), item.into(), "2026-11-27T10:00:00Z".into())
@@ -444,6 +551,15 @@ mod tests {
         );
         core.lock();
         assert!(core.reveal_field(id, "password".into()).is_err());
+    }
+
+    #[test]
+    fn secrets_that_are_not_utf8_are_refused() {
+        let core = Core::new("AAAAAAAAAAAAAAAAAAAAAA".into());
+        match core.unlock(vec![0xff, 0xfe], vec![0; 16]) {
+            Err(CoreError::Failed { code }) => assert_eq!(code, "invalid: utf8"),
+            Ok(()) => unreachable!("invalid UTF-8 was accepted"),
+        }
     }
 
     #[test]

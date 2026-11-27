@@ -29,13 +29,13 @@ private func json(_ s: String) throws -> Any {
     let keys = try #require(v["account_secret_keys"] as? [[String: String]])
     #expect(!keys.isEmpty)
     for k in keys {
-        #expect(hex(try parseSecretKey(text: k["text"]!)) == k["bytes"])
+        #expect(hex(try parseSecretKey(text: Data(k["text"]!.utf8))) == k["bytes"])
     }
     for a in try #require(v["valid_alternate_inputs"] as? [[String: String]]) where a["type"] == "account_secret_key" {
-        #expect(hex(try parseSecretKey(text: a["input"]!)) == a["bytes"])
+        #expect(hex(try parseSecretKey(text: Data(a["input"]!.utf8))) == a["bytes"])
     }
     for bad in try #require(v["invalid_inputs"] as? [[String: String]]) where bad["type"] == "account_secret_key" {
-        #expect(throws: CoreError.self) { try parseSecretKey(text: bad["input"]!) }
+        #expect(throws: CoreError.self) { try parseSecretKey(text: Data(bad["input"]!.utf8)) }
     }
 }
 
@@ -52,8 +52,15 @@ private func json(_ s: String) throws -> Any {
 @Test func createWriteRevealLock() throws {
     let device = #"{"device_id":"AAAAAAAAAAAAAAAAAAAAAA","device_pk":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","name":"test","platform":"macos-app","client_version":"0.0.0"}"#
     let core = Core(deviceId: "AAAAAAAAAAAAAAAAAAAAAA")
-    _ = try core.createAccount(email: "test@example.test", password: "test-only password", deviceJson: device, fastKdf: true)
+    let created = try core.createAccount(
+        email: "test@example.test", password: Data("test-only password".utf8),
+        deviceJson: device, fastKdf: true)
     #expect(core.isUnlocked())
+    // The new Secret Key comes back as bytes that match the Emergency Kit text (R-NAT-2).
+    #expect(created.secretKey.count == 16)
+    #expect(try parseSecretKey(text: Data(created.secretKeyText.utf8)) == created.secretKey)
+    #expect(!created.requestJson.contains(created.secretKeyText))
+    #expect(created.recoveryKeyText.hasPrefix("UKR1-"))
     let item = #"{"schema":1,"type":"login","title":"Example","fields":{"username":"alice","password":"test-only-pw","urls":[{"url":"https://example.com","label":"website"}]}}"#
     let id = try core.saveItem(id: "", itemJson: item, now: "2026-11-27T10:00:00Z")
     let list = try core.listItems()
@@ -68,5 +75,18 @@ private func json(_ s: String) throws -> Any {
         Issue.record("a locked core revealed a field")
     } catch let e as CoreError {
         #expect(e.code == "locked")
+    }
+}
+
+/// Secret inputs are bytes; ones that are not UTF-8 are refused with a plain code (no secret in it).
+@Test func nonUtf8SecretsAreRefused() {
+    let core = Core(deviceId: "AAAAAAAAAAAAAAAAAAAAAA")
+    do {
+        try core.unlock(password: Data([0xff, 0xfe]), secretKey: Data(repeating: 0, count: 16))
+        Issue.record("invalid UTF-8 was accepted")
+    } catch let e as CoreError {
+        #expect(e.code == "invalid: utf8")
+    } catch {
+        Issue.record("unexpected error type")
     }
 }
