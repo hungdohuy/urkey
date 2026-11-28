@@ -87,7 +87,12 @@ final class BiometricUITests: XCTestCase {
         // In that session a key change asks for the password: a wrong one changes nothing, the right
         // one upgrades the session and shows the new Recovery Key.
         app.typeKey(",", modifierFlags: .command)
-        securityTab.click()
+        // The reopened Settings window may already show the Security tab; otherwise open it.
+        if !any(app, "settings.biometric.vaultOnly").waitForExistence(timeout: 3) {
+            let reopenedTab = app.toolbars.buttons["Security"].firstMatch
+            XCTAssertTrue(reopenedTab.waitForExistence(timeout: 10), "the Settings toolbar is there")
+            reopenedTab.click()
+        }
         XCTAssertTrue(any(app, "settings.biometric.vaultOnly").waitForExistence(timeout: 10), "says the session is biometric")
         any(app, "settings.replaceRecoveryKey").click()
         let promptPassword = app.secureTextFields["prompt.password"]

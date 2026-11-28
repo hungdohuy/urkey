@@ -9,7 +9,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (i) |
+| Last updated | 2026-11-28 (j) |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N5 built; N6 release is the owner's)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
@@ -178,7 +178,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-NAT-3 | ✅ | Swift tests open the Secret Key vectors and RFC 6238 through the core, on macOS and the iOS simulator |
 | R-MAC-1 | ✅ (almost) | 4 UI tests + unit/e2e tests: create, sign in, recover, unlock, list/search/sort, view, edit, generator, delete, key changes, devices, export/restore. Gaps: TOTP / SSH import / Settings UI tests, undo for delete |
 | R-MAC-2 | 🟡 | Keychain store with the required attributes, tested for failure modes and the debug fallback. **Attribute test needs a team-signed build** (O-18): it skips without one |
-| R-MAC-3 | ✅ (almost) | N5: kind 0x08 wrap + vectors (native/WASM/Python), policy, vault-only sessions, UrkeyKit storage + service, lock screen and Settings, e2e against the real Worker; **crypto/key-handling review by the owner required**; manual §9 (Touch ID Mac, team-signed); macOS UI test `BiometricUITests` written, **not yet run** |
+| R-MAC-3 | ✅ (almost) | N5: kind 0x08 wrap + vectors (native/WASM/Python), policy, vault-only sessions, UrkeyKit storage + service, lock screen and Settings, e2e against the real Worker; **crypto/key-handling review by the owner required**; manual §9 (Touch ID Mac, team-signed); macOS UI test `BiometricUITests` passes (2026-11-28) |
 | R-MAC-4 | ✅ | Unit tests for every trigger; UI test: real idle auto-lock; manual: sleep / screen lock / user switch (§7 of the manual checklist) |
 | R-MAC-5 | ✅ (almost) | Unit tests of the clear logic and the `NSPasteboard` adapter, UI test of the copy toast. Manual: a clipboard manager skipping concealed copies |
 | R-SSH-5/7 | ✅ (almost) | N3 (ADR 0023): `Confirm` hook, hosted agent, prompt naming the key and the requesting program (pid + `proc_pidpath`), UI test; manual: real `ssh` and Touch ID (§7) |
@@ -210,9 +210,9 @@ Newest first. One short entry per session: what changed, where it stopped.
 - **2026-11-28 (i)** — N5 built (Opus design + review, Sonnet agents): N5.1 kind 0x08 + vectors, N5.2 policy/sessions,
   review fixes (checked unwrap, ADR 0024 proposal), N5.3/N5.4 FFI + storage, N5.5/N5.6 service + models, N5.7/N5.8 screens +
   extension + real-Worker e2e, N5.9 docs. Rust, package tests (226+124), lint, `ios --debug`, `e2e` (3), `uitest --ios` (4)
-  pass. **Not run: macOS `uitest --debug` (5 tests incl. the new `BiometricUITests`): the XCTest host hung at start-up
-  four times in a row since 06:00 even with the screen unlocked (the runner never launched). Needs the owner at the Mac
-  (and maybe a reboot of testmanagerd/Xcode); the earlier 4 passed on 2026-11-28 02:30.**
+  pass. **macOS `uitest --debug` (5 tests incl. `BiometricUITests`) now passes** after
+  restarting the stale `testmanagerd` (`pkill testmanagerd`): the XCTest host had hung at start-up for hours; the
+  one failure was a stale toolbar reference in the new test (fixed).
 - **2026-11-28 (h)** — N4 done (Sonnet agents, Opus design + security review): N4.1 multiplatform target, N4.2 iOS adapters,
   N4.3 iOS screens (3 iOS UI tests), N4.4 Rust domain matching, N4.5 AutoFill extension, N4.6 Quick fill, review fixes
   (unlock-then-close gap, memory guard from the account's Argon2 params, Quick fill check, host display), N4.7 docs.
