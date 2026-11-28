@@ -72,10 +72,46 @@ struct GeneralTab: View {
                 Text(Self.autoLockNote)
                     .font(.caption).foregroundStyle(.secondary)
             }
+            #if os(macOS)
+            if let menuBar = app.menuBar { MenuBarSettings(model: menuBar) }
+            #endif
         }
         .formStyle(.grouped)
     }
 }
+
+#if os(macOS)
+/// Settings › General › Menu bar (menu-bar-quick-access.md §6): the item, the optional global shortcut and
+/// "Open UrKey at login".
+private struct MenuBarSettings: View {
+    @Bindable var model: MenuBarModel
+
+    var body: some View {
+        Section("Menu bar") {
+            Toggle("Show UrKey in the menu bar", isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }))
+                .accessibilityIdentifier("settings.menubar")
+            Picker("Quick Access shortcut", selection: Binding(get: { model.hotkey }, set: { model.setHotkey($0) })) {
+                Text("Off").tag(QuickAccessHotkey?.none)
+                ForEach(QuickAccessHotkey.allCases, id: \.self) { Text($0.title).tag(QuickAccessHotkey?.some($0)) }
+            }
+            .disabled(!model.isEnabled)
+            .accessibilityIdentifier("settings.menubar.hotkey")
+            if let error = model.hotkeyError {
+                Text(error).font(.caption).foregroundStyle(Theme.danger).accessibilityIdentifier("settings.menubar.hotkeyError")
+            }
+            Text("The shortcut opens the menu bar window from any app. It is off until you choose one.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Open UrKey at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
+                .accessibilityIdentifier("settings.openAtLogin")
+            if let error = model.loginItemError {
+                Text(error).font(.caption).foregroundStyle(Theme.danger).accessibilityIdentifier("settings.openAtLogin.error")
+            }
+            Text("While the menu bar item is shown, closing the window keeps UrKey running. Use Quit UrKey to quit.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+#endif
 
 // MARK: Security
 

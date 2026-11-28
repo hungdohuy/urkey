@@ -109,6 +109,20 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       Lock the vault (⌘L) during a prompt: the prompt closes and the request fails; `ssh-add -l` then cannot
       reach the agent.
 - [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
+- [ ] **Menu bar** (`docs/ux/menu-bar-quick-access.md`): a UrKey glyph is in the menu bar. Check it in a light and a
+      dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: unlocked, the
+      search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 90 s", paste it
+      once, it is gone after 90 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
+      Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, the
+      button unlocks; otherwise Unlock UrKey… brings the window forward.
+- [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays); Open UrKey reopens the
+      window; Quit UrKey quits. Turn "Show UrKey in the menu bar" off: the item disappears and closing the window
+      quits again.
+- [ ] Quick Access shortcut (Settings › General): off by default. Choose ⌃⌥Space, press it from another app: the
+      popover opens with the search focused (locked: the unlock prompt). Choose ⌘⇧\ and the first no longer works.
+      Pick one macOS already uses: Settings says it is taken. Set it back to Off.
+- [ ] "Open UrKey at login": turn it on, log out and in, UrKey starts (in an ad-hoc build the switch may refuse, then a
+      message appears; with a signed build it must work). Turn it off again.
 
 ## 8. iPhone and iPad app (V1.1; covers R-IOS-1/2/3/4/6 evidence, O-23)
 

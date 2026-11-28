@@ -176,6 +176,11 @@ the comparison on the Mac). Nothing has a fixed height.
   apps follow the system appearance (`native-ui-refresh.md` Q-U4).
 - **About**: version, build hash (to compare with published release hashes, R-SEC-11), licences.
 
+### 3.14 Menu bar extra (macOS only)
+A menu bar item with quick search and copy of logins, a locked prompt and Lock Now / Open UrKey / Settings / Quit.
+Never shows a secret. Settings › General › Menu bar has its switch, an optional global shortcut and "Open UrKey at
+login". Full spec: [`menu-bar-quick-access.md`](menu-bar-quick-access.md).
+
 ## 4. Global indicators
 
 | Indicator | Where | States |
@@ -188,7 +193,8 @@ the comparison on the Mac). Nothing has a fixed height.
 ## 5. Keyboard shortcuts
 
 Native Mac menu bar: File › New Login ⌘N, New Secure Note ⇧⌘N, New SSH Key ⌥⌘N; Edit › Find Items ⌘F;
-Vault › Sort By, Needs Attention, Sync Now ⌘R, Lock ⌘L; UrKey › Settings ⌘,. Every toolbar command is
+Vault › Sort By, Needs Attention, Sync Now ⌘R, Lock ⌘L; UrKey › Settings ⌘,. Menu bar popover: ↑ ↓, Return (copy
+password), Esc, ⌘L; optional global Quick Access ⌃⌥Space or ⌘⇧\ (off by default). Every toolbar command is
 also a menu command. On iPad the Vault menu has Lock ⌘L.
 
 Single-key shortcuts work when focus is not in a text field (avoids clashing with browser

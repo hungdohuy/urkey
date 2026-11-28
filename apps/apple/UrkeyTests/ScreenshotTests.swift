@@ -175,6 +175,11 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     toast.show("Password copied · Clears in 90 s", for: .seconds(600))
     let big = NSSize(width: 1000, height: 640)
     let vault = try #require(vaultApp.vault)
+    // The menu bar popover (docs/ux/menu-bar-quick-access.md), unlocked with a feedback line.
+    let menuBar = MenuBarModel(app: vaultApp, opener: WorkspaceURLOpener(), registrar: CarbonHotkeyRegistrar(), loginItem: InMemoryLoginItem())
+    vaultApp.menuBar = menuBar
+    await menuBar.popoverDidOpen()
+    await menuBar.copyPassword("1")
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
         await vault.select("1")
         try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "08-vault-list", appearance: appearance, size: big, into: directory)
@@ -198,6 +203,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         await conflict.load()
         await conflict.open("5")
         try render(AttentionView(model: conflict, items: vault.items), named: "15-attention", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
         let small = NSSize(width: 560, height: 460)
         try render(GeneralTab().environment(vaultApp), named: "16-settings-general", appearance: appearance, size: small, into: directory)
         try render(SecurityTab().environment(vaultApp), named: "17-settings-security", appearance: appearance, size: small, into: directory)
@@ -205,7 +211,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(ActivityTab().environment(vaultApp), named: "19-settings-activity", appearance: appearance, size: small, into: directory)
         try render(AboutTab().environment(vaultApp), named: "20-settings-about", appearance: appearance, size: small, into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26)
+    // The same popover locked: no search, no rows.
+    vaultApp.lock()
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "22-menubar-locked", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
 #endif

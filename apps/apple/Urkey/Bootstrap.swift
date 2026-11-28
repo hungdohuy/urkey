@@ -20,6 +20,20 @@ final class UserDefaultsSettings: SettingsStore {
         get { defaults.bool(forKey: "autoFillQuickFill") }
         set { defaults.set(newValue, forKey: "autoFillQuickFill") }
     }
+
+    static let menuBarKey = "menuBarEnabled"
+
+    /// macOS menu bar extra: on unless the user turned it off (menu-bar-quick-access.md §6).
+    var menuBarEnabled: Bool {
+        get { defaults.object(forKey: Self.menuBarKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Self.menuBarKey) }
+    }
+
+    /// The Quick Access shortcut preset (raw value), or `nil` = off, the default.
+    var quickAccessHotkey: String? {
+        get { defaults.string(forKey: "quickAccessHotkey") }
+        set { defaults.set(newValue, forKey: "quickAccessHotkey") }
+    }
 }
 
 /// Builds the app model with the real services (design §5.1).
@@ -127,6 +141,14 @@ enum AppBootstrap {
                     settings: sshSettings, prompter: PanelSSHPrompter(), presence: TouchIDCheck(), clock: ContinuousClock()),
                 settings: sshSettings, namer: ProcessInfoNamer(), socket: sshSocket)
         }
+        #endif
+        #if os(macOS)
+        // The menu bar extra (menu-bar-quick-access.md). Test mode never touches the Mac's login items.
+        let loginItem: any LoginItemControlling = testMode ? InMemoryLoginItem() : MainAppLoginItem()
+        let menuBar = MenuBarModel(app: app, opener: WorkspaceURLOpener(), registrar: CarbonHotkeyRegistrar(), loginItem: loginItem)
+        menuBar.presentPopover = { _ = StatusItemPresenter.present() }
+        menuBar.start()
+        app.menuBar = menuBar
         #endif
         if autoLockSeconds > 0 { app.autoLockThresholdOverride = .seconds(autoLockSeconds) }
         // The AutoLock lives as long as the app model, which retains it.

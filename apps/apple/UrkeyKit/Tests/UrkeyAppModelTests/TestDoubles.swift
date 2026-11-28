@@ -32,12 +32,15 @@ final class FakeData: VaultData, @unchecked Sendable {
         var resolved: [(String, ConflictChoice)] = []
         var totpCode = "123456"
         var identities: [CredentialIdentity] = []
+        var itemFields: [String: JSONValue] = [:]
     }
 
     var items: [ItemSummary] {
         get { lock.withLock { state.items } }
         set { lock.withLock { state.items = newValue } }
     }
+    /// The non-concealed fields `item(_:)` returns for an id (for example `urls`).
+    func setFields(_ id: String, _ fields: JSONValue) { lock.withLock { state.itemFields[id] = fields } }
     var searchIds: [String] {
         get { lock.withLock { state.searchIds } }
         set { lock.withLock { state.searchIds = newValue } }
@@ -57,7 +60,7 @@ final class FakeData: VaultData, @unchecked Sendable {
     func search(_ query: String) async throws -> [String] { searchIds }
     func item(_ id: String) async throws -> ItemDetail {
         guard let found = items.first(where: { $0.id == id }) else { throw UrkeyError.invalid("invalid: unknown item") }
-        return ItemDetail(id: id, type: found.type, title: found.title, editable: true, notes: nil, tags: nil, favorite: nil, fields: nil)
+        return ItemDetail(id: id, type: found.type, title: found.title, editable: true, notes: nil, tags: nil, favorite: nil, fields: lock.withLock { state.itemFields[id] })
     }
     func itemForEdit(_ id: String) async throws -> EditableItem {
         guard let found = items.first(where: { $0.id == id }) else { throw UrkeyError.invalid("invalid: unknown item") }

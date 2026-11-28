@@ -43,11 +43,17 @@ public protocol SettingsStore: AnyObject {
     var autoLockMinutes: Int { get set }
     /// iOS Quick fill (ios-app.md §6.7): off by default.
     var autoFillQuickFill: Bool { get set }
+    /// macOS menu bar item (menu-bar-quick-access.md §6): on unless the user turned it off.
+    var menuBarEnabled: Bool { get set }
+    /// The raw value of the chosen `QuickAccessHotkey`, or `nil` = off (the default).
+    var quickAccessHotkey: String? { get set }
 }
 
 public final class InMemorySettings: SettingsStore {
     public var autoLockMinutes = SettingsModel.defaultAutoLockMinutes
     public var autoFillQuickFill = false
+    public var menuBarEnabled = true
+    public var quickAccessHotkey: String?
     public init() {}
 }
 
@@ -96,6 +102,9 @@ public final class AppModel {
     private var syncLoop: Task<Void, Never>?
     private var debounced: Task<Void, Never>?
     private var lockTask: Task<Void, Never>?
+
+    /// The macOS menu bar extra's model; set once by the macOS app. `nil` elsewhere.
+    public var menuBar: MenuBarModel?
 
     /// The period of the background sync (design §4.6).
     static let syncInterval: Duration = .seconds(60)
@@ -291,6 +300,7 @@ public final class AppModel {
             }
         }
         clipboard.clearIfOwned()
+        menuBar?.discard()
         vault?.discard()
         vault = nil
     }

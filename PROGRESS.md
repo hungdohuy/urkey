@@ -9,7 +9,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (m) |
+| Last updated | 2026-11-28 (n) |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N5 built; N6 release is the owner's)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
@@ -34,6 +34,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    owner said "continue follow the plan"; please review them, esp. Q-N4-3 (no export on iOS) and the R-IOS-4 clarification (the
    app, not the extension, writes the Quick fill identities)**; **N5 (biometric unlock, ADR 0021 + 0024) ✅ built 2026-11-28, tasks N5.1–N5.9** (`docs/architecture/biometric-unlock.md`); **Next:** N6 (release: Apple account, signing, TestFlight: owner). Not done in N2: UI tests for TOTP / SSH import / Settings /
    export, undo for delete.
+   **Menu bar extra ✅ built 2026-11-28** (`docs/ux/menu-bar-quick-access.md`); owner: manual §7 "Menu bar" rows.
 3. **Brand ✅** (2026-11-28, `docs/ux/brand.md`): the owner's UrKey logo, icons and palette are applied to the web
    app and the macOS app; user-visible text says "UrKey" (rule in `CLAUDE.md`). Owner: check the look (O-21).
 5. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).
@@ -206,6 +207,15 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 ## Session log
 
 Newest first. One short entry per session: what changed, where it stopped.
+
+- **2026-11-28 (n)** — macOS menu bar extra (`docs/ux/menu-bar-quick-access.md`, owner request): `MenuBarExtra` (window style,
+  template glyph `MenuBarGlyph`), on by default; locked prompt with Touch ID through `LockModel`, search over login
+  summaries, per-row copy username / password / one-time code (reveal on demand, `ClipboardService`, dropped at once),
+  Open in UrKey (single open-item slot), Open Website (http/https only), footer Lock / Open / Settings / Quit; cleared on
+  lock and 30 s after losing focus; the app stays running when the window closes while the item is shown. Settings ›
+  General › Menu bar: switch, optional Carbon hotkey (off; ⌃⌥Space or ⌘⇧\), Open at login (`SMAppService`, off).
+  `MenuBarModel` + 25 tests in `UrkeyAppModel`. Owner: manual §7 "Menu bar" rows (glyph in light/dark menu bar, hotkey,
+  login item). The shortcut opens the popover by clicking the status item (no `MenuBarExtra` open API). `scripts/apple.sh uitest` could not be run this session (XCUITest hung even for an untouched test); rerun it, incl. the new `MenuBarUITests` (it skips if the status item is unreachable).
 
 - **2026-11-28 (m)** — Native UI refresh U7 to U9 (`docs/ux/native-ui-refresh.md` §10): macOS chrome (fixed window title and
   subtitle, sidebar without the gear and with a bottom sync bar, three toolbar glass groups, menu-bar commands for every

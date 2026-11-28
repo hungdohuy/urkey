@@ -1,0 +1,380 @@
+import Foundation
+import Testing
+@testable import UrkeyAppModel
+@testable import UrkeyKit
+
+// The macOS menu bar extra's model (docs/ux/menu-bar-quick-access.md). Fakes only: no real hotkey,
+// browser, login item or clipboard. Test data only.
+
+@MainActor private final class FakeOpener: URLOpening {
+    var opened: [URL] = []
+    func open(_ url: URL) { opened.append(url) }
+}
+
+@MainActor private final class FakeHotkeys: GlobalHotkeyRegistering {
+    var registered: QuickAccessHotkey?
+    var registerCalls = 0, unregisterCalls = 0
+    var failing = false
+    var handler: (@MainActor () -> Void)?
+    struct Taken: Error {}
+    func register(_ hotkey: QuickAccessHotkey, handler: @escaping @MainActor () -> Void) throws {
+        registerCalls += 1
+        if failing { throw Taken() }
+        registered = hotkey
+        self.handler = handler
+    }
+    func unregister() { unregisterCalls += 1; registered = nil; handler = nil }
+}
+
+@MainActor private final class FakeLoginItem: LoginItemControlling {
+    var isEnabled = false
+    var fails = false
+    struct Refused: Error {}
+    func setEnabled(_ on: Bool) throws {
+        if fails { throw Refused() }
+        isEnabled = on
+    }
+}
+
+private let secretPassword = "test-only-Pw-7q2x"
+private let secretCode = "123456"   // FakeData's one-time code
+
+@MainActor private struct Bar {
+    let h: Harness
+    let model: MenuBarModel
+    let opener: FakeOpener
+    let hotkeys: FakeHotkeys
+    let login: FakeLoginItem
+}
+
+private func login(
+    _ id: String, _ title: String, user: String = "", host: String = "", totp: Bool = false,
+    favorite: Bool = false, updated: String = "2026-11-27T10:00:00Z"
+) -> ItemSummary {
+    ItemSummary(
+        id: id, type: "login", title: title, subtitle: user, favorite: favorite, tags: [], pending: false,
+        conflict: false, editable: true, hasTotp: totp, host: host, updatedAt: updated)
+}
+
+@MainActor private func unlockedBar() async -> Bar {
+    let h = await Harness.unlocked()
+    h.data.items = [
+        login("1", "Bank", user: "alice", host: "bank.example.com", favorite: true),
+        login("2", "GitHub", user: "alice@example.test", host: "github.com", totp: true, updated: "2026-11-28T10:00:00Z"),
+        login("3", "Work", host: "work.example.org"),
+        summary("4", "Router notes", type: "note"),
+        summary("5", "Build server", type: "ssh_key"),
+    ]
+    h.data.setSecret("1", .password, secretPassword)
+    h.data.setSecret("1", .username, "alice")
+    await h.app.vault?.reload()
+    let opener = FakeOpener(), hotkeys = FakeHotkeys(), loginItem = FakeLoginItem()
+    let model = MenuBarModel(app: h.app, opener: opener, registrar: hotkeys, loginItem: loginItem)
+    h.app.menuBar = model
+    return Bar(h: h, model: model, opener: opener, hotkeys: hotkeys, login: loginItem)
+}
+
+@MainActor private func lockedModel(biometric: BiometricKind? = nil) async -> (Harness, MenuBarModel) {
+    let h = Harness(saved: true)
+    h.session.biometricKind = biometric
+    await h.app.launch()
+    return (h, MenuBarModel(app: h.app, opener: FakeOpener(), registrar: FakeHotkeys(), loginItem: FakeLoginItem()))
+}
+
+// MARK: state
+
+@Test @MainActor func theStateFollowsTheAppPhase() async {
+    let bar = await unlockedBar()
+    #expect(bar.model.state == .unlocked)
+    bar.h.app.lock()
+    #expect(bar.model.state == .locked)
+    let fresh = Harness(saved: true)
+    let model = MenuBarModel(app: fresh.app, opener: FakeOpener(), registrar: FakeHotkeys(), loginItem: FakeLoginItem())
+    #expect(model.state == .unavailable, "launching: nothing to search")
+    await fresh.app.launch()
+    #expect(model.state == .locked)
+}
+
+// MARK: search shows summaries only
+
+@Test @MainActor func aBlankQueryListsFavouritesThenRecentLoginsAsSummaries() async {
+    let bar = await unlockedBar()
+    await bar.model.popoverDidOpen()
+    #expect(bar.model.rows.map(\.id) == ["1", "2", "3"], "logins only, favourite first, newest next")
+    #expect(bar.model.rows[0] == MenuBarRow(id: "1", title: "Bank", detail: "alice", hasTotp: false, hasWebsite: true))
+    #expect(bar.model.rows[2].detail == "work.example.org", "no username: the host")
+    #expect(bar.model.rows[1].hasTotp)
+    #expect(bar.model.selectedIndex == 0)
+}
+
+@Test @MainActor func searchResultsAreSummariesAndNeverHoldASecret() async {
+    let bar = await unlockedBar()
+    bar.h.data.searchIds = ["2", "4", "1"]
+    bar.model.query = "a"
+    await bar.model.refresh()
+    #expect(bar.model.rows.map(\.id) == ["1", "2"], "sorted by title, notes and SSH keys left out")
+    await bar.model.copyPassword("1")
+    await bar.model.copyOneTimeCode("2")
+    let kept = retainedStrings(in: bar.model)
+    #expect(!kept.contains { $0.contains(secretPassword) || $0.contains(secretCode) }, "not in any state, not in the message")
+}
+
+@Test @MainActor func arrowKeysMoveTheSelectionAndStopAtTheEnds() async {
+    let bar = await unlockedBar()
+    await bar.model.refresh()
+    bar.model.moveSelection(by: -1)
+    #expect(bar.model.selectedIndex == 0)
+    bar.model.moveSelection(by: 1)
+    bar.model.moveSelection(by: 1)
+    bar.model.moveSelection(by: 1)
+    #expect(bar.model.selectedIndex == 2)
+}
+
+@Test @MainActor func theMenuBarDoesNotSearchOrActWhileLocked() async {
+    let bar = await unlockedBar()
+    bar.h.app.lock()
+    bar.model.query = "bank"
+    bar.h.data.searchIds = ["1"]
+    await bar.model.refresh()
+    #expect(bar.model.rows.isEmpty && bar.model.selectedIndex == nil)
+    await bar.model.copyPassword("1")
+    #expect(bar.h.board.contents == nil && bar.h.board.changeCount == 0, "nothing touched the clipboard")
+    #expect(!(await bar.model.openInApp("1")))
+}
+
+// MARK: copy actions: ClipboardService only, value dropped
+
+@Test @MainActor func copyPasswordGoesThroughTheClipboardServiceAndClearsAfter90Seconds() async {
+    let bar = await unlockedBar()
+    await bar.model.copyPassword("1")
+    #expect(bar.h.board.contents == secretPassword)
+    #expect(bar.model.feedback == "Password copied · clears in 90 s")
+    await settle()
+    bar.h.clock.advance(by: .seconds(90))
+    await settle()
+    #expect(bar.h.board.contents == nil, "cleared after 90 s")
+    #expect(bar.model.feedback == nil, "and the message is gone")
+}
+
+@Test @MainActor func copyUsernameAndOneTimeCodeUseTheSamePath() async {
+    let bar = await unlockedBar()
+    await bar.model.copyUsername("1")
+    #expect(bar.h.board.contents == "alice")
+    #expect(bar.model.feedback == "Username copied · clears in 90 s")
+    await bar.model.copyOneTimeCode("2")
+    #expect(bar.h.board.contents == secretCode)
+    #expect(bar.model.feedback == "One-time code copied · clears in 90 s")
+}
+
+@Test @MainActor func returnCopiesThePasswordOfTheHighlightedRow() async {
+    let bar = await unlockedBar()
+    await bar.model.refresh()
+    #expect(bar.model.rows.first?.id == "1")
+    await bar.model.performPrimaryAction()
+    #expect(bar.h.board.contents == secretPassword)
+}
+
+@Test @MainActor func aFailedCopySaysSoWithoutAValue() async {
+    let bar = await unlockedBar()
+    await bar.model.copyPassword("3")   // no secret stored: the fake throws
+    #expect(bar.model.feedback == "Password could not be copied.")
+    #expect(bar.h.board.changeCount == 0)
+}
+
+@Test @MainActor func lockingClearsTheClipboardTheQueryTheRowsAndTheMessage() async {
+    let bar = await unlockedBar()
+    bar.h.data.searchIds = ["1"]
+    bar.model.query = "bank"
+    await bar.model.refresh()
+    await bar.model.copyPassword("1")
+    #expect(bar.h.board.contents != nil && !bar.model.rows.isEmpty)
+    bar.h.app.lock()
+    #expect(bar.model.query.isEmpty && bar.model.rows.isEmpty && bar.model.feedback == nil)
+    #expect(bar.h.board.contents == nil, "the clipboard is cleared by the lock")
+}
+
+@Test @MainActor func anAutoLockClearsThePopoverToo() async {
+    let bar = await unlockedBar()
+    let autoLock = bar.h.app.makeAutoLock(idle: bar.h.idle, events: bar.h.events)
+    bar.h.app.setAutoLockMinutes(5)
+    autoLock.start()
+    await settle()
+    bar.model.query = "bank"
+    bar.h.data.searchIds = ["1"]
+    await bar.model.refresh()
+    #expect(!bar.model.rows.isEmpty)
+    bar.h.idle.set(300)
+    bar.h.clock.advance(by: .seconds(15))
+    await settle()
+    #expect(bar.h.app.phase == .locked(.idle(minutes: 5)))
+    #expect(bar.model.query.isEmpty && bar.model.rows.isEmpty)
+}
+
+// MARK: idle clear
+
+@Test @MainActor func theQueryIsDroppedThirtySecondsAfterThePopoverLostFocus() async {
+    let bar = await unlockedBar()
+    bar.model.query = "bank"
+    bar.h.data.searchIds = ["1"]
+    await bar.model.refresh()
+    bar.model.popoverDidClose()
+    await settle()
+    bar.h.clock.advance(by: .seconds(29))
+    await settle()
+    #expect(!bar.model.rows.isEmpty, "still there at 29 s")
+    bar.h.clock.advance(by: .seconds(1))
+    await settle()
+    #expect(bar.model.query.isEmpty && bar.model.rows.isEmpty)
+}
+
+@Test @MainActor func reopeningInTimeKeepsTheQuery() async {
+    let bar = await unlockedBar()
+    bar.model.query = "bank"
+    bar.h.data.searchIds = ["1"]
+    await bar.model.refresh()
+    bar.model.popoverDidClose()
+    await settle()
+    bar.h.clock.advance(by: .seconds(20))
+    await bar.model.popoverDidOpen()
+    bar.h.clock.advance(by: .seconds(60))
+    await settle()
+    #expect(bar.model.query == "bank")
+}
+
+// MARK: Open in UrKey and Open Website
+
+@Test @MainActor func openInUrKeyUsesTheVaultsSingleOpenItemSlot() async throws {
+    let bar = await unlockedBar()
+    let vault = try #require(bar.h.app.vault)
+    vault.filter = .favorites
+    #expect(await bar.model.openInApp("2"))
+    #expect(vault.detail?.id == "2" && vault.filter == .all)
+    #expect(await bar.model.openInApp("1"))
+    #expect(vault.detail?.id == "1", "never two decrypted items at once")
+    bar.h.app.lock()
+    #expect(vault.detail == nil)
+}
+
+@Test @MainActor func openWebsiteOpensOnlyHttpAndHttpsFromTheStoredUrl() async {
+    let bar = await unlockedBar()
+    bar.h.data.setFields("1", .object(["urls": .array([.object(["url": .string("https://bank.example.com/login")])])]))
+    await bar.model.openWebsite("1")
+    #expect(bar.opener.opened.map(\.absoluteString) == ["https://bank.example.com/login"])
+
+    bar.h.data.setFields("2", .object(["urls": .array([.object(["url": .string("javascript:alert(1)")])])]))
+    await bar.model.openWebsite("2")
+    bar.h.data.setFields("3", .object(["urls": .array([.object(["url": .string("file:///etc/passwd")])])]))
+    await bar.model.openWebsite("3")
+    #expect(bar.opener.opened.count == 1, "other schemes are refused")
+    #expect(bar.model.feedback == "No website to open.")
+}
+
+@Test func onlyWebSchemesWithAHostPass() {
+    #expect(MenuBarModel.safeWebURL("http://a.example")?.host == "a.example")
+    #expect(MenuBarModel.safeWebURL(" HTTPS://A.example/x ")?.scheme?.lowercased() == "https")
+    for bad in ["javascript:alert(1)", "file:///etc/hosts", "ssh://host", "urkey://x", "data:text/html,hi", "a.example", "https://", ""] {
+        #expect(MenuBarModel.safeWebURL(bad) == nil, "\(bad)")
+    }
+}
+
+// MARK: locked popover
+
+@Test @MainActor func theLockedPopoverOffersBiometricsOnlyWhenTheLockScreenWould() async {
+    let (h, model) = await lockedModel(biometric: .touchID)
+    #expect(model.biometricOption == nil)
+    await model.popoverDidOpen()
+    #expect(model.biometricOption == .touchID)
+    h.session.biometricKind = nil
+    await model.refreshBiometrics()
+    #expect(model.biometricOption == nil)
+}
+
+@Test @MainActor func unlockingWithBiometricsFromThePopoverUsesTheSessionPath() async {
+    let (h, model) = await lockedModel(biometric: .touchID)
+    h.session.queueBiometric(.unlocked)
+    h.data.items = [login("1", "Bank", user: "alice")]
+    await model.popoverDidOpen()
+    await model.unlockWithBiometrics()
+    await settle()
+    #expect(h.session.count("unlockWithBiometrics") == 1 && h.session.count("unlock") == 0)
+    #expect(model.state == .unlocked)
+    #expect(model.rows.map(\.id) == ["1"])
+}
+
+@Test @MainActor func withoutBiometricsThePopoverCannotUnlockAtAll() async {
+    let (h, model) = await lockedModel(biometric: nil)
+    await model.popoverDidOpen()
+    await model.unlockWithBiometrics()
+    #expect(h.session.count("unlockWithBiometrics") == 0 && model.state == .locked)
+}
+
+// MARK: settings and the shortcut
+
+@Test @MainActor func theMenuBarIsOnByDefaultAndTheChoiceIsSaved() async {
+    let bar = await unlockedBar()
+    #expect(bar.model.isEnabled && bar.h.settings.menuBarEnabled)
+    bar.model.setEnabled(false)
+    #expect(!bar.h.settings.menuBarEnabled && !bar.model.isEnabled)
+    // A new model (the next launch) reads it back.
+    let next = MenuBarModel(app: bar.h.app, opener: bar.opener, registrar: bar.hotkeys, loginItem: bar.login)
+    #expect(!next.isEnabled)
+}
+
+@Test @MainActor func theShortcutIsOffByDefaultAndRegistersOnlyWhenChosen() async {
+    let bar = await unlockedBar()
+    bar.model.start()
+    #expect(bar.hotkeys.registered == nil && bar.hotkeys.registerCalls == 0)
+    bar.model.setHotkey(.controlOptionSpace)
+    #expect(bar.hotkeys.registered == .controlOptionSpace)
+    #expect(bar.h.settings.quickAccessHotkey == "controlOptionSpace")
+    bar.model.setHotkey(.commandShiftBackslash)
+    #expect(bar.hotkeys.registered == .commandShiftBackslash)
+    bar.model.setHotkey(nil)
+    #expect(bar.hotkeys.registered == nil && bar.h.settings.quickAccessHotkey == nil)
+}
+
+@Test @MainActor func theSavedShortcutIsRegisteredAtLaunchAndDroppedWithTheMenuBar() async {
+    let bar = await unlockedBar()
+    bar.h.settings.quickAccessHotkey = "commandShiftBackslash"
+    let model = MenuBarModel(app: bar.h.app, opener: bar.opener, registrar: bar.hotkeys, loginItem: bar.login)
+    model.start()
+    #expect(bar.hotkeys.registered == .commandShiftBackslash)
+    model.setEnabled(false)
+    #expect(bar.hotkeys.registered == nil, "no shortcut without the menu bar item")
+    model.setEnabled(true)
+    #expect(bar.hotkeys.registered == .commandShiftBackslash)
+}
+
+@Test @MainActor func pressingTheShortcutOpensThePopover() async {
+    let bar = await unlockedBar()
+    var shown = 0
+    bar.model.presentPopover = { shown += 1 }
+    bar.model.setHotkey(.controlOptionSpace)
+    bar.hotkeys.handler?()
+    #expect(shown == 1)
+    bar.h.app.lock()
+    bar.hotkeys.handler?()
+    #expect(shown == 2, "locked, the popover shows the unlock prompt")
+}
+
+@Test @MainActor func aTakenShortcutIsReportedAndLeftUnregistered() async {
+    let bar = await unlockedBar()
+    bar.hotkeys.failing = true
+    bar.model.setHotkey(.controlOptionSpace)
+    #expect(bar.hotkeys.registered == nil)
+    #expect(bar.model.hotkeyError?.contains("⌃⌥Space") == true)
+    bar.hotkeys.failing = false
+    bar.model.setHotkey(.commandShiftBackslash)
+    #expect(bar.model.hotkeyError == nil && bar.hotkeys.registered == .commandShiftBackslash)
+}
+
+@Test @MainActor func openAtLoginFollowsTheSystemAndFailsGracefully() async {
+    let bar = await unlockedBar()
+    #expect(!bar.model.opensAtLogin)
+    bar.model.setOpensAtLogin(true)
+    #expect(bar.model.opensAtLogin && bar.login.isEnabled && bar.model.loginItemError == nil)
+    bar.login.fails = true
+    bar.model.setOpensAtLogin(false)
+    #expect(bar.model.opensAtLogin, "the real state is shown")
+    #expect(bar.model.loginItemError != nil)
+}

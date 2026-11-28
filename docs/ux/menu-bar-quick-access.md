@@ -1,0 +1,88 @@
+# Menu bar quick access (macOS)
+
+Status: **built 2026-11-28 on the proposed defaults** (owner request: "a menu bar item with quick access,
+similar to 1Password's"). Owner checks: manual test §7 "Menu bar".
+Related: [`native-ui-refresh.md`](native-ui-refresh.md), [`brand.md`](brand.md), [`screens.md`](screens.md),
+`../architecture/native-apps.md`. HIG: menu bar extras, windows, keyboard shortcuts, accessibility.
+
+## 1. What it is
+
+A UrKey item in the macOS menu bar. Clicking it opens a small window (SwiftUI `MenuBarExtra`,
+`.menuBarExtraStyle(.window)`) for the two things done most: find a login and copy its username,
+password or one-time code, or jump to it in the main window. It never shows a secret.
+
+## 2. Behaviour
+
+| Area | Behaviour |
+|------|-----------|
+| Item | On by default. A template (monochrome) glyph, the brand mark's hexagon and keyhole (`MenuBarGlyph`, vector PDF, `scripts/brand/menubar-glyph.swift`), so macOS tints it for light and dark menu bars. The title and tooltip are the fixed word "UrKey", never decrypted text. |
+| Locked | "UrKey is locked" and **Unlock UrKey…** (brings the main window forward). If biometric unlock is on and available, a prominent **Unlock with Touch ID** uses the lock screen's own path (`LockModel`). The master password is never typed in the popover. No search, no rows. |
+| Unlocked | A search field (focused on open) and up to 8 login rows: favourites then newest when the query is blank, matches sorted by title otherwise. A row shows title and username (or host). Notes and SSH keys are not listed. |
+| Row | Click or Return: **Copy Password**. The ⋯ menu: Copy Username, Copy Password, Copy One-Time Code (only with a TOTP), Open in UrKey, Open Website (only if the login has a host). |
+| Footer | Lock Now (⌘L), Open UrKey, Settings… , Quit UrKey. Unavailable states (no account yet) show "Open UrKey to continue". |
+| Keyboard | ↑ ↓ move the highlight, Return copies the password of the highlighted row, Esc closes. |
+| Feedback | A line in the popover ("Password copied · clears in 90 s", for 3 s, announced to VoiceOver). It never contains a value. |
+| Main window | Closing it does not quit while the menu bar item is shown (`applicationShouldTerminateAfterLastWindowClosed` is false); quit with Quit UrKey. With the item off the usual rule applies. Sessions, sheets and auto-lock are unchanged. |
+| Open in UrKey | Resets the category to All Items, opens the item through the vault's single open-item slot (`VaultModel.select`), reopens the window if it was closed and activates the app. |
+| Open Website | Reads the item's first stored URL on demand and opens it with `NSWorkspace` only if it is `http` or `https` with a host. Anything else says "No website to open." |
+
+## 3. Security rules (each has a test in `MenuBarModelTests`)
+
+1. Rows are `MenuBarRow` values built from `ItemSummary` (id, title, username/host, flags). No password, TOTP
+   secret or note ever enters the model or the view state.
+2. Copy reveals on demand (`VaultData.reveal` / `totp`), passes the value to `ClipboardService.copy` (concealed type,
+   auto-clear after 90 s) in the same call and drops it. The feedback text has no value.
+3. Nothing works while locked: `refresh()` and every action check the phase first, and after the `await` again, so a
+   lock that arrives mid-reveal wins and nothing is copied after the clipboard was cleared for the lock.
+4. Lock, auto-lock, sign-out and revocation call `MenuBarModel.discard()` (from `AppModel.discardUnlockedState`):
+   query, rows, selection, message and biometric option are dropped. The popover also drops them 30 s after it lost
+   focus (`popoverDidClose`, cancelled by `popoverDidOpen`).
+5. Copying goes only through `ClipboardService`. Websites open only for `http`/`https`.
+6. No decrypted data in the status item, its tooltip, notifications or logs.
+7. Open in UrKey uses the one open-item slot, so there is never a second decrypted item.
+
+## 4. Settings (Settings › General › Menu bar)
+
+| Setting | Default | Stored |
+|---------|---------|--------|
+| Show UrKey in the menu bar | **On** | `SettingsStore.menuBarEnabled` (`UserDefaults`). Dragging the item out of the menu bar (⌘-drag) also turns it off. |
+| Quick Access shortcut | **Off**; presets ⌃⌥Space and ⌘⇧\ | `SettingsStore.quickAccessHotkey` (raw value or nil). Disabled while the menu bar item is off. |
+| Open UrKey at login | **Off** | The system (`SMAppService.mainApp`), not our settings. |
+
+**Quick Access shortcut** is optional. It uses Carbon `RegisterEventHotKey`: no Accessibility permission, works in
+the sandbox. It registers only while the item is shown and a preset is chosen. If macOS refuses (the combination
+is taken) Settings says so and nothing stays registered. Pressing it opens the popover (locked: the unlock prompt)
+by clicking the status item's button, because `MenuBarExtra` has no "open" call (the item is found by its window
+class name; if that ever changes the shortcut does nothing, the item still works). The app is activated first so
+the search field takes the keyboard.
+
+**Open at login** can fail in an ad-hoc signed build; Settings then shows "UrKey could not be set to open at login
+in this build." and the switch shows the real state.
+
+## 5. Accessibility
+
+Every control has a label (rows: "Copy password for <title>", the menu: "More actions for <title>"); identifiers for
+tests: `menubar.search`, `menubar.row.<i>`, `menubar.copyPassword.<i>`, `menubar.more.<i>`, `menubar.copyUsername`,
+`menubar.copyPassword`, `menubar.copyCode`, `menubar.openInApp`, `menubar.openWebsite`, `menubar.lock`,
+`menubar.open`, `menubar.settings`, `menubar.quit`, `menubar.unlock`, `menubar.unlockBiometric`, `menubar.locked`,
+`menubar.empty`, `menubar.feedback`. Text uses text styles (Dynamic Type safe); only system materials and colours
+(Reduce Transparency needs nothing); every action has a menu or keyboard path.
+
+## 6. Tests
+
+- `MenuBarModelTests` (25): states, summaries only, no retained secret, copy through the fake clipboard and its 90 s
+  clear, lock and auto-lock clear everything, 30 s idle clear, Open in UrKey slot, URL schemes, locked popover and
+  biometrics, settings persisted, shortcut register/unregister through a fake registrar (no real hotkey), taken
+  shortcut, login item failure.
+- `scripts/apple.sh shots mac` renders the popover unlocked and locked, light and dark (offscreen, test data).
+- `MenuBarUITests` drives the status item with XCUITest and skips with a recorded reason if the accessibility API
+  cannot reach it.
+
+## 7. Decisions and deviations
+
+- `MenuBarExtra` kept as proposed. Its only gap, opening it from code, is bridged by clicking the status item button.
+- The global shortcut is not tested by pressing keys; the registration paths are tested with a protocol fake and the
+  Carbon calls are checked by the app build.
+- Only logins are listed (notes and SSH keys have nothing to copy here).
+- Menu bar settings are in the Settings window, which is empty while locked, so they cannot be changed from the lock
+  screen (as all other settings).
