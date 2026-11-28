@@ -25,7 +25,7 @@ struct SettingsList: View {
                 } else {
                     VStack(spacing: Theme.space3) {
                         Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.tertiary)
-                        Text("Unlock UrKey to change its settings.").foregroundStyle(Theme.text2)
+                        Text("Unlock UrKey to change its settings.").foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.locked")
                     }
                 }
@@ -63,7 +63,7 @@ struct AutoFillTab: View {
                     Label(model.statusText, systemImage: model.needsSystemSetup ? "exclamationmark.triangle" : "checkmark.circle")
                         .accessibilityIdentifier("settings.autofill.status")
                     if model.needsSystemSetup {
-                        Text(AutoFillSettingsModel.enableGuidance).font(.caption).foregroundStyle(Theme.text2)
+                        Text(AutoFillSettingsModel.enableGuidance).font(.caption).foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.autofill.guidance")
                     }
                     Button("Open AutoFill settings") {
@@ -76,10 +76,10 @@ struct AutoFillTab: View {
                         get: { model.quickFillOn }, set: { on in Task { await model.setQuickFill(on) } }))
                         .disabled(model.isBusy)
                         .accessibilityIdentifier("settings.autofill.quickfill")
-                    Text(AutoFillSettingsModel.quickFillExplanation).font(.caption).foregroundStyle(Theme.text2)
+                    Text(AutoFillSettingsModel.quickFillExplanation).font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.autofill.explanation")
                     if let note = model.failureNote {
-                        Text(note).font(.caption).foregroundStyle(Theme.text2)
+                        Text(note).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

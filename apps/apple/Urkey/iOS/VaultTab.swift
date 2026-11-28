@@ -112,18 +112,7 @@ private struct VaultList: View {
     }
 
     /// Fixed strings only (native-ui-refresh.md §3.8): "Tagged" for any tag, whatever its name.
-    private var title: String {
-        switch vault.filter {
-        case .all: "All Items"
-        case .favorites: "Favorites"
-        case .type("login"): "Logins"
-        case .type("note"): "Secure Notes"
-        case .type("ssh_key"): "SSH Keys"
-        case .type: "Items"
-        case .tag: "Tagged"
-        case .needsAttention: "Needs Attention"
-        }
-    }
+    private var title: String { vault.filter.fixedTitle }
 
     @ViewBuilder private var categoryMenu: some View {
         Picker("Show", selection: $vault.filter) {

@@ -110,8 +110,12 @@ States: invalid key (generic), offline, rate limited.
 
 ### 3.6 Vault — sidebar
 Sections: All items, Favorites, Logins, Secure Notes, SSH Keys, Tags (collapsible), Needs
-attention (only when > 0, with count). Footer: sync indicator (§4) and Settings. Header: app name
-and **Lock** button.
+attention (only when > 0, with count). Footer: sync indicator (§4). Header: the app name as a text row
+(no mark). Settings is not a sidebar button: it is in the app menu (⌘,) on the Mac and the Settings tab on
+iOS. **Lock** is a toolbar button and ⌘L. Native apps: the window or navigation title is the fixed
+category name ("Tagged" for any tag) and the subtitle the sync state, never decrypted text
+([`native-ui-refresh.md`](native-ui-refresh.md) §3.8). On iPhone and iPad the categories live in the
+title menu of the Vault tab, not a sidebar.
 
 ### 3.7 Vault — item list (R-ITEM-3)
 - Search filters as you type across title, username, URLs, tags (in-memory, local).
@@ -156,7 +160,9 @@ Shows an estimated strength in bits.
 ### 3.12 Needs attention (sync.md §6–§7)
 List of conflicts, failed changes and integrity problems. Conflict view: two columns ("This
 device" / "Other device", changed fields highlighted, concealed values masked with per-field
-reveal), actions **Keep this device's**, **Keep other**, **Keep both**.
+reveal), actions **Keep this device's**, **Keep other**, **Keep both**. Native apps: a sheet with a
+**Done** button in the toolbar (detented on iOS, one grouped list with the comparison below it; list beside
+the comparison on the Mac). Nothing has a fixed height.
 
 ### 3.13 Settings
 - **Security**: auto-lock (1, 5, 10, 30 min, 1 h; lock on sleep/hide toggle where supported),
@@ -166,7 +172,8 @@ reveal), actions **Keep this device's**, **Keep other**, **Keep both**.
   inactive badge (> 180 days); **Remove device** → confirm → offer "Also change your vault key"
   (R-DEV-3).
 - **Activity**: security events (device added, password changed, recovery used, …).
-- **Appearance**: theme (system / light / dark), density (comfortable / compact).
+- **Appearance**: theme (system / light / dark), density (comfortable / compact). Web only: the native
+  apps follow the system appearance (`native-ui-refresh.md` Q-U4).
 - **About**: version, build hash (to compare with published release hashes, R-SEC-11), licences.
 
 ## 4. Global indicators
@@ -179,6 +186,10 @@ reveal), actions **Keep this device's**, **Keep other**, **Keep both**.
 | Auto-lock | Lock screen | Locks silently; the lock screen then says "Locked after 10 minutes of inactivity" |
 
 ## 5. Keyboard shortcuts
+
+Native Mac menu bar: File › New Login ⌘N, New Secure Note ⇧⌘N, New SSH Key ⌥⌘N; Edit › Find Items ⌘F;
+Vault › Sort By, Needs Attention, Sync Now ⌘R, Lock ⌘L; UrKey › Settings ⌘,. Every toolbar command is
+also a menu command. On iPad the Vault menu has Lock ⌘L.
 
 Single-key shortcuts work when focus is not in a text field (avoids clashing with browser
 shortcuts); `?` shows the list.

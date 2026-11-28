@@ -108,6 +108,16 @@ of the title) for logins. **No favicons are fetched** — that would leak which 
 - Error messages say what happened and what to do: "Couldn't unlock. Check your master password
   and try again." (never which secret was wrong — crypto §10).
 
+### 3.7 Native apps (macOS and iOS)
+The native apps use the system's own components and Liquid Glass instead of the web design system's
+surfaces: glass is chrome only (tab bar, toolbars, sidebar, sheets), content stays on grouped forms and
+lists, the accent is set once at the root, text uses the semantic `.primary`/`.secondary` styles, and
+everything scales with Dynamic Type. Information architecture: iOS has a bottom tab bar (Vault,
+Generator, Settings, Search) with Needs attention as a badge and list row; the Mac has a sidebar, list and
+detail, a toolbar in three groups, and a menu bar command for every toolbar action. Titles carry fixed
+strings only. Full rules, HIG citations and the identifiers that must not change:
+[`native-ui-refresh.md`](native-ui-refresh.md).
+
 ## 4. Accessibility (R-UX-2)
 
 - WCAG 2.2 AA target. Automated axe checks in Playwright on every screen; manual keyboard and

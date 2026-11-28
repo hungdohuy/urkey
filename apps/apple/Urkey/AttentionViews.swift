@@ -2,65 +2,105 @@ import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
 
-/// Items that need attention (screens.md §3.12): conflicts found by sync, side by side.
+/// Items that need attention (screens.md §3.12): conflicts found by sync, side by side. On the Mac it is
+/// a sheet with the list beside the comparison. On iOS it is a detented sheet with one grouped list,
+/// so nothing has a fixed height and it scrolls at any Dynamic Type size (native-ui-refresh.md U9).
 struct AttentionView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var model: ConflictModel
     let items: [ItemSummary]
-    /// The height of one conflict row; it grows with Dynamic Type so the list never clips.
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 64
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.space4) {
-            HStack {
-                Text("Needs attention").font(.title3.weight(.semibold)).accessibilityIdentifier("attention.title")
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("attention.done")
-            }
-            if let error = model.error { Banner(kind: .error, text: error.message) }
-            if model.conflicts.isEmpty {
-                Text("Nothing needs attention.").foregroundStyle(Theme.text2)
-            } else {
-                #if os(macOS)
-                HStack(alignment: .top, spacing: Theme.space4) {
-                    conflictList.frame(width: 200, height: 320)
-                    comparison
-                }
-                #else
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.space4) {
-                        conflictList.frame(height: min(CGFloat(model.conflicts.count) * rowHeight + 8, 220 * rowHeight / 64))
-                        comparison
+        NavigationStack {
+            content
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text("Needs attention").font(.headline).accessibilityIdentifier("attention.title")
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                            .accessibilityIdentifier("attention.done")
                     }
                 }
+                #if os(iOS)
+                .navigationTitle("Needs attention")
+                .navigationBarTitleDisplayMode(.inline)
                 #endif
-            }
         }
-        .padding(Theme.space6)
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 440)
         #endif
         .task { await model.load() }
     }
 
+    @ViewBuilder private var content: some View {
+        #if os(macOS)
+        VStack(alignment: .leading, spacing: Theme.space4) {
+            if let error = model.error { Banner(kind: .error, text: error.message) }
+            if model.conflicts.isEmpty {
+                Text("Nothing needs attention.").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(alignment: .top, spacing: Theme.space4) {
+                    conflictList.frame(minWidth: 180, idealWidth: 210, maxWidth: 260)
+                    ScrollView { comparison }
+                }
+            }
+        }
+        .padding(Theme.space6)
+        #else
+        Form {
+            if let error = model.error { Section { Banner(kind: .error, text: error.message) }.listRowBackground(Color.clear) }
+            if model.conflicts.isEmpty {
+                Section { Text("Nothing needs attention.").foregroundStyle(.secondary) }
+            } else {
+                Section {
+                    ForEach(model.conflicts, id: \.id) { conflict in
+                        Button { Task { await model.open(conflict.id) } } label: {
+                            HStack {
+                                conflictRow(conflict)
+                                Spacer(minLength: 0)
+                                if model.selected?.id == conflict.id {
+                                    Image(systemName: "checkmark").foregroundStyle(Theme.accent).accessibilityHidden(true)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(model.selected?.id == conflict.id ? .isSelected : [])
+                    }
+                }
+                .accessibilityIdentifier("attention.list")
+                Section { comparison }.listRowBackground(Color.clear)
+            }
+        }
+        .formStyle(.grouped)
+        #endif
+    }
+
+    #if os(macOS)
     private var conflictList: some View {
         List(model.conflicts, id: \.id, selection: Binding(get: { model.selected?.id }, set: { id in
             if let id { Task { await model.open(id) } }
         })) { conflict in
-            VStack(alignment: .leading) {
-                Text(items.first { $0.id == conflict.id }?.title ?? "Item").font(.body.weight(.medium))
-                Text(Self.reason(conflict.reason)).font(.caption).foregroundStyle(Theme.text2)
-            }
-            .tag(conflict.id)
+            conflictRow(conflict).tag(conflict.id)
         }
         .accessibilityIdentifier("attention.list")
+    }
+    #endif
+
+    private func conflictRow(_ conflict: ConflictSummary) -> some View {
+        VStack(alignment: .leading) {
+            Text(items.first { $0.id == conflict.id }?.title ?? "Item").font(.body.weight(.medium))
+            Text(Self.reason(conflict.reason)).font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder private var comparison: some View {
         if let selected = model.selected {
             ConflictView(detail: selected.detail, model: model)
         } else {
-            Text("Choose an item to compare its two versions.").foregroundStyle(Theme.text2)
+            Text("Choose an item to compare its two versions.").foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -93,9 +133,16 @@ struct ConflictView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
-            HStack(alignment: .top, spacing: Theme.space4) {
-                column("This device", detail.local)
-                column("Other device", detail.server)
+            // Side by side while they fit, stacked at large text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: Theme.space4) {
+                    column("This device", detail.local)
+                    column("Other device", detail.server)
+                }
+                VStack(alignment: .leading, spacing: Theme.space3) {
+                    column("This device", detail.local)
+                    column("Other device", detail.server)
+                }
             }
             ConflictButtons {
                 Button("Keep this device's") { Task { await model.resolve(.local) } }
@@ -103,7 +150,7 @@ struct ConflictView: View {
                 Button("Keep the other") { Task { await model.resolve(.server) } }
                     .accessibilityIdentifier("conflict.server")
                 Button("Keep both") { Task { await model.resolve(.both) } }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                    .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("conflict.both")
             }
         }
@@ -121,7 +168,7 @@ struct ConflictView: View {
                     let theirs = row.read(value == detail.local ? detail.server : detail.local)
                     if mine != nil || theirs != nil {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(row.label).font(.caption).foregroundStyle(Theme.text2)
+                            Text(row.label).font(.caption).foregroundStyle(.secondary)
                             Text(mine ?? "—")
                                 .padding(.horizontal, Theme.space2)
                                 .background(mine == theirs ? Color.clear : Theme.warnBackground, in: RoundedRectangle(cornerRadius: 4))
@@ -132,8 +179,7 @@ struct ConflictView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.space3)
-        .background(Theme.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusM))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusM).stroke(Theme.border))
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
     }
 }
 

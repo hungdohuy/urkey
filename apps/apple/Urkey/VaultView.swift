@@ -2,9 +2,35 @@ import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
 
+/// The fixed title of a category, for navigation titles, window titles and menus. Never a tag name or
+/// an item title: those are decrypted text (native-ui-refresh.md §3.8), so any tag is "Tagged".
+extension ItemFilter {
+    var fixedTitle: String {
+        switch self {
+        case .all: "All Items"
+        case .favorites: "Favorites"
+        case .type("login"): "Logins"
+        case .type("note"): "Secure Notes"
+        case .type("ssh_key"): "SSH Keys"
+        case .type: "Items"
+        case .tag: "Tagged"
+        case .needsAttention: "Needs Attention"
+        }
+    }
+}
+
 #if os(macOS)
+/// Menu-bar actions that need the focused window's view state (focus the search field, open Needs
+/// attention). Published with `focusedSceneValue`, read by `VaultCommands` (toolbars.md › Desktop:
+/// every toolbar command is also a menu command).
+extension FocusedValues {
+    @Entry var findItems: (() -> Void)?
+    @Entry var showAttention: (() -> Void)?
+}
+
 /// The unlocked app (screens.md §3.6 to §3.9): sidebar, item list, and the open item or editor.
-/// (The iOS version is `iOS/IOSVaultView.swift`.)
+/// (The iOS version is `iOS/VaultTab.swift`.) The window title is the fixed category name and the
+/// subtitle the sync state, never decrypted text (native-ui-refresh.md §7).
 struct VaultView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
@@ -17,11 +43,16 @@ struct VaultView: View {
                 .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } content: {
             ItemListView(vault: vault, selection: $selection)
+                .navigationTitle(vault.filter.fixedTitle)
+                .navigationSubtitle(app.syncState.message)
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
         } detail: {
             DetailPane(vault: vault)
         }
         .accessibilityIdentifier("vault.root")
+        .focusedSceneValue(\.showAttention, { if !vault.conflicts.isEmpty { showConflicts = true } })
+        // Three glass groups (toolbars.md › Item groupings): New, then Sort and Needs attention, then Lock.
+        // The search field is the list column's `searchable`, at the trailing edge.
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -31,9 +62,11 @@ struct VaultView: View {
                 } label: {
                     Label("New", systemImage: "plus")
                 }
+                .help("New item")
                 .accessibilityIdentifier("toolbar.new")
             }
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
                     Picker("Sort by", selection: $vault.sort) {
                         Text("Title").tag(SortOrder.title)
@@ -42,16 +75,17 @@ struct VaultView: View {
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
+                .help("Sort items")
                 .accessibilityIdentifier("toolbar.sort")
-            }
-            if !vault.conflicts.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
+                if !vault.conflicts.isEmpty {
                     Button { showConflicts = true } label: {
                         Label("Needs attention", systemImage: "exclamationmark.triangle.fill")
                     }
+                    .help("Needs attention")
                     .accessibilityIdentifier("toolbar.attention")
                 }
             }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
                 Button { app.lock() } label: { Label("Lock", systemImage: "lock.fill") }
                     .help("Lock UrKey (⌘L)")
@@ -62,7 +96,8 @@ struct VaultView: View {
     }
 }
 
-/// Sidebar: categories, tags, needs attention, then the sync state and Settings (screens.md §3.6).
+/// Sidebar: categories, tags, needs attention; the sync state sits in a bottom bar (screens.md §3.6).
+/// Settings is in the app menu (⌘,), not a button here (native-ui-refresh.md A12).
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
@@ -73,46 +108,33 @@ struct SidebarView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            List(selection: filterSelection) {
-                HStack(spacing: Theme.space2) {
-                    BrandMark(size: 20)
-                    Text("UrKey")
-                        .font(.headline).foregroundStyle(Theme.text1)
-                        .accessibilityIdentifier("vault.title")
-                }
+        List(selection: filterSelection) {
+            Text("UrKey")
+                .font(.headline)
                 .selectionDisabled()
+                .accessibilityIdentifier("vault.title")
+            Section {
+                row("All items", "tray.full", .all)
+                row("Favorites", "star", .favorites)
+                row("Logins", "person.crop.circle", .type("login"))
+                row("Secure Notes", "note.text", .type("note"))
+                row("SSH Keys", "terminal", .type("ssh_key"))
+            }
+            if !vault.tags.isEmpty {
+                Section("Tags") {
+                    ForEach(vault.tags, id: \.self) { row($0, "tag", .tag($0)) }
+                }
+            }
+            if !vault.conflicts.isEmpty {
                 Section {
-                    row("All items", "tray.full", .all)
-                    row("Favorites", "star", .favorites)
-                    row("Logins", "person.crop.circle", .type("login"))
-                    row("Secure Notes", "note.text", .type("note"))
-                    row("SSH Keys", "terminal", .type("ssh_key"))
-                }
-                if !vault.tags.isEmpty {
-                    Section("Tags") {
-                        ForEach(vault.tags, id: \.self) { row($0, "tag", .tag($0)) }
-                    }
-                }
-                if !vault.conflicts.isEmpty {
-                    Section {
-                        row("Needs attention (\(vault.conflicts.count))", "exclamationmark.triangle", .needsAttention)
-                    }
+                    row("Needs attention (\(vault.conflicts.count))", "exclamationmark.triangle", .needsAttention)
                 }
             }
-            Divider()
-            HStack {
-                SyncIndicator(state: app.syncState)
-                Spacer()
-                #if os(macOS)
-                SettingsLink { Image(systemName: "gearshape") }
-                    .buttonStyle(.plain)
-                    .help("Settings")
-                    .accessibilityLabel("Settings")
-                    .accessibilityIdentifier("sidebar.settings")
-                #endif
-            }
-            .padding(Theme.space3)
+        }
+        .listStyle(.sidebar)
+        .safeAreaBar(edge: .bottom, alignment: .leading) {
+            SyncIndicator(state: app.syncState)
+                .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
         }
     }
 
@@ -131,7 +153,7 @@ struct SyncIndicator: View {
     var body: some View {
         HStack(spacing: Theme.space2) {
             Circle().fill(color).frame(width: 8, height: 8)
-            Text(state.message).font(.caption).foregroundStyle(Theme.text2)
+            Text(state.message).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("sync.indicator")
@@ -154,6 +176,9 @@ struct ItemListView<Header: View>: View {
     @Binding var selection: String?
     private let header: Header
     @State private var query = ""
+    #if os(macOS)
+    @FocusState private var searchFocused: Bool
+    #endif
 
     init(vault: VaultModel, selection: Binding<String?>, @ViewBuilder header: () -> Header) {
         self.vault = vault
@@ -184,6 +209,8 @@ struct ItemListView<Header: View>: View {
         .accessibilityIdentifier("item.list")
         #if os(macOS)
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
+        .searchFocused($searchFocused)
+        .focusedSceneValue(\.findItems, { searchFocused = true })
         .onChange(of: query) { _, text in Task { try? await vault.search(text) } }
         #else
         .listStyle(.insetGrouped)
@@ -284,8 +311,8 @@ struct DetailPane: View {
         } else {
             VStack(spacing: Theme.space2) {
                 Image(systemName: "key.fill").font(.largeTitle).foregroundStyle(.tertiary)
-                Text("Select an item").font(.headline).foregroundStyle(Theme.text2)
-                Text("Your vault is unlocked.").font(.caption).foregroundStyle(Theme.text3)
+                Text("Select an item").font(.headline).foregroundStyle(.secondary)
+                Text("Your vault is unlocked.").font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("detail.empty")
         }

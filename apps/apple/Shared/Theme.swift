@@ -132,11 +132,16 @@ struct BrandMark: View {
 
 /// The UrKey wordmark: "Ur" in the primary text colour, "Key" in the accent, like the logo.
 /// VoiceOver reads it as one word.
+/// The size scales with Dynamic Type (relative to the large title).
 struct Wordmark: View {
-    var size: CGFloat = 34
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat = 34) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle)
+    }
 
     var body: some View {
-        Text("\(Text("Ur").foregroundStyle(Theme.text1))\(Text("Key").foregroundStyle(Theme.accent))")
+        Text("\(Text("Ur").foregroundStyle(.primary))\(Text("Key").foregroundStyle(Theme.accent))")
             .font(.system(size: size, weight: .bold, design: .rounded))
             .accessibilityLabel("UrKey")
     }

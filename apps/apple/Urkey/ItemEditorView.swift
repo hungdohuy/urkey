@@ -163,36 +163,43 @@ struct SshImportView: View {
     #endif
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.space3) {
-            Text("Import an SSH key").font(.title3.weight(.semibold))
-            Text("Paste the private key, or choose the file. A key protected by a passphrase needs it once, here.")
-                .font(.callout).foregroundStyle(Theme.text2)
-            TextEditor(text: $pem)
-                .font(.system(.caption, design: .monospaced)).frame(minHeight: 140)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusS).stroke(Theme.border))
-                .plainTextEntry()
-                .accessibilityIdentifier("ssh.pem")
-            HStack {
+        Form {
+            Section {
+                TextEditor(text: $pem)
+                    .font(.system(.caption, design: .monospaced)).frame(minHeight: 140)
+                    .plainTextEntry()
+                    .accessibilityLabel("Private key")
+                    .accessibilityIdentifier("ssh.pem")
                 #if os(macOS)
                 Button("Choose file…") { chooseFile() }.accessibilityIdentifier("ssh.choose")
                 #else
                 Button("Choose file…") { choosingFile = true }.accessibilityIdentifier("ssh.choose")
                 #endif
-                SecureField("Passphrase (if any)", text: $passphrase).textFieldStyle(.roundedBorder)
+            } header: {
+                Text("Import an SSH key")
+            } footer: {
+                Text("Paste the private key, or choose the file. A key protected by a passphrase needs it once, here.")
+            }
+            Section {
+                SecureField("Passphrase (if any)", text: $passphrase)
                     .accessibilityIdentifier("ssh.passphrase")
+                if let message { Banner(kind: .error, text: message) }
             }
-            if let message { Banner(kind: .error, text: message) }
-            HStack {
-                Spacer()
-                Button("Cancel") { clear(); dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Import") { importKey() }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(pem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityIdentifier("ssh.import")
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Cancel") { clear(); dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Import") { importKey() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(pem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("ssh.import")
+                }
+                .buttonStyle(.borderless)
             }
+            .listRowBackground(Color.clear)
         }
-        .padding(Theme.space6)
+        .formStyle(.grouped)
         .dialogWidth(480)
         #if os(iOS)
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.data, .plainText]) { result in readFile(result) }

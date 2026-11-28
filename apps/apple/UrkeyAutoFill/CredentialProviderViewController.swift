@@ -15,6 +15,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         let hosting = UIHostingController(rootView: AutoFillRoot(holder: holder))
         addChild(hosting)
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
+        hosting.view.backgroundColor = .clear   // the system sheet draws the material
         view.addSubview(hosting.view)
         NSLayoutConstraint.activate([
             hosting.view.topAnchor.constraint(equalTo: view.topAnchor),

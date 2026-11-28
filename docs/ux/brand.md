@@ -66,3 +66,6 @@ values in `apps/apple/Urkey/Theme.swift`.
 - The gradient appears in a few places only: the mark and the onboarding/lock header. Buttons
   and everything else stay flat (accent colour).
 - Item-type tints, states and the writing style are unchanged (§3.3–3.6).
+- Native apps: the same palette, but the system draws the chrome (Liquid Glass, sidebars, sheets). The
+  mark appears on the lock, onboarding and privacy-cover screens only, not in toolbars, the sidebar or the
+  AutoFill sheet. See [`native-ui-refresh.md`](native-ui-refresh.md) §3.

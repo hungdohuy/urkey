@@ -24,8 +24,8 @@ struct SettingsView: View {
                 }
             } else {
                 VStack(spacing: Theme.space3) {
-                    Image(systemName: "lock.fill").font(.system(size: 28)).foregroundStyle(Theme.text3)
-                    Text("Unlock UrKey to change its settings.").foregroundStyle(Theme.text2)
+                    Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("Unlock UrKey to change its settings.").foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.locked")
                 }
             }
@@ -70,7 +70,7 @@ struct GeneralTab: View {
                 }
                 .accessibilityIdentifier("settings.autolock")
                 Text(Self.autoLockNote)
-                    .font(.caption).foregroundStyle(Theme.text2)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -91,7 +91,7 @@ private struct PasswordPrompt: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text(title).font(.title3.weight(.semibold))
-            Text(explanation).font(.callout).foregroundStyle(Theme.text2)
+            Text(explanation).font(.callout).foregroundStyle(.secondary)
             SecureField("Master password", text: $password).textFieldStyle(.roundedBorder).secretEntry()
                 .accessibilityIdentifier("prompt.password")
             HStack {
@@ -144,7 +144,7 @@ private struct ConfirmPasswordSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text(title).font(.title3.weight(.semibold)).accessibilityIdentifier("confirm.title")
-            Text(explanation).font(.callout).foregroundStyle(Theme.text2)
+            Text(explanation).font(.callout).foregroundStyle(.secondary)
             SecureField("Master password", text: $prompt.password).textFieldStyle(.roundedBorder).secretEntry()
                 .submitsOnReturn { if !prompt.isBusy { Task { await prompt.confirm() } } }
                 .accessibilityIdentifier("confirm.password")
@@ -174,7 +174,7 @@ private struct ChangePasswordSheet: View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text("Change master password").font(.title3.weight(.semibold))
             Text("Your items stay as they are; only the key that opens them is re-wrapped. Your other devices learn of it when they next sync.")
-                .font(.callout).foregroundStyle(Theme.text2)
+                .font(.callout).foregroundStyle(.secondary)
             SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder).secretEntry()
             SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder).secretEntry()
             SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder).secretEntry()
@@ -217,7 +217,7 @@ private struct RestoreSheet: View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text("Restore from an export").font(.title3.weight(.semibold))
             Text("Enter the master password and Secret Key the export was made with. Its items are added to this vault as new items.")
-                .font(.callout).foregroundStyle(Theme.text2)
+                .font(.callout).foregroundStyle(.secondary)
             SecureField("Master password of the export", text: $password).textFieldStyle(.roundedBorder).secretEntry()
             SecureField("Secret Key of the export (UK1-…)", text: $secretKey).textFieldStyle(.roundedBorder).secretEntry()
             if let error = model.error { Banner(kind: .error, text: error.message) }
@@ -280,9 +280,9 @@ struct SecurityTab: View {
                         .disabled(!model.biometricStatus.isOn && model.biometricStatus.availability.kind == nil)
                         .accessibilityIdentifier("settings.biometric")
                     Text("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
-                        .font(.caption).foregroundStyle(Theme.text2)
+                        .font(.caption).foregroundStyle(.secondary)
                     if let reason = unavailableReason(model.biometricStatus), !model.biometricStatus.isOn {
-                        Text(reason).font(.caption).foregroundStyle(Theme.text2)
+                        Text(reason).font(.caption).foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.biometric.status")
                     }
                     if model.isVaultOnly {
@@ -304,7 +304,7 @@ struct SecurityTab: View {
                     Button("Export an encrypted copy…") { export(model) }.accessibilityIdentifier("settings.export")
                     Button("Restore from an export…") { chooseExport() }.accessibilityIdentifier("settings.restore")
                     Text("An export holds only what the server already stores, so it is no more sensitive than a backup of it.")
-                        .font(.caption).foregroundStyle(Theme.text2)
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 #endif
                 Section("Account") {
@@ -450,7 +450,7 @@ struct SSHTab: View {
                 if let line = model.identityAgentLine {
                     Section("Use UrKey with ssh") {
                         Text("Add this line to the host entries in ~/.ssh/config that should use your UrKey keys:")
-                            .font(.callout).foregroundStyle(Theme.text2)
+                            .font(.callout).foregroundStyle(.secondary)
                         Text(line)
                             .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                             .accessibilityIdentifier("ssh.line")
@@ -463,17 +463,17 @@ struct SSHTab: View {
                     Section("Keys") {
                         if model.keys.isEmpty {
                             Text("No SSH keys with “Offer to the SSH agent” on. Add one to your vault first.")
-                                .foregroundStyle(Theme.text2)
+                                .foregroundStyle(.secondary)
                         }
                         ForEach(Array(model.keys.enumerated()), id: \.element.id) { index, key in
                             keyRow(model, key, index)
                         }
                     }
                 } else {
-                    Text("Unlock UrKey to use the SSH agent.").foregroundStyle(Theme.text2)
+                    Text("Unlock UrKey to use the SSH agent.").foregroundStyle(.secondary)
                 }
             } else {
-                Text("The SSH agent is not available in this build.").foregroundStyle(Theme.text2)
+                Text("The SSH agent is not available in this build.").foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -491,7 +491,7 @@ struct SSHTab: View {
     private func keyRow(_ model: SSHAgentSettingsModel, _ key: SSHKeyInfo, _ index: Int) -> some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
             Text(key.title).font(.headline)
-            Text(key.fingerprint).font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.text3)
+            Text(key.fingerprint).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 .textSelection(.enabled)
             Toggle("Ask before each use", isOn: Binding(
                 get: { key.settings.confirmEachUse }, set: { model.setConfirmEachUse($0, for: key) }))
@@ -533,7 +533,7 @@ struct DevicesTab: View {
                                 if device.isRevoked { badge("Removed", Theme.danger) }
                             }
                             Text("\(device.platform) · last active \(Self.date(device.lastSeenAt))")
-                                .font(.caption).foregroundStyle(Theme.text2)
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if !device.isRevoked {
@@ -600,10 +600,10 @@ struct ActivityTab: View {
             VStack(alignment: .leading) {
                 Text(Self.title(event.event.kind)).font(.body.weight(.medium))
                 Text(Date(timeIntervalSince1970: Double(event.event.createdAt) / 1000).formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(Theme.text2)
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .overlay { if events.isEmpty { Text("No security events yet.").foregroundStyle(Theme.text2) } }
+        .overlay { if events.isEmpty { Text("No security events yet.").foregroundStyle(.secondary) } }
         .task { events = await app.vault?.securityEvents() ?? [] }
     }
 
@@ -631,11 +631,11 @@ struct AboutTab: View {
             BrandMark(size: 72)
             Wordmark(size: 28)
             Text("Version \(info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(info.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
-                .foregroundStyle(Theme.text2).accessibilityIdentifier("about.version")
+                .foregroundStyle(.secondary).accessibilityIdentifier("about.version")
             Text("Your vault is encrypted on this \(DeviceWord.name) before anything is stored or sent. The server holds only ciphertext.")
-                .font(.callout).foregroundStyle(Theme.text2).multilineTextAlignment(.center).frame(maxWidth: 380)
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             Text("Server: \(info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String ?? "?")")
-                .font(.caption).foregroundStyle(Theme.text3)
+                .font(.caption).foregroundStyle(.secondary)
         }
         .padding(Theme.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

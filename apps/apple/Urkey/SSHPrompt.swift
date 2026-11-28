@@ -108,7 +108,7 @@ struct SSHPromptView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Allow SSH signing?").font(.headline).accessibilityIdentifier("ssh.prompt.title")
                     Text("A program asked UrKey to sign with “\(request.title)”.")
-                        .font(.callout).foregroundStyle(Theme.text2)
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
             LabeledContent("Key") {
@@ -126,7 +126,8 @@ struct SSHPromptView: View {
                 Banner(kind: .warning, text: "This request was forwarded from another machine.")
             }
             Text("The program name comes from the requesting process and is not verified.")
-                .font(.caption).foregroundStyle(Theme.text3)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Deny") { answer(.deny) }
                     .keyboardShortcut(.defaultAction)
@@ -142,6 +143,8 @@ struct SSHPromptView: View {
         }
         .padding(Theme.space4)
         .frame(width: 420)
+        // A system material under the panel's content: no opaque fill, vibrancy for the text styles.
+        .background(.regularMaterial)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ssh.prompt")
     }
