@@ -13,6 +13,28 @@ use crate::{Result, VaultError};
 /// Highest item body schema this client can write.
 pub const SCHEMA: u32 = 1;
 
+/// Largest decoded icon PNG (data-model §1.8, ADR 0026).
+pub const ICON_MAX_BYTES: usize = 24 * 1024;
+
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+
+/// Whether `icon` is a well-formed item icon: an object whose `png` is standard base64 of at most
+/// [`ICON_MAX_BYTES`] bytes starting with the PNG signature (ADR 0026). Never reports content.
+pub fn icon_is_valid(icon: &Value) -> bool {
+    use base64ct::{Base64, Encoding};
+    let Some(png) = icon.get("png").and_then(Value::as_str) else {
+        return false;
+    };
+    // Base64 expands by 4/3; reject oversized text before decoding.
+    if png.len() > ICON_MAX_BYTES / 3 * 4 + 8 {
+        return false;
+    }
+    match Base64::decode_vec(png) {
+        Ok(bytes) => bytes.len() <= ICON_MAX_BYTES && bytes.starts_with(&PNG_SIGNATURE),
+        Err(_) => false,
+    }
+}
+
 /// A decrypted vault item.
 #[derive(Clone, PartialEq)]
 pub struct Item {
@@ -252,6 +274,15 @@ impl Item {
         }
     }
 
+    /// The item's icon as base64 PNG, when it has a valid one (ADR 0026).
+    pub fn icon_png(&self) -> Option<&str> {
+        let icon = self.extra.get("icon")?;
+        if !icon_is_valid(icon) {
+            return None;
+        }
+        icon.get("png").and_then(Value::as_str)
+    }
+
     /// Whether this client may edit the item (known schema and type).
     pub fn is_editable(&self) -> bool {
         self.schema <= SCHEMA && !matches!(self.content, Content::Unknown { .. })
@@ -292,6 +323,11 @@ impl Item {
         } else {
             parse(fields)?
         };
+        let mut extra = raw.extra;
+        // An invalid icon never blocks opening the item; it is dropped (ADR 0026).
+        if raw.schema <= SCHEMA && extra.get("icon").is_some_and(|i| !icon_is_valid(i)) {
+            extra.remove("icon");
+        }
         let item = Self {
             schema: raw.schema,
             content,
@@ -305,7 +341,7 @@ impl Item {
             custom_fields: raw.custom_fields,
             password_history: raw.password_history,
             conflict_of: raw.conflict_of,
-            extra: raw.extra,
+            extra,
         };
         Ok(item)
     }
@@ -352,6 +388,10 @@ impl Item {
         check(
             (1..=200).contains(&chars(self.title.trim())),
             "title must be 1–200 characters",
+        )?;
+        check(
+            self.extra.get("icon").is_none_or(icon_is_valid),
+            "invalid icon",
         )?;
         check(self.tags.len() <= 20, "at most 20 tags")?;
         check(
@@ -476,6 +516,51 @@ mod tests {
         let out: Value = serde_json::from_slice(&item.to_json().unwrap()).unwrap();
         assert_eq!(out["future"]["x"], 1);
         assert_eq!(out["fields"]["passkey"], "abc");
+    }
+
+    fn body_with_icon(icon: &str) -> Vec<u8> {
+        format!(
+            r#"{{"schema":1,"type":"login","title":"T","icon":{icon},
+            "fields":{{"username":"u","password":"p","urls":[]}}}}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn valid_icon_is_kept_and_exposed() {
+        // 8-byte PNG signature, base64.
+        let b = body_with_icon(r#"{"png":"iVBORw0KGgo=","source":"custom"}"#);
+        let item = Item::from_json(&b).unwrap();
+        assert_eq!(item.icon_png(), Some("iVBORw0KGgo="));
+        let out: Value = serde_json::from_slice(&item.to_json().unwrap()).unwrap();
+        assert_eq!(out["icon"]["source"], "custom");
+    }
+
+    #[test]
+    fn invalid_icons_are_dropped_not_fatal() {
+        for icon in [
+            r#"{"png":"not base64!!"}"#,
+            r#"{"png":"AAAAAAAAAAA="}"#, // not a PNG
+            r#"{"source":"custom"}"#,
+            r#"7"#,
+        ] {
+            let item = Item::from_json(&body_with_icon(icon)).unwrap();
+            assert_eq!(item.icon_png(), None);
+            let out: Value = serde_json::from_slice(&item.to_json().unwrap()).unwrap();
+            assert!(out.get("icon").is_none());
+        }
+        // Too large: signature plus 24 KiB of zeros.
+        use base64ct::{Base64, Encoding};
+        let mut big = PNG_SIGNATURE.to_vec();
+        big.resize(ICON_MAX_BYTES + 1, 0);
+        let icon = format!(r#"{{"png":"{}"}}"#, Base64::encode_string(&big));
+        let item = Item::from_json(&body_with_icon(&icon)).unwrap();
+        assert_eq!(item.icon_png(), None);
+        // A caller that sets an invalid icon is refused.
+        let mut item = login();
+        item.extra
+            .insert("icon".into(), serde_json::json!({"png":"AAAA"}));
+        assert!(item.validate().is_err());
     }
 
     #[test]

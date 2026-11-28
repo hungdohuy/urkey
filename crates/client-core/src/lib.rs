@@ -694,6 +694,9 @@ impl Core {
         conceal(&mut v);
         v["id"] = Value::String(id.to_owned());
         v["editable"] = Value::Bool(item.is_editable());
+        v["icon_png"] = item
+            .icon_png()
+            .map_or(Value::Null, |p| Value::String(p.to_owned()));
         to_json(&v)
     }
 
@@ -1323,6 +1326,7 @@ fn summary(id: &str, item: &Item, pending: bool, conflict: bool) -> Value {
         "id": id, "type": item.content.kind(), "title": item.title, "subtitle": subtitle, "favorite": item.favorite,
         "tags": item.tags, "pending": pending, "conflict": conflict, "editable": item.is_editable(),
         "has_totp": has_totp, "host": host, "updated_at": item.updated_at,
+        "icon_png": item.icon_png(),
     })
 }
 
@@ -1416,6 +1420,26 @@ mod tests {
             ids.push(core.save_item("", &item, now).unwrap());
         }
         (core, ids)
+    }
+
+    #[test]
+    fn item_icon_is_exposed_in_summary_and_detail_and_bad_icons_are_dropped() {
+        let (mut core, _) = autofill_core();
+        let now = "2026-11-28T10:00:00Z";
+        let mut good: Value = serde_json::from_str(&login("Iconic", "u", &[])).unwrap();
+        good["icon"] = json!({ "png": "iVBORw0KGgo=", "source": "custom" });
+        let id = core.save_item("", &good.to_string(), now).unwrap();
+        let mut bad: Value = serde_json::from_str(&login("Broken", "u", &[])).unwrap();
+        bad["icon"] = json!({ "png": "AAAA", "source": "custom" });
+        let bad_id = core.save_item("", &bad.to_string(), now).unwrap();
+        let list: Vec<Value> = serde_json::from_str(&core.list_items().unwrap()).unwrap();
+        let icon_of = |id: &str| list.iter().find(|v| v["id"] == id).unwrap()["icon_png"].clone();
+        assert_eq!(icon_of(&id), "iVBORw0KGgo=");
+        assert_eq!(icon_of(&bad_id), Value::Null);
+        let detail: Value = serde_json::from_str(&core.get_item(&id).unwrap()).unwrap();
+        assert_eq!(detail["icon_png"], "iVBORw0KGgo=");
+        let edit: Value = serde_json::from_str(&core.get_item_for_edit(&bad_id).unwrap()).unwrap();
+        assert!(edit.get("icon").is_none());
     }
 
     #[test]

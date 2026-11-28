@@ -33,7 +33,8 @@ The decrypted `body` of a kind-0x04 container (crypto design §5.4). UTF-8 JSON.
   "updated_by": "<device_id b64u>",
   "fields": { /* type-specific, §1.2–1.4 */ },
   "custom_fields": [ /* §1.5 */ ],
-  "password_history": [ /* §1.6, login only */ ]
+  "password_history": [ /* §1.6, login only */ ],
+  "icon": { /* optional, §1.7 */ }
 }
 ```
 
@@ -109,7 +110,28 @@ default like passwords.
 ```
 Clients append the previous password when it changes; keep the newest 10. Concealed in the UI.
 
-### 1.7 Validation
+### 1.7 Item icon (optional, ADR 0026)
+
+```jsonc
+"icon": {
+  "png": "<standard base64 of a PNG, ≤ 24 KiB decoded>",
+  "source": "fetched",                 // "fetched" | "custom"
+  "fetched_from": "https://example.com" // origin the icon came from; optional, fetched only
+}
+```
+- Optional top-level key, any item type (the apps offer it for logins). It travels as an
+  unknown-key-preserving part of the body, so older clients keep it unchanged; the schema
+  version is **not** bumped.
+- Normalised by the client before storing: a single frame, at most 64×64 px, metadata stripped,
+  re-encoded as PNG.
+- Validation (`vault-core`): `png` must be valid base64, decode to ≤ 24 KiB and start with the PNG
+  signature. An invalid icon does not stop the item opening; it is dropped (not written back) on
+  the next save. `client-core` list summaries and item detail expose it as `icon_png` (base64 or
+  `null`).
+- The app contacts a site only when the user presses "Fetch icon" in the editor; nothing is
+  fetched automatically.
+
+### 1.8 Validation
 
 Validation lives in `vault-core` and runs before encryption and after decryption. Bodies that
 fail validation after decryption are shown as "Damaged item" (title if readable) and never

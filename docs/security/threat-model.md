@@ -136,6 +136,16 @@ item count per type, folder/tag structure, search terms.
 Accepted for v1. Possible later reductions: device names encrypted under the VMK, coarser
 size buckets.
 
+### 7a. Item icons (ADR 0026, proposed)
+
+Item icons are stored inside the encrypted item, so the server sees nothing about them beyond the
+(padded) record size. The one place UrKey contacts a third-party site is the user-initiated
+"Fetch icon" button in the native login editor: a plain GET to the website the user entered (and its
+own icon URLs), no cookies, no credentials, no referrer, no third-party favicon service. That site
+learns the request's IP address and time, and nothing from the vault. Fetched images are decoded
+locally, re-encoded as small metadata-free PNGs, size-capped, and redirects are limited to https and
+away from private addresses (basic SSRF guard).
+
 ## 8. Security invariants
 
 These must always hold; each has (or will have) a test.
