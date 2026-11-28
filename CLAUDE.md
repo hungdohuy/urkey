@@ -209,5 +209,6 @@ current task.
   `XCUIElement.screenshot()` on macOS) and never record video: a window capture once caught another app's content.
   Design work follows Apple's HIG (iOS 26 / macOS 26 Liquid Glass; reference copy of the owner's chosen
   `dickwu/apple-design-skill` guidance, MIT, in the notes of `docs/ux/native-ui-refresh.md`).
+- Logo use: the shield mark is for the app icon, Dock and About only. Screens show illustrations (`Illustration`), never the mark. A screen with no fitting illustration is listed for the owner, who adds the art.
 - UI: original design system (no third-party product assets, names or copy); sensitive values masked by
   default; every action has visible feedback; keyboard accessible.

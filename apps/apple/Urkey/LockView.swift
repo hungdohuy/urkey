@@ -17,7 +17,7 @@ struct LockView: View {
         ScrollView {
             VStack(spacing: Theme.space4) {
                 // While the password field waits, the throttle notice carries the picture instead.
-                if !model.throttle.isThrottled { BrandHeader(markSize: 64) }
+                if !model.throttle.isThrottled { Illustration(.locked, size: 150) }
                 Text("UrKey is locked").font(.title2.weight(.semibold)).accessibilityIdentifier("lock.title")
                 if let reason = model.reason {
                     Text(reason.message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -99,28 +99,5 @@ struct LockView: View {
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("lock.unlock")
         }
-    }
-}
-
-/// The mark over a soft brand-gradient wash: the one brand moment of the lock and onboarding screens
-/// (brand.md §4). Content layer, not glass; decoration only, hidden from VoiceOver.
-struct BrandHeader: View {
-    var markSize: CGFloat = 64
-
-    var body: some View {
-        BrandMark(size: markSize)
-            .background {
-                Circle()
-                    .fill(Theme.brandGradient)
-                    .opacity(0.15)
-                    .frame(width: markSize * 2.4, height: markSize * 2.4)
-                    .blur(radius: markSize * 0.25)
-            }
-            // On the Mac the wash must not run under the title below it.
-            #if os(macOS)
-            .padding(.vertical, markSize * 0.7)
-            #else
-            .padding(.vertical, markSize * 0.3)
-            #endif
     }
 }

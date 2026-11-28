@@ -32,7 +32,7 @@ private struct PrivacyCoverView: View {
         ZStack {
             Color(.systemBackground).ignoresSafeArea()
             VStack(spacing: Theme.space3) {
-                BrandHeader(markSize: 72)
+                Illustration(.locked, size: 140)
                 Wordmark(size: 30)
             }
         }
