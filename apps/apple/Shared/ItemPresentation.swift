@@ -34,25 +34,32 @@ enum ItemKind {
 
     var tint: Color {
         switch self {
-        case .login: Color.adaptive(light: 0x1756E6, dark: 0x2CC5FF)
-        case .note: Color.adaptive(light: 0x9A5F00, dark: 0xF2B94B)
-        case .ssh: Color.adaptive(light: 0x6A3CC8, dark: 0xB89BFF)
-        case .unknown: Color.adaptive(light: 0x6B7795, dark: 0x8D99BE)
+        case .login: Color.adaptive(ThemeHex.typeLogin)
+        case .note: Color.adaptive(ThemeHex.typeNote)
+        case .ssh: Color.adaptive(ThemeHex.typeSSH)
+        case .unknown: Color.adaptive(ThemeHex.typeUnknown)
         }
     }
 }
 
-/// The coloured tile in front of an item's title.
+/// The coloured tile in front of an item's title. It scales with Dynamic Type; the glyph is white on
+/// the light-mode tints and navy on the dark-mode ones, so it keeps 3:1 or more in both appearances
+/// (`ThemeContrastTests`).
 struct TypeTile: View {
     let kind: ItemKind
-    var size: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
+
+    init(kind: ItemKind, size: CGFloat = 32) {
+        self.kind = kind
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
+    }
 
     var body: some View {
         Image(systemName: kind.icon)
             .font(.system(size: size * 0.5))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.typeGlyph)
             .frame(width: size, height: size)
-            .background(kind.tint, in: RoundedRectangle(cornerRadius: size * 0.28))
+            .background(kind.tint, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
             .accessibilityHidden(true)
     }
 }

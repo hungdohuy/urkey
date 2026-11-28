@@ -13,7 +13,7 @@ struct RevokedView: View {
 
     var body: some View {
         VStack(spacing: Theme.space4) {
-            Image(systemName: "xmark.shield.fill").font(.system(size: 34)).foregroundStyle(Theme.danger)
+            Image(systemName: "xmark.shield.fill").font(.largeTitle).foregroundStyle(Theme.danger)
             Text("This \(DeviceWord.name) was removed from your account").font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("revoked.title")
@@ -33,7 +33,7 @@ struct RevokedView: View {
             }
             if let message { Banner(kind: .error, text: message).frame(maxWidth: 320) }
             Button("Remove from this \(DeviceWord.name)") { Task { try? await app.removeLocalAccount() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .frame(maxWidth: 320)
                 .accessibilityIdentifier("revoked.remove")
         }

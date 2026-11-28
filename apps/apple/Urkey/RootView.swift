@@ -22,7 +22,6 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Theme.surface0.ignoresSafeArea()
             switch app.phase {
             case .launching:
                 ProgressView().controlSize(.large)
@@ -33,19 +32,32 @@ struct RootView: View {
             case .locked:
                 LockView(model: lockModel)
             case .unlocked:
-                if let vault = app.vault { VaultView(vault: vault) } else { ProgressView() }
+                if let vault = app.vault { unlocked(vault) } else { ProgressView() }
             case .revoked(let pending):
                 RevokedView(pending: pending)
             }
         }
-        .overlay(alignment: .bottom) { ToastOverlay(center: toast) }
-        .animation(.easeInOut(duration: 0.2), value: toast.message)
+        #if os(macOS)
+        .toastHost()
+        #endif
         .environment(toast)
+        .tint(Theme.accent)
         .task { await app.launch() }
         // Quitting locks: the models go and the clipboard is cleared if it still holds our copy.
         .onReceive(NotificationCenter.default.publisher(for: Self.willTerminate)) { _ in
             app.lock()
         }
+    }
+
+    // The system draws the window and bar backgrounds; nothing here paints a full-screen fill
+    // (native-ui-refresh.md §3.2). On iOS the unlocked app is the tab view, which hosts the toast in
+    // each tab so it sits above the tab bar.
+    @ViewBuilder private func unlocked(_ vault: VaultModel) -> some View {
+        #if os(macOS)
+        VaultView(vault: vault)
+        #else
+        UnlockedTabs(vault: vault)
+        #endif
     }
 
     #if os(macOS)

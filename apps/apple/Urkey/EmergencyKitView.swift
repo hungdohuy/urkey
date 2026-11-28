@@ -61,7 +61,7 @@ struct EmergencyKitView: View {
                 if model.confirmationWrong { Banner(kind: .error, text: "Those aren't the last 4 characters. Check your saved kit.") }
                 if let error = model.error { Banner(kind: .error, text: error.message) }
                 Button("Continue") { Task { await model.confirm() } }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .primaryAction()
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("kit.continue")
             }

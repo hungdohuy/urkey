@@ -67,7 +67,7 @@ struct AutoFillView: View {
                     Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .touchTarget()
                 .disabled(model.state == .unlocking)
                 .accessibilityIdentifier("autofill.biometric")
@@ -84,7 +84,7 @@ struct AutoFillView: View {
                 Banner(kind: .error, text: error.message).accessibilityIdentifier("autofill.error")
             }
             Button(model.state == .unlocking ? "Unlocking…" : "Unlock") { Task { await model.unlock() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .disabled(model.state == .unlocking)
                 .accessibilityIdentifier("autofill.unlock")
             Spacer(minLength: 0)

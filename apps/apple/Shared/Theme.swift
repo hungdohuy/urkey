@@ -8,26 +8,63 @@ import UIKit
 /// The design tokens of `docs/ux/design-principles.md` §3.2 as SwiftUI values, with the light and
 /// dark variants the web app uses (`apps/web/src/ui/tokens.css`). Palette from the UrKey logo
 /// (`docs/ux/brand.md` §3): azure accent in light mode, cyan on navy in dark mode.
+/// A colour as its light and dark hex values (0xRRGGBB). The hex values are the single source of
+/// the tokens, so `ThemeContrastTests` can recompute every text and icon pair.
+struct HexPair: Sendable {
+    let light: UInt32
+    let dark: UInt32
+    init(light: UInt32, dark: UInt32) { self.light = light; self.dark = dark }
+}
+
+/// The token values (docs/ux/brand.md §3), as hex pairs.
+enum ThemeHex {
+    static let surface0 = HexPair(light: 0xF3F6FC, dark: 0x070B22)
+    static let surface1 = HexPair(light: 0xFFFFFF, dark: 0x0C1332)
+    static let surface2 = HexPair(light: 0xFFFFFF, dark: 0x131B42)
+    static let border = HexPair(light: 0xD8DFEE, dark: 0x25305C)
+    static let text1 = HexPair(light: 0x0A1130, dark: 0xEEF3FF)
+    static let text2 = HexPair(light: 0x434E78, dark: 0xAAB6D8)
+    static let text3 = HexPair(light: 0x5C6890, dark: 0x8693BB)
+    static let accent = HexPair(light: 0x1756E6, dark: 0x2CC5FF)
+    static let accentHover = HexPair(light: 0x1145C4, dark: 0x62D6FF)
+    static let accentText = HexPair(light: 0xFFFFFF, dark: 0x03122E)
+    static let ok = HexPair(light: 0x12763F, dark: 0x4FD08C)
+    static let okBackground = HexPair(light: 0xE3F4EA, dark: 0x0E2D1E)
+    static let warn = HexPair(light: 0x8A5700, dark: 0xF2B94B)
+    static let warnBackground = HexPair(light: 0xFDF1DA, dark: 0x33270C)
+    static let danger = HexPair(light: 0xC1252C, dark: 0xFF8E8A)
+    static let dangerBackground = HexPair(light: 0xFDECEC, dark: 0x3A1518)
+    // Item-type tints and the glyph drawn on them (white on the light tints, navy on the dark ones:
+    // a white glyph on the dark-mode tints is below 3:1, native-ui-refresh.md A1).
+    static let typeLogin = HexPair(light: 0x1756E6, dark: 0x2CC5FF)
+    static let typeNote = HexPair(light: 0x9A5F00, dark: 0xF2B94B)
+    static let typeSSH = HexPair(light: 0x6A3CC8, dark: 0xB89BFF)
+    static let typeUnknown = HexPair(light: 0x6B7795, dark: 0x8D99BE)
+    static let typeGlyph = HexPair(light: 0xFFFFFF, dark: 0x03122E)
+}
+
 enum Theme {
-    // Surfaces and text.
-    static let surface0 = Color.adaptive(light: 0xF3F6FC, dark: 0x070B22)
-    static let surface1 = Color.adaptive(light: 0xFFFFFF, dark: 0x0C1332)
-    static let surface2 = Color.adaptive(light: 0xFFFFFF, dark: 0x131B42)
-    static let border = Color.adaptive(light: 0xD8DFEE, dark: 0x25305C)
-    static let text1 = Color.adaptive(light: 0x0A1130, dark: 0xEEF3FF)
-    static let text2 = Color.adaptive(light: 0x434E78, dark: 0xAAB6D8)
-    static let text3 = Color.adaptive(light: 0x5C6890, dark: 0x8693BB)
+    // Surfaces and text. The surfaces are for content cards and the web mirror, not full-screen
+    // fills: the system draws window, sheet and bar backgrounds (native-ui-refresh.md §3.2).
+    static let surface0 = Color.adaptive(ThemeHex.surface0)
+    static let surface1 = Color.adaptive(ThemeHex.surface1)
+    static let surface2 = Color.adaptive(ThemeHex.surface2)
+    static let border = Color.adaptive(ThemeHex.border)
+    static let text1 = Color.adaptive(ThemeHex.text1)
+    static let text2 = Color.adaptive(ThemeHex.text2)
+    static let text3 = Color.adaptive(ThemeHex.text3)
 
     // Accent and state.
-    static let accent = Color.adaptive(light: 0x1756E6, dark: 0x2CC5FF)
-    static let accentHover = Color.adaptive(light: 0x1145C4, dark: 0x62D6FF)
-    static let accentText = Color.adaptive(light: 0xFFFFFF, dark: 0x03122E)
-    static let ok = Color.adaptive(light: 0x12763F, dark: 0x4FD08C)
-    static let okBackground = Color.adaptive(light: 0xE3F4EA, dark: 0x0E2D1E)
-    static let warn = Color.adaptive(light: 0x8A5700, dark: 0xF2B94B)
-    static let warnBackground = Color.adaptive(light: 0xFDF1DA, dark: 0x33270C)
-    static let danger = Color.adaptive(light: 0xC1252C, dark: 0xFF8E8A)
-    static let dangerBackground = Color.adaptive(light: 0xFDECEC, dark: 0x3A1518)
+    static let accent = Color.adaptive(ThemeHex.accent)
+    static let accentHover = Color.adaptive(ThemeHex.accentHover)
+    static let accentText = Color.adaptive(ThemeHex.accentText)
+    static let ok = Color.adaptive(ThemeHex.ok)
+    static let okBackground = Color.adaptive(ThemeHex.okBackground)
+    static let warn = Color.adaptive(ThemeHex.warn)
+    static let warnBackground = Color.adaptive(ThemeHex.warnBackground)
+    static let danger = Color.adaptive(ThemeHex.danger)
+    static let dangerBackground = Color.adaptive(ThemeHex.dangerBackground)
+    static let typeGlyph = Color.adaptive(ThemeHex.typeGlyph)
 
     // Brand (docs/ux/brand.md §3): the logo's gradient and navy. Decoration only, never text.
     static let brandInk = Color(rgb: 0x070B22)
@@ -57,6 +94,8 @@ extension Color {
 
     /// A colour that follows the system appearance (AppKit and UIKit have different dynamic
     /// colour initialisers; the rest of the app only sees this one).
+    static func adaptive(_ pair: HexPair) -> Color { adaptive(light: pair.light, dark: pair.dark) }
+
     static func adaptive(light: UInt32, dark: UInt32) -> Color {
         #if os(macOS)
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -103,35 +142,43 @@ struct Wordmark: View {
     }
 }
 
-/// The primary action of a screen: filled with the accent colour.
-struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
+extension View {
+    /// The one prominent action of a screen: the system prominent button, tinted by the accent set at
+    /// the root (native-ui-refresh.md §6.1). At most one per view.
+    func primaryAction() -> some View {
+        buttonStyle(.borderedProminent).controlSize(.large).buttonSizing(.flexible)
+            // The label colour that passes 4.5:1 on the accent in both appearances (navy on the dark cyan).
             .foregroundStyle(Theme.accentText)
-            .padding(.horizontal, Theme.space4)
-            .padding(.vertical, Theme.space2)
-            .frame(maxWidth: .infinity)
-            .background(Theme.accent.opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4), in: RoundedRectangle(cornerRadius: Theme.radiusM))
     }
 }
 
-/// A message under a form: errors in the danger colour, notices in the warning colour.
+/// A message under a form: errors in the danger colour, notices in the warning colour. The kind
+/// is also a symbol, so colour is never the only cue (`color.md › Inclusive color`). It stays on
+/// the content layer, not glass.
 struct Banner: View {
     enum Kind { case error, warning, ok }
     let kind: Kind
     let text: String
 
     var body: some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(foreground)
-            .padding(Theme.space3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(background, in: RoundedRectangle(cornerRadius: Theme.radiusS))
-            .accessibilityElement(children: .combine)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.space2) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
+        .foregroundStyle(foreground)
+        .padding(Theme.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: Theme.radiusS))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch kind {
+        case .error: "exclamationmark.octagon.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .ok: "checkmark.circle.fill"
+        }
     }
 
     private var foreground: Color {

@@ -82,6 +82,16 @@ public final class VaultModel {
         matching = text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : Set(try await data.search(text))
     }
 
+    /// Items matching `text` across the whole vault, by title. Unlike `search(_:)` it keeps no state:
+    /// the Search tab (iOS) holds its own query, so the Vault tab's list is not filtered by it and no
+    /// query is stored anywhere (native-ui-refresh.md §5.3).
+    public func searchAll(_ text: String) async throws -> [ItemSummary] {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        let ids = Set(try await data.search(text))
+        return items.filter { ids.contains($0.id) }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
     // MARK: opening items
 
     public func select(_ id: String) async {

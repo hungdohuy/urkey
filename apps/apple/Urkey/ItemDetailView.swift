@@ -197,31 +197,37 @@ struct TotpView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            HStack(spacing: Theme.space3) {
-                if let code = detail.totp {
-                    Text(code.code.groupedCode)
-                        .font(.system(.title3, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(code.secondsRemaining <= 5 ? Theme.warn : Theme.text1)
-                        .accessibilityLabel("One-time code")
-                        .accessibilityValue(code.code)
-                        .accessibilityIdentifier("detail.totp.code")
-                    ProgressView(value: Double(code.secondsRemaining), total: Double(max(code.period, 1)))
-                        .progressViewStyle(.linear).frame(width: 60)
-                        .tint(code.secondsRemaining <= 5 ? Theme.warn : Theme.accent)
-                    Text("\(code.secondsRemaining) s").font(.caption).foregroundStyle(Theme.text2)
-                } else {
-                    Text("––– –––").foregroundStyle(Theme.text3)
-                }
-                Spacer()
-                Button {
-                    if let receipt = detail.copyTotp() {
-                        toast.show("One-time code copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
-                    }
-                } label: { Image(systemName: "doc.on.doc").touchTarget() }
-                    .buttonStyle(.borderless).help("Copy one-time code").accessibilityLabel("Copy one-time code")
-                    .accessibilityIdentifier("detail.copy.totp")
+            // Side by side when it fits; stacked at accessibility sizes (no fixed widths).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.space3) { rowContent }
+                VStack(alignment: .leading, spacing: Theme.space2) { rowContent }
             }
             .task(id: Int(context.date.timeIntervalSince1970)) { await detail.refreshTotp(at: context.date) }
         }
+    }
+
+    @ViewBuilder private var rowContent: some View {
+        if let code = detail.totp {
+            Text(code.code.groupedCode)
+                .font(.system(.title3, design: .monospaced).weight(.semibold)).fixedSize()
+                .foregroundStyle(code.secondsRemaining <= 5 ? Theme.warn : Theme.text1)
+                .accessibilityLabel("One-time code")
+                .accessibilityValue(code.code)
+                .accessibilityIdentifier("detail.totp.code")
+            ProgressView(value: Double(code.secondsRemaining), total: Double(max(code.period, 1)))
+                .progressViewStyle(.linear).frame(minWidth: 24, idealWidth: 60, maxWidth: 80)
+                .tint(code.secondsRemaining <= 5 ? Theme.warn : Theme.accent)
+            Text("\(code.secondsRemaining) s").font(.caption).foregroundStyle(Theme.text2)
+        } else {
+            Text("––– –––").foregroundStyle(Theme.text3)
+        }
+        Spacer()
+        Button {
+            if let receipt = detail.copyTotp() {
+                toast.show("One-time code copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
+            }
+        } label: { Image(systemName: "doc.on.doc").touchTarget() }
+            .buttonStyle(.borderless).help("Copy one-time code").accessibilityLabel("Copy one-time code")
+            .accessibilityIdentifier("detail.copy.totp")
     }
 }

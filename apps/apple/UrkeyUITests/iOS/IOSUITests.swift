@@ -67,6 +67,15 @@ final class IOSUITests: XCTestCase {
 
     private func isUnlocked(_ app: XCUIApplication) -> XCUIElement { app.buttons["toolbar.lock"] }
 
+    /// Selects a tab of the tab bar by its label (Vault, Generator, Settings, Search). The system bar is
+    /// a tab bar on iPhone; the fallback covers the sidebar of an iPad. Tests scroll to the top first
+    /// when a list could have minimised the bar (design R3).
+    private func openTab(_ app: XCUIApplication, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let inBar = app.tabBars.buttons[label]
+        _ = inBar.waitForExistence(timeout: 10)
+        tap(inBar.exists ? inBar : app.buttons[label].firstMatch, file: file, line: line)
+    }
+
     /// Creates an account and confirms the kit, ending in the empty vault.
     private func reachTheVault(_ app: XCUIApplication) throws {
         tap(app.buttons["welcome.create"])
@@ -96,7 +105,8 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 5))
 
         // Settings is a list: no SSH page, and no export or restore (R-IOS-1).
-        tap(app.buttons["toolbar.settings"])
+        XCTAssertTrue(app.tabBars.buttons["Vault"].exists || app.buttons["Vault"].exists, "the tab bar is there")
+        openTab(app, "Settings")
         XCTAssertTrue(any(app, "settings.general").waitForExistence(timeout: 5))
         XCTAssertTrue(any(app, "settings.security").exists)
         XCTAssertTrue(any(app, "settings.devices").exists)
@@ -109,7 +119,8 @@ final class IOSUITests: XCTestCase {
         XCTAssertFalse(any(app, "settings.export").exists, "no export on iOS")
         XCTAssertFalse(any(app, "settings.restore").exists, "no restore on iOS")
         goBack(app)   // back to the Settings list
-        tap(app.buttons["settings.done"])
+        XCTAssertFalse(any(app, "settings.done").exists, "Settings is a tab, with no Done button")
+        openTab(app, "Vault")
         XCTAssertTrue(isUnlocked(app).waitForExistence(timeout: 5))
 
         // The Lock button locks: nothing of the vault is on screen.
@@ -135,7 +146,7 @@ final class IOSUITests: XCTestCase {
         let app = try launch(extra: ["-UrkeyFakeBiometric", "YES"])
         try reachTheVault(app)
 
-        tap(app.buttons["toolbar.settings"])
+        openTab(app, "Settings")
         tap(any(app, "settings.security"))
         let toggle = app.switches["settings.biometric"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 10))
@@ -158,7 +169,7 @@ final class IOSUITests: XCTestCase {
         wait(for: [XCTNSPredicateExpectation(predicate: on, object: nil)], timeout: 20)
         XCTAssertFalse(app.secureTextFields["confirm.password"].exists)
         goBack(app)
-        tap(app.buttons["settings.done"])
+        openTab(app, "Vault")
 
         // Lock: the lock screen offers Face ID and the (fake) prompt opens the vault at once; if the
         // scene was not yet active for the auto-prompt, the button does.
@@ -172,7 +183,7 @@ final class IOSUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["lock.title"].exists)
 
         // The password was never typed, so this is a biometric (vault-only) session: Settings says so.
-        tap(app.buttons["toolbar.settings"])
+        openTab(app, "Settings")
         tap(any(app, "settings.security"))
         XCTAssertTrue(any(app, "settings.biometric.vaultOnly").waitForExistence(timeout: 10))
     }
@@ -219,19 +230,25 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(text(toast).hasPrefix("Password copied"))
         XCTAssertFalse(text(toast).contains(generatedText))
 
-        // Back to the list, then search.
+        // Back to the list, then the Search tab: search is across every item.
         goBack(app)
+        openTab(app, "Search")
         let search = app.searchFields.firstMatch
         tap(search)
         search.typeText("bank")
         XCTAssertTrue(any(app, "item.Bank of Example").waitForExistence(timeout: 5))
         search.typeText("zzzz")
         XCTAssertTrue(any(app, "list.noResults").waitForExistence(timeout: 5))
-        tap(app.searchFields.buttons["Clear text"].firstMatch)
-        XCTAssertTrue(any(app, "item.Bank of Example").waitForExistence(timeout: 5))
-        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        let back = any(app, "item.Bank of Example").waitForExistence(timeout: 5)
+        XCTAssertTrue(back, "the result is back; field=\(String(describing: search.value)) noResults=\(any(app, "list.noResults").exists) cells=\(app.cells.count) texts=\(app.staticTexts.allElementsBoundByIndex.map { $0.label })")
+        // A result opens the item in this tab, and leaving the tab closes it.
+        tap(any(app, "item.Bank of Example"))
+        XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10), "a result opens the item")
+        openTab(app, "Vault")
+        XCTAssertFalse(any(app, "detail.title").waitForExistence(timeout: 2), "leaving the Search tab closes the item")
 
-        // Open it again and edit.
+        // Open it again from the Vault list and edit.
         tap(any(app, "item.Bank of Example"))
         tap(app.buttons["detail.edit"])
         let title = app.textFields["editor.title"]
@@ -251,6 +268,25 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "deleting asks for confirmation")
         confirm.tap()
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 10), "the vault is empty again")
+    }
+
+    /// The Generator tab makes a value, Copy confirms with a toast that never shows the value.
+    func testGeneratorTabCopiesWithAToast() throws {
+        let app = try launch()
+        try reachTheVault(app)
+        openTab(app, "Generator")
+        let value = any(app, "generator.value")
+        XCTAssertTrue(value.waitForExistence(timeout: 10), "the generator shows a value at once")
+        let generated = text(value)
+        XCTAssertFalse(generated.isEmpty)
+        tap(app.buttons["generator.copy"])
+        let toast = any(app, "toast")
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "copying shows a toast")
+        XCTAssertTrue(text(toast).hasPrefix("Password copied"))
+        XCTAssertFalse(text(toast).contains(generated))
+        // Lock is an action of the Vault tab.
+        openTab(app, "Vault")
+        XCTAssertTrue(isUnlocked(app).waitForExistence(timeout: 5))
     }
 
     /// R-IOS-6: after the app has been in the background longer than the limit (3 s, a DEBUG-only launch

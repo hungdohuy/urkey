@@ -1,6 +1,6 @@
 # Native UI refresh: Liquid Glass, iOS tab bar, macOS 26 conventions
 
-Status: **Proposed, awaiting owner review** (2026-11-28). Nothing here is built yet.
+Status: **Approved by default (Q-U1..Q-U11 defaults); U1 and U2 built 2026-11-28**, U3 to U9 not yet.
 Owner request: "improve the UI on the app using the system design (Apple HIG) for mobile and Mac
 app, having a bottom tab bar for the iOS app, with Liquid Glass".
 Related: [`design-principles.md`](design-principles.md), [`brand.md`](brand.md),
@@ -448,8 +448,8 @@ tab bar hides labels (R3).
 
 | Task | What | Files | Done when |
 |---|---|---|---|
-| U1 | **Foundations:** root tint and AccentColor asset, `primaryAction()`, `Theme.typeGlyph`, `TypeTile` with `@ScaledMetric` and the A1 fix, `Banner` symbols, glass toast with the reduce-transparency fallback and announcement, removal of the full-screen `surface0` fills (A4), `ThemeContrastTests` | `Shared/Theme.swift`, `Shared/ItemPresentation.swift`, `Urkey/Toast.swift`, `Urkey/RootView.swift`, `Assets.xcassets`, `UrkeyTests/` | both platforms build, lint, `apple.sh test`, both uitest suites green, contrast test green, shots reviewed |
-| U2 | **iOS tab shell:** `AppTab`, `UnlockedTabs` (TabView, sidebarAdaptable, minimise, badge), Vault tab with two columns, title menu, toolbar Lock/New/Sort, removal of the floating button and sidebar, Settings as a tab (no Done), `.toastHost()`, iPadOS `CommandMenu`, fixed-string titles (A6) | `Urkey/iOS/IOSVaultView.swift` → `UnlockedTabs.swift` + `VaultTab.swift`, `iOS/SettingsList.swift`, `iOS/UrkeyApp-iOS.swift`, `UrkeyUITests/iOS/IOSUITests.swift` | iOS uitests green with the §9.2 edits on iPhone; manual iPad run of the same tests green; shots reviewed |
+| U1 ✅ | **Foundations:** root tint and AccentColor asset, `primaryAction()`, `Theme.typeGlyph`, `TypeTile` with `@ScaledMetric` and the A1 fix, `Banner` symbols, glass toast with the reduce-transparency fallback and announcement, removal of the full-screen `surface0` fills (A4), `ThemeContrastTests` | `Shared/Theme.swift`, `Shared/ItemPresentation.swift`, `Urkey/Toast.swift`, `Urkey/RootView.swift`, `Assets.xcassets`, `UrkeyTests/` | both platforms build, lint, `apple.sh test`, both uitest suites green, contrast test green, shots reviewed |
+| U2 ✅ | **iOS tab shell:** `AppTab`, `UnlockedTabs` (TabView, sidebarAdaptable, minimise, badge), Vault tab with two columns, title menu, toolbar Lock/New/Sort, removal of the floating button and sidebar, Settings as a tab (no Done), `.toastHost()`, iPadOS `CommandMenu`, fixed-string titles (A6) | `Urkey/iOS/IOSVaultView.swift` → `UnlockedTabs.swift` + `VaultTab.swift`, `iOS/SettingsList.swift`, `iOS/UrkeyApp-iOS.swift`, `UrkeyUITests/iOS/IOSUITests.swift` | iOS uitests green with the §9.2 edits on iPhone; manual iPad run of the same tests green; shots reviewed |
 | U3 | **Search tab:** `SearchModel` + tests, `SearchTab`, one-open-item rule across tabs, iOS UI test for search | `UrkeyKit/Sources/UrkeyAppModel/SearchModel.swift`, `Tests/UrkeyAppModelTests/SearchModelTests.swift`, `Urkey/iOS/SearchTab.swift`, `VaultView.swift` (searchable only on Mac and iPad) | model tests and uitests green; shots reviewed |
 | U4 | **Generator tab + generator form:** `GeneratorTab`, `GeneratorView` as a grouped Form without fixed widths (A2), the new uitest | `Urkey/ItemEditorView.swift` (split `GeneratorView.swift`), `Urkey/iOS/GeneratorTab.swift` | uitests green; AX-XL shots show no truncated length label; shots reviewed |
 | U5 | **Detail and editor:** grouped forms, borderless row buttons, toolbar Edit/More/Save/Cancel, TOTP gauge (both platforms) | `Urkey/ItemDetailView.swift`, `Urkey/ItemEditorView.swift`, `UrkeyUITests/*` if the Mac toolbar lookup changes | Mac and iOS uitests green (reveal/hide/copy/edit/delete flows); shots reviewed |
@@ -457,6 +457,28 @@ tab bar hides labels (R3).
 | U7 | **macOS chrome:** titles, sidebar without the gear, `safeAreaBar` sync footer, toolbar groups with `ToolbarSpacer`, Vault menu commands, Settings window and SSH prompt backgrounds | `Urkey/VaultView.swift`, `UrkeyApp.swift`, `SettingsView.swift`, `SSHPrompt.swift` | Mac uitests green (incl. SSH agent and biometric); every toolbar command is in the menu bar; shots reviewed (content only, §8.2 limits) |
 | U8 | **AutoFill sheet:** navigation stack, Cancel in the toolbar, searchable, grouped unlock form, no brand header, opaque background removed | `UrkeyAutoFill/AutoFillView.swift`, `CredentialProviderViewController.swift` | `apple.sh ios` builds and embeds the appex; `AutoFillModelTests` green; shots of the hosted view reviewed; owner device check added to manual §8 |
 | U9 | **Attention, Settings pages, docs:** attention as a detented sheet with a list (no fixed heights), `.formStyle(.grouped)` pages, Appearance picker per Q-U4; update `screens.md`, `design-principles.md` §3, `ios-app.md` §5.1, `PROGRESS.md` | `Urkey/AttentionViews.swift`, `SettingsView.swift`, docs | full `scripts/dev.sh check` + both uitest suites green; shots reviewed for the full §8.2 matrix |
+
+**U1 done as (2026-11-28).** `ThemeHex` (hex pairs) is the single source of the tokens; `Theme.typeGlyph`
+(white on light tints, navy `#03122E` on dark tints); `View.primaryAction()` replaces `PrimaryButtonStyle` everywhere;
+`.tint(Theme.accent)` on `RootView` and the AutoFill root, `AccentColor.colorset` + `ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME` in
+`Base.xcconfig`; `TypeTile` with `@ScaledMetric`; `Banner` with a symbol per kind; the toast is a glass capsule
+(`.regularMaterial` capsule under Reduce Transparency), announced with `AccessibilityNotification.Announcement`, 3 s / 6 s with
+VoiceOver, hosted by `.toastHost()`; the `surface0/1` fills are gone from the root, Mac Settings, SSH panel and the AutoFill root;
+A2 fixes (generator length label stacks at accessibility sizes, TOTP row `ViewThatFits`, Attention list height scales, note editor
+`minHeight`, symbols as text styles); Appearance picker, `ThemeChoice` and `preferredColorScheme` removed (the `theme` key is just
+ignored). `UrkeyTests/ThemeContrastTests`: 16 pairs, both appearances, 3:1 glyphs and 4.5:1 text, all pass. Not done in U1: the
+`Theme.text1/2/3` to `.primary/.secondary` migration outside `ItemRow`/empty states, the privacy cover and lock backgrounds (U6).
+**U2 done as.** `Urkey/iOS/UnlockedTabs.swift` (TabView, `.sidebarAdaptable`, `.tabBarMinimizeBehavior(.onScrollDown)`,
+`.tabViewSearchActivation(.searchTabSelection)`, badge = conflict count), `VaultTab.swift` (two-column split view, title menu with
+fixed titles and "Tagged" for any tag, Lock / New "+" menu / `ToolbarSpacer(.fixed)` / Sort, sync subtitle and header rows, Needs
+attention row `toolbar.attention`, detented Attention sheet), `SettingsList` as the Settings tab (no Done), `GeneratorTab` and `SearchTab`
+as working stand-ins for U4/U3, `.commands` Vault > Lock. Deviations: (1) Search uses a stateless `VaultModel.searchAll(_:)`
+(with a model test) instead of the `SearchModel` of U3; U3 may replace it. (2) The iPadOS menu has Lock only: New Login keeps its
+shortcut on the toolbar menu item, because a command from another tab would need a shared tab router. (3) No leading Favorite swipe: the
+model has no favourite toggle. (4) `toolbar.attention` is now a list row (iOS). (5) `sidebar.*`, `toolbar.settings` and `settings.done`
+are gone on iOS as §9.2 says. A bug found by the tests: the Vault tab's list selection followed items another tab opened and pushed the
+detail column; the tab now resets to the list whenever it is left or entered. Only a device can verify: iOS 26.x glass and
+tab-bar minimising, iPad sidebar and the title menu on a real iPad.
 
 U1 comes first (everything builds on it). U2 to U4 are iOS-only and in order. U5 to U8 can follow in
 any order. U9 comes last.

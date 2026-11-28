@@ -47,7 +47,7 @@ struct LockView: View {
                 .accessibilityIdentifier("lock.password")
             if let error = model.error { Banner(kind: .error, text: error.message).frame(maxWidth: 320).accessibilityIdentifier("lock.error") }
             Button(model.isBusy ? "Unlocking…" : "Unlock") { Task { await model.unlock() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .frame(maxWidth: 320)
                 .disabled(model.isBusy)
                 .keyboardShortcut(.defaultAction)

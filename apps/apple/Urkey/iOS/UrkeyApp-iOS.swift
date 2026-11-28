@@ -10,14 +10,12 @@ import UrkeyKit
 @main
 struct UrkeyApp: App {
     @State private var app = AppBootstrap.makeApp()
-    @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView(app: app)
                 .environment(app)
-                .preferredColorScheme(ThemeChoice(rawValue: theme)?.scheme)
                 .onChange(of: scenePhase) { _, phase in
                     // Not active: cover the app switcher snapshot (also over sheets) and hide any
                     // revealed value (design-principles §5).
@@ -37,6 +35,14 @@ struct UrkeyApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
                     IOSLockWiring.events.send(.screenLocked)
                 }
+        }
+        // The iPadOS menu bar and the hardware keyboard: Lock works from every tab.
+        .commands {
+            CommandMenu("Vault") {
+                Button("Lock") { app.lock() }
+                    .keyboardShortcut("l", modifiers: .command)
+                    .disabled(app.phase != .unlocked)
+            }
         }
     }
 }

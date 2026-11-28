@@ -119,6 +119,6 @@ private struct AutoFillRoot: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.surface0)
+        .tint(Theme.accent)
     }
 }

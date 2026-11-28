@@ -21,6 +21,10 @@ URKEY_APP_GROUP =
 URKEY_KEYCHAIN_GROUP[sdk=iphonesimulator*] = $(AppIdentifierPrefix)dev.urkey.shared
 URKEY_APP_GROUP[sdk=iphonesimulator*] = group.dev.urkey.shared
 
+// System controls outside SwiftUI (alerts, share sheets) tint like the root `.tint(Theme.accent)`:
+// same values as `ThemeHex.accent` (native-ui-refresh.md §6.1).
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+
 // Ad-hoc signing by default ("Sign to Run Locally").
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -

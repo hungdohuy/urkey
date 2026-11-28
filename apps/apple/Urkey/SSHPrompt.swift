@@ -142,7 +142,6 @@ struct SSHPromptView: View {
         }
         .padding(Theme.space4)
         .frame(width: 420)
-        .background(Theme.surface1)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ssh.prompt")
     }

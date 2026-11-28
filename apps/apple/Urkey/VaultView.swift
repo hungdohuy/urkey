@@ -147,36 +147,47 @@ struct SyncIndicator: View {
     }
 }
 
-/// The item list with search (screens.md §3.7).
-struct ItemListView: View {
+/// The item list (screens.md §3.7). On the Mac it has the toolbar search field; on iOS search is its
+/// own tab, and `header` (sync state, Needs attention, the tag filter) is the first section.
+struct ItemListView<Header: View>: View {
     @Bindable var vault: VaultModel
     @Binding var selection: String?
+    private let header: Header
     @State private var query = ""
 
+    init(vault: VaultModel, selection: Binding<String?>, @ViewBuilder header: () -> Header) {
+        self.vault = vault
+        _selection = selection
+        self.header = header()
+    }
+
     var body: some View {
-        List(vault.visibleItems, selection: $selection) { item in
-            ItemRow(item: item)
-                .tag(item.id)
-                .contextMenu {
-                    Button("Edit") { Task { await vault.edit(item.id) } }
-                    Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
-                }
-                #if os(iOS)
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
-                    Button("Edit") { Task { await vault.edit(item.id) } }.tint(Theme.accent)
-                }
-                #endif
+        List(selection: $selection) {
+            #if os(iOS)
+            if Header.self != EmptyView.self { Section { header } }
+            #endif
+            ForEach(vault.visibleItems) { item in
+                ItemRow(item: item)
+                    .tag(item.id)
+                    .contextMenu {
+                        Button("Edit") { Task { await vault.edit(item.id) } }
+                        Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
+                    }
+                    #if os(iOS)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
+                        Button("Edit") { Task { await vault.edit(item.id) } }.tint(Theme.accent)
+                    }
+                    #endif
+            }
         }
         .accessibilityIdentifier("item.list")
         #if os(macOS)
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
-        #else
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
-        #endif
         .onChange(of: query) { _, text in Task { try? await vault.search(text) } }
+        #else
+        .listStyle(.insetGrouped)
+        #endif
         .onChange(of: selection) { _, id in if let id { Task { await vault.select(id) } } }
         .onChange(of: vault.detail?.id) { _, id in
             // On iOS the row stays selected while an edit replaces the open item (clearing it would pop
@@ -190,29 +201,44 @@ struct ItemListView: View {
         .overlay { emptyState }
     }
 
-    #if os(macOS)
-    private static let emptyHint = "Use + New in the toolbar, or import an SSH key."
-    #else
-    private static let emptyHint = "Tap New to add one, or import an SSH key."
-    #endif
-
     @ViewBuilder private var emptyState: some View {
         if vault.visibleItems.isEmpty {
+            #if os(iOS)
+            if vault.items.isEmpty {
+                ContentUnavailableView {
+                    Label("Add your first login", systemImage: "key")
+                        .accessibilityIdentifier("list.empty")
+                } description: {
+                    Text("Tap + to add one, or import an SSH key.")
+                } actions: {
+                    Button("New Login") { vault.newItem(type: "login") }
+                }
+            } else {
+                ContentUnavailableView("Nothing here yet", systemImage: "tray")
+            }
+            #else
             VStack(spacing: Theme.space2) {
                 if !query.isEmpty {
                     Text("No items match “\(query)”").font(.headline)
                         .accessibilityIdentifier("list.noResults")
                 } else if vault.items.isEmpty {
                     Text("Add your first login").font(.headline).accessibilityIdentifier("list.empty")
-                    Text(Self.emptyHint).font(.callout).foregroundStyle(Theme.text2)
+                    Text("Use + New in the toolbar, or import an SSH key.").font(.callout).foregroundStyle(.secondary)
                 } else {
                     Text("Nothing here yet").font(.headline)
                 }
             }
             .multilineTextAlignment(.center)
             .padding(Theme.space6)
-            .foregroundStyle(Theme.text2)
+            .foregroundStyle(.secondary)
+            #endif
         }
+    }
+}
+
+extension ItemListView where Header == EmptyView {
+    init(vault: VaultModel, selection: Binding<String?>) {
+        self.init(vault: vault, selection: selection) { EmptyView() }
     }
 }
 
@@ -223,9 +249,9 @@ struct ItemRow: View {
         HStack(spacing: Theme.space3) {
             TypeTile(kind: ItemKind(item.type))
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.body.weight(.medium)).lineLimit(1)
+                Text(item.title).font(.body.weight(.medium)).lineLimit(2)
                 if !item.subtitle.isEmpty {
-                    Text(item.subtitle).font(.caption).foregroundStyle(Theme.text2).lineLimit(1)
+                    Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -233,7 +259,8 @@ struct ItemRow: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
                     .accessibilityLabel("Needs attention")
             } else if item.pending {
-                Circle().fill(Theme.accent).frame(width: 7, height: 7).accessibilityLabel("Not synced yet")
+                Image(systemName: "icloud.slash").font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityLabel("Not synced yet")
             }
             if item.favorite { Image(systemName: "star.fill").foregroundStyle(Theme.warn).accessibilityLabel("Favorite") }
         }
@@ -256,7 +283,7 @@ struct DetailPane: View {
                 .id(detail.id)
         } else {
             VStack(spacing: Theme.space2) {
-                Image(systemName: "key.fill").font(.system(size: 28)).foregroundStyle(Theme.text3)
+                Image(systemName: "key.fill").font(.largeTitle).foregroundStyle(.tertiary)
                 Text("Select an item").font(.headline).foregroundStyle(Theme.text2)
                 Text("Your vault is unlocked.").font(.caption).foregroundStyle(Theme.text3)
             }

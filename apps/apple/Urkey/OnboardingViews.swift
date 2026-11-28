@@ -32,7 +32,7 @@ struct WelcomeView: View {
     private var choices: some View {
         VStack(spacing: Theme.space3) {
             Button("Create an account") { model.go(to: .create) }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .accessibilityIdentifier("welcome.create")
             Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
                 .accessibilityIdentifier("welcome.signIn")
@@ -91,7 +91,7 @@ struct CreateAccountForm: View {
             AdvancedServer(model: model)
             FormErrors(problem: model.problem, error: model.error)
             Button(model.isBusy ? "Creating your keys…" : "Create account") { Task { await model.create() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .disabled(model.isBusy)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("create.submit")
@@ -126,7 +126,7 @@ struct SignInForm: View {
             AdvancedServer(model: model)
             FormErrors(problem: model.problem, error: model.error)
             Button(model.isBusy ? "Signing in…" : "Sign in") { Task { await model.signIn() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .primaryAction()
                 .disabled(model.isBusy)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("signin.submit")
@@ -153,7 +153,7 @@ struct RecoveryForm: View {
                 AdvancedServer(model: model)
                 FormErrors(problem: model.problem, error: model.error)
                 Button(model.isBusy ? "Checking…" : "Continue") { Task { await model.beginRecovery() } }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .primaryAction()
                     .disabled(model.isBusy)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("recover.continue")
@@ -169,7 +169,7 @@ struct RecoveryForm: View {
                     .accessibilityIdentifier("recover.confirmNewPassword")
                 FormErrors(problem: model.problem, error: model.error)
                 Button(model.isBusy ? "Creating new keys…" : "Replace my keys") { Task { await model.finishRecovery() } }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .primaryAction()
                     .disabled(model.isBusy)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("recover.finish")

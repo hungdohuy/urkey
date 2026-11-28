@@ -31,23 +31,14 @@ struct SettingsView: View {
             }
         }
         .frame(width: 560, height: 460)
-        .background(Theme.surface0)
     }
 }
 #endif
-
-enum ThemeChoice: String, CaseIterable, Identifiable {
-    case system, light, dark
-    var id: String { rawValue }
-    var label: String { rawValue.capitalized }
-    var scheme: ColorScheme? { self == .system ? nil : (self == .light ? .light : .dark) }
-}
 
 // MARK: General
 
 struct GeneralTab: View {
     @Environment(AppModel.self) private var app
-    @AppStorage("theme") private var theme = ThemeChoice.system.rawValue
 
     #if os(macOS)
     private static let autoLockTitle = "Lock after"
@@ -81,10 +72,6 @@ struct GeneralTab: View {
                 Text(Self.autoLockNote)
                     .font(.caption).foregroundStyle(Theme.text2)
             }
-            Picker("Appearance", selection: $theme) {
-                ForEach(ThemeChoice.allCases) { Text($0.label).tag($0.rawValue) }
-            }
-            .pickerStyle(.segmented)
         }
         .formStyle(.grouped)
     }

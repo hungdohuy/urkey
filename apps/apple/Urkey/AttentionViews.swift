@@ -7,6 +7,8 @@ struct AttentionView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var model: ConflictModel
     let items: [ItemSummary]
+    /// The height of one conflict row; it grows with Dynamic Type so the list never clips.
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 64
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space4) {
@@ -27,7 +29,7 @@ struct AttentionView: View {
                 #else
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.space4) {
-                        conflictList.frame(height: min(CGFloat(model.conflicts.count) * 64 + 8, 220))
+                        conflictList.frame(height: min(CGFloat(model.conflicts.count) * rowHeight + 8, 220 * rowHeight / 64))
                         comparison
                     }
                 }

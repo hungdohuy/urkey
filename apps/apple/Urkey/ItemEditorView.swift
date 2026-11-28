@@ -145,6 +145,7 @@ struct GeneratorView: View {
     @Environment(ToastCenter.self) private var toast
     @Bindable var model: GeneratorModel
     var onUse: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
@@ -157,8 +158,12 @@ struct GeneratorView: View {
             .onChange(of: model.kind) { _, _ in model.generate() }
 
             if model.kind == .password {
-                HStack {
-                    Text("Length \(model.passwordOptions.length)").font(.callout).frame(width: 90, alignment: .leading)
+                // No fixed label width: at accessibility sizes the label stacks above the slider.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space1))
+                    : AnyLayout(HStackLayout(spacing: Theme.space3))
+                layout {
+                    Text("Length \(model.passwordOptions.length)").font(.callout).monospacedDigit().fixedSize()
                     Slider(value: lengthBinding, in: 8...64, step: 1).accessibilityLabel("Length")
                         .accessibilityIdentifier("generator.length")
                 }
@@ -226,7 +231,7 @@ struct SshImportView: View {
             Text("Paste the private key, or choose the file. A key protected by a passphrase needs it once, here.")
                 .font(.callout).foregroundStyle(Theme.text2)
             TextEditor(text: $pem)
-                .font(.system(.caption, design: .monospaced)).frame(height: 140)
+                .font(.system(.caption, design: .monospaced)).frame(minHeight: 140)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusS).stroke(Theme.border))
                 .plainTextEntry()
                 .accessibilityIdentifier("ssh.pem")

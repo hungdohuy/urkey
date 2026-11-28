@@ -69,6 +69,12 @@ final class ScreenshotUITests: XCTestCase {
         if app.keyboards.count > 0 { app.swipeDown() }
     }
 
+    private func openTab(_ app: XCUIApplication, _ label: String) {
+        let inBar = app.tabBars.buttons[label]
+        _ = inBar.waitForExistence(timeout: 10)
+        tap(inBar.exists ? inBar : app.buttons[label].firstMatch)
+    }
+
     private func goBack(_ app: XCUIApplication) {
         let backs = app.buttons.matching(identifier: "BackButton")
         XCTAssertTrue(backs.firstMatch.waitForExistence(timeout: 10), "no back button")
@@ -123,9 +129,9 @@ final class ScreenshotUITests: XCTestCase {
         shot("vault-empty")
 
         // Settings, every page.
-        tap(app.buttons["toolbar.settings"])
+        openTab(app, "Settings")
         XCTAssertTrue(any(app, "settings.general").waitForExistence(timeout: 5))
-        shot("settings")
+        shot("settings-tab")
         for (id, page) in [("settings.general", "settings-general"), ("settings.security", "settings-security"),
                            ("settings.autofill", "settings-autofill"), ("settings.devices", "settings-devices"),
                            ("settings.activity", "settings-activity"), ("settings.about", "settings-about")] {
@@ -133,7 +139,7 @@ final class ScreenshotUITests: XCTestCase {
             shot(page)
             goBack(app)
         }
-        tap(app.buttons["settings.done"])
+        openTab(app, "Vault")
 
         // Items: two logins and a note.
         addLogin(app, title: "Bank of Example", username: "alice", shots: true)
@@ -159,6 +165,29 @@ final class ScreenshotUITests: XCTestCase {
         goBack(app)
         XCTAssertTrue(any(app, "item.GitHub").waitForExistence(timeout: 5))
         shot("vault-list")
+        // The category menu in the title.
+        let titleMenu = app.buttons["All Items"].firstMatch
+        if titleMenu.exists { titleMenu.tap(); shot("title-menu"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap() }
+        // Generator tab.
+        openTab(app, "Generator")
+        XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))
+        shot("generator-tab")
+        // Search tab with a result.
+        openTab(app, "Search")
+        shot("search-tab")
+        let searchField = app.searchFields.firstMatch
+        if searchField.waitForExistence(timeout: 3) {
+            searchField.tap(); searchField.typeText("git")
+            XCTAssertTrue(any(app, "item.GitHub").waitForExistence(timeout: 5))
+            shot("search-results")
+            dismissKeyboard(app)
+            tap(any(app, "item.GitHub"))
+            XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
+            shot("search-detail")
+        }
+        openTab(app, "Vault")
+        shot("vault-after-search")
+        XCTAssertTrue(app.buttons["toolbar.new"].waitForExistence(timeout: 5))
         tap(any(app, "toolbar.new"))
         shot("new-menu")
         app.buttons["Login"].firstMatch.tap()
@@ -178,12 +207,7 @@ final class ScreenshotUITests: XCTestCase {
         dismissKeyboard(app)   // Return submits the form, so the vault may already be open
         if app.buttons["lock.unlock"].exists { app.buttons["lock.unlock"].tap() }
         XCTAssertTrue(app.buttons["toolbar.new"].waitForExistence(timeout: 15) || any(app, "item.GitHub").waitForExistence(timeout: 15))
-        let search = app.searchFields.firstMatch
-        if search.waitForExistence(timeout: 3) {
-            search.tap(); search.typeText("git")
-            shot("search")
-        }
-
+        shot("vault-after-unlock")
     }
 }
 #endif
