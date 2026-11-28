@@ -69,3 +69,31 @@ values in `apps/apple/Urkey/Theme.swift`.
 - Native apps: the same palette, but the system draws the chrome (Liquid Glass, sidebars, sheets). The
   mark appears on the lock, onboarding and privacy-cover screens only, not in toolbars, the sidebar or the
   AutoFill sheet. See [`native-ui-refresh.md`](native-ui-refresh.md) §3.
+
+## 5. Illustrations
+
+Illustration sheet supplied by the owner (`docs/ux/assets/illustration-sheet.png`, 1536 x 1024, six
+pictures with baked-in captions). No third-party artwork.
+
+`scripts/brand/illustrations.sh` cuts the six pictures (390 px squares that stop above the captions),
+removes the sheet's dark vignette and writes one transparent 512 px `Illustration*.imageset` per picture
+into `apps/apple/Urkey/Assets.xcassets` (single `2x` entry; the source is low-resolution, so the art is
+shown at about 128 to 200 pt). The matte (`illustrations.swift`) is a difference matte against a smooth
+estimate of the neutral background, kept opaque where the pixel is saturated blue (outlines, keyhole), with
+the background taken out of the glow's colour and the crop border faded. It was checked on white and on
+the brand navy `#070B22` with no grey fringe; the sheet's soft ground shadow remains as a faint arc under
+the art on dark surfaces. Run `scripts/brand/illustrations.sh [sheet.png]` to regenerate after the owner
+replaces the sheet (same layout) or a higher-resolution version.
+
+| Picture | Image set | Used for |
+|---------|-----------|----------|
+| Empty Vault / Welcome | `IllustrationEmptyVault`, `IllustrationWelcome` (same art) | empty vault (Mac list, iOS Vault tab); the welcome screen |
+| No Results | `IllustrationNoResults` | "No items match" (Mac list), "No results" (iOS Search tab) |
+| Sync Your Vault | `IllustrationSync` | the sign-in step ("Sign in on this Mac/iPhone": the vault syncs to this device) |
+| Vault Locked, Generate Password, Import Your Data | `IllustrationLocked`, `IllustrationGenerate`, `IllustrationImport` | in the catalog, not wired yet (the lock screen keeps the brand-mark header) |
+
+Rules: use `Illustration(.emptyVault)` (`apps/apple/Urkey/Illustration.swift`); it is decorative
+(hidden from VoiceOver), 168 pt by default, grows at most 20 % with Dynamic Type and drops to 88 pt at
+accessibility sizes. One illustration per screen, only on empty, welcome and setup states, never in lists,
+toolbars or dialogs, and never together with the brand-mark header on the same screen (the welcome and
+sign-in steps replace it). The title and text beside it carry the meaning.

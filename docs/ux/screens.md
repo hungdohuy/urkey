@@ -122,7 +122,8 @@ title menu of the Vault tab, not a sidebar.
 - Sort: Title (A–Z, with letter group headers) or Recently edited.
 - Row: type tile, title, subtitle (design-principles §3.3), unsynced dot, conflict badge.
 - Empty states: new vault ("Add your first login" + "Import an SSH key"), empty category
-  ("No secure notes yet — + New note"), no search results ("No items match 'xyz'").
+  ("No secure notes yet — + New note"), no search results ("No items match 'xyz'"). The native apps show an illustration above the new-vault and
+  no-results text ([`brand.md`](brand.md) §5).
 
 ### 3.8 Vault — item detail (R-ITEM-4, R-ITEM-5)
 - Header: tile, title, favourite star, overflow menu (Duplicate, Delete).

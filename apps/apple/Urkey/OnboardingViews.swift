@@ -54,7 +54,15 @@ struct WelcomeView: View {
 
     private func header(showsTagline: Bool) -> some View {
         VStack(spacing: Theme.space2) {
-            BrandHeader(markSize: showsTagline ? 72 : 56)
+            // One picture per screen, never beside the brand mark (brand.md §5): the welcome and the
+            // sign-in ("sync your vault to this device") steps show an illustration, the rest the mark.
+            if showsTagline {
+                Illustration(.welcome)
+            } else if model.step == .signIn {
+                Illustration(.sync, size: 112)
+            } else {
+                BrandHeader(markSize: 56)
+            }
             Wordmark(size: showsTagline ? 34 : 28)
                 .accessibilityIdentifier("welcome.title")
             if showsTagline {

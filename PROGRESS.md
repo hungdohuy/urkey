@@ -35,6 +35,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
    app, not the extension, writes the Quick fill identities)**; **N5 (biometric unlock, ADR 0021 + 0024) ✅ built 2026-11-28, tasks N5.1–N5.9** (`docs/architecture/biometric-unlock.md`); **Next:** N6 (release: Apple account, signing, TestFlight: owner). Not done in N2: UI tests for TOTP / SSH import / Settings /
    export, undo for delete.
    **Menu bar extra ✅ built 2026-11-28** (`docs/ux/menu-bar-quick-access.md`); owner: manual §7 "Menu bar" rows.
+   **Illustrations ✅ built 2026-11-28** (`docs/ux/brand.md` §5, `scripts/brand/illustrations.sh`): the owner's illustration sheet is cut into transparent image sets and shown on the empty vault, no-results, welcome and sign-in screens; Locked/Generate/Import art is in the catalog but not wired. Owner: check the look.
 3. **Brand ✅** (2026-11-28, `docs/ux/brand.md`): the owner's UrKey logo, icons and palette are applied to the web
    app and the macOS app; user-visible text says "UrKey" (rule in `CLAUDE.md`). Owner: check the look (O-21).
 5. **Owner, later:** Apple Developer team id for App Groups / Keychain sharing / AutoFill (O-18).

@@ -3,6 +3,7 @@ import XCTest
 
 /// ADR 0025: wrong master passwords end in a wait. Debug launch arguments shorten it (2 free attempts,
 /// 3 seconds) so the test sees the message, the disabled fields, and the unlock after the wait.
+@MainActor
 final class ThrottleUITests: XCTestCase {
     private let password = "test-only ui password"
 

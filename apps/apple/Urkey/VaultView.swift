@@ -175,13 +175,15 @@ struct ItemListView<Header: View>: View {
     @Bindable var vault: VaultModel
     @Binding var selection: String?
     private let header: Header
-    @State private var query = ""
+    @State private var query: String
     #if os(macOS)
     @FocusState private var searchFocused: Bool
     #endif
 
-    init(vault: VaultModel, selection: Binding<String?>, @ViewBuilder header: () -> Header) {
+    /// `initialQuery` only lets the render tests show the no-results state.
+    init(vault: VaultModel, selection: Binding<String?>, initialQuery: String = "", @ViewBuilder header: () -> Header) {
         self.vault = vault
+        _query = State(initialValue: initialQuery)
         _selection = selection
         self.header = header()
     }
@@ -240,8 +242,11 @@ struct ItemListView<Header: View>: View {
             #if os(iOS)
             if vault.items.isEmpty {
                 ContentUnavailableView {
-                    Label("Add your first login", systemImage: "key")
-                        .accessibilityIdentifier("list.empty")
+                    VStack(spacing: Theme.space3) {
+                        Illustration(.emptyVault)
+                        Text("Add your first login").font(.title2.bold())
+                            .accessibilityIdentifier("list.empty")
+                    }
                 } description: {
                     Text("Tap + to add one, or import an SSH key.")
                 } actions: {
@@ -253,9 +258,11 @@ struct ItemListView<Header: View>: View {
             #else
             VStack(spacing: Theme.space2) {
                 if !query.isEmpty {
+                    Illustration(.noResults, size: 128)
                     Text("No items match “\(query)”").font(.headline)
                         .accessibilityIdentifier("list.noResults")
                 } else if vault.items.isEmpty {
+                    Illustration(.emptyVault)
                     Text("Add your first login").font(.headline).accessibilityIdentifier("list.empty")
                     Text("Use + New in the toolbar, or import an SSH key.").font(.callout).foregroundStyle(.secondary)
                 } else {
@@ -271,8 +278,8 @@ struct ItemListView<Header: View>: View {
 }
 
 extension ItemListView where Header == EmptyView {
-    init(vault: VaultModel, selection: Binding<String?>) {
-        self.init(vault: vault, selection: selection) { EmptyView() }
+    init(vault: VaultModel, selection: Binding<String?>, initialQuery: String = "") {
+        self.init(vault: vault, selection: selection, initialQuery: initialQuery) { EmptyView() }
     }
 }
 

@@ -54,8 +54,11 @@ struct SearchTab: View {
                 description: Text("Titles, usernames and websites across every item."))
         } else if model.results.isEmpty {
             ContentUnavailableView {
-                Label("No results", systemImage: "magnifyingglass")
-                    .accessibilityIdentifier("list.noResults")
+                VStack(spacing: Theme.space3) {
+                    Illustration(.noResults)
+                    Text("No results").font(.title2.bold())
+                        .accessibilityIdentifier("list.noResults")
+                }
             } description: {
                 Text("Nothing matches that search.")
             }

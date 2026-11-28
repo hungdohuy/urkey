@@ -56,6 +56,9 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
 /// fields and buttons render as real controls; `ImageRenderer` would draw placeholders for them.
 /// A small made-up vault for the screenshots.
 private final class StubData: VaultData, @unchecked Sendable {
+    private let isEmpty: Bool
+    init(empty: Bool = false) { isEmpty = empty }
+    private var items: [ItemSummary] { isEmpty ? [] : Self.items }
     private static let items: [ItemSummary] = [
         ItemSummary(id: "1", type: "login", title: "Bank of Example", subtitle: "alice", favorite: true, tags: ["finance"], pending: false, conflict: false, editable: true, hasTotp: false, host: "bank.example.com", updatedAt: "2026-11-20T10:00:00Z"),
         ItemSummary(id: "2", type: "login", title: "GitHub", subtitle: "alice@example.test", favorite: false, tags: ["work"], pending: true, conflict: false, editable: true, hasTotp: true, host: "github.com", updatedAt: "2026-11-21T10:00:00Z"),
@@ -64,8 +67,8 @@ private final class StubData: VaultData, @unchecked Sendable {
         ItemSummary(id: "5", type: "login", title: "Old forum", subtitle: "alice", favorite: false, tags: [], pending: false, conflict: true, editable: true, hasTotp: false, host: "forum.example.org", updatedAt: "2026-10-01T10:00:00Z"),
     ]
 
-    func listItems() async throws -> [ItemSummary] { Self.items }
-    func search(_ query: String) async throws -> [String] { Self.items.map(\.id) }
+    func listItems() async throws -> [ItemSummary] { items }
+    func search(_ query: String) async throws -> [String] { query.contains("zz") ? [] : items.map(\.id) }
     func item(_ id: String) async throws -> ItemDetail {
         let found = Self.items.first { $0.id == id }!
         var fields: [String: JSONValue] = [:]
@@ -216,7 +219,19 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "22-menubar-locked", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4)
+    // Empty states: a new vault, and a search with no match (the illustrations, brand.md §5).
+    let emptyApp = AppModel(
+        accounts: LiveAccounts(environment: environment),
+        clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    await emptyApp.completeSignIn(session: StubSession(data: StubData(empty: true)))
+    let emptyVault = try #require(emptyApp.vault)
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        try render(ItemListView(vault: emptyVault, selection: .constant(nil)).environment(emptyApp), named: "23-vault-empty", appearance: appearance, size: NSSize(width: 360, height: 520), into: directory)
+        try? await vault.search("zzq")
+        try render(ItemListView(vault: vault, selection: .constant(nil), initialQuery: "zzq").environment(vaultApp), named: "24-no-results", appearance: appearance, size: NSSize(width: 360, height: 520), into: directory)
+        try? await vault.search("")
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4 + 4)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
 #endif
