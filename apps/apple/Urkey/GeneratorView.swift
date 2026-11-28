@@ -4,7 +4,8 @@ import UrkeyAppModel
 /// The password generator (screens.md §3.11, native-ui-refresh.md §5.4): Random or Passphrase, with a
 /// live value and strength. A grouped `Form`, so it reads the same as Settings and the editor, with no
 /// fixed text widths: it works at the largest Dynamic Type sizes. In the editor's sheet or popover
-/// (`onUse` set) **Use** is the one prominent action; in the Generator tab **Copy** is.
+/// (`onUse` set) **Use** is the one prominent action and Copy is an icon beside the value; in the Generator
+/// tab **Copy** is the prominent action. Regenerate is always an icon beside the value.
 struct GeneratorView: View {
     @Environment(AppModel.self) private var app
     @Environment(ToastCenter.self) private var toast
@@ -16,7 +17,7 @@ struct GeneratorView: View {
     var body: some View {
         Form {
             if showsArt {
-                Section { Illustration(.generate, size: 112).frame(maxWidth: .infinity) }
+                Section { Illustration(.generate, size: 88).frame(maxWidth: .infinity) }
                     .listRowBackground(Color.clear)
             }
             Section {
@@ -30,19 +31,16 @@ struct GeneratorView: View {
             }
 
             Section {
-                if let value = model.value {
-                    Text(value)
-                        .font(.system(.title3, design: .monospaced)).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("generator.value")
-                    if let strength = model.strength, let bits = model.bits {
-                        strengthRow(strength, bits: bits)
-                    }
-                }
+                valueRow
+                if let strength = model.strength, let bits = model.bits { strengthRow(strength, bits: bits) }
                 if let error = model.error { Banner(kind: .error, text: error.message) }
-                actions
-            } header: {
-                Text(model.kind == .password ? "Password" : "Passphrase")
+                if let onUse {
+                    Button("Use This Password") { onUse() }
+                        .primaryAction().listRowSeparator(.hidden)
+                        .accessibilityIdentifier("generator.use")
+                } else {
+                    copyButton(labelled: true).primaryAction().listRowSeparator(.hidden)
+                }
             }
 
             Section("Options") {
@@ -69,22 +67,39 @@ struct GeneratorView: View {
         .formStyle(.grouped)
         #if os(macOS)
         // A popover has no height of its own: give the form one that shows the actions without scrolling.
-        .frame(width: 340, height: 520)
+        .frame(width: 340, height: 440)
         #endif
         .onChange(of: model.passwordOptions) { _, _ in model.generate() }
         .onChange(of: model.passphraseOptions) { _, _ in model.generate() }
         .onAppear { if model.value == nil { model.generate() } }
     }
 
-    /// The strength as a word, a meter and the bits: never colour alone.
+    /// The value on the left; copy and regenerate as quiet icon buttons on the right.
+    private var valueRow: some View {
+        HStack(spacing: Theme.space2) {
+            Text(model.value ?? " ")
+                .font(.system(.title3, design: .monospaced)).textSelection(.enabled)
+                .lineLimit(3).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("generator.value")
+            if onUse != nil { copyButton(labelled: false) }
+            Button { model.generate() } label: { Image(systemName: "arrow.clockwise").touchTarget() }
+                .help("Regenerate").accessibilityLabel("Regenerate")
+                .accessibilityIdentifier("generator.regenerate")
+        }
+        .buttonStyle(.borderless)
+    }
+
+    /// One line: a thin meter, then the word and the bits. Never colour alone.
     private func strengthRow(_ strength: GeneratorModel.Strength, bits: Double) -> some View {
         VStack(alignment: .leading, spacing: Theme.space1) {
-            LabeledContent("Strength") { Text(strength.label) }
-            Gauge(value: min(bits, 128), in: 0...128) { Text("Strength") }
-                .gaugeStyle(.linearCapacity)
-                .labelsHidden()
+            ProgressView(value: min(bits, 128), total: 128)
                 .tint(color(for: strength))
-            Text("About \(bits.bitsText)").font(.footnote).foregroundStyle(.secondary)
+            HStack {
+                Text(strength.label).font(.footnote.weight(.semibold))
+                Spacer()
+                Text("About \(bits.bitsText)").font(.footnote).foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Strength")
@@ -96,35 +111,25 @@ struct GeneratorView: View {
         switch strength {
         case .weak: Theme.danger
         case .fair: Theme.warn
-        case .strong: Theme.accent
-        case .excellent: Theme.ok
+        case .strong, .excellent: Theme.accent
         }
     }
 
-    /// One button per row, each with its own style, so a tap can only reach the button it is on.
-    @ViewBuilder private var actions: some View {
-        if let onUse {
-            Button("Use This Password") { onUse() }
-                .primaryAction().listRowSeparator(.hidden)
-                .accessibilityIdentifier("generator.use")
-            copyButton.buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible).listRowSeparator(.hidden)
-        } else {
-            copyButton.primaryAction().listRowSeparator(.hidden)
-        }
-        Button { model.generate() } label: { Label("Regenerate", systemImage: "arrow.clockwise") }
-            .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible).listRowSeparator(.hidden)
-            .accessibilityIdentifier("generator.regenerate")
-    }
-
-    private var copyButton: some View {
-        Button {
+    @ViewBuilder private func copyButton(labelled: Bool) -> some View {
+        let action = {
             guard let value = model.value else { return }
             let receipt = app.copyToClipboard(value)
             let noun = model.kind == .password ? "Password" : "Passphrase"
             toast.show("\(noun) copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
-        } label: { Label("Copy", systemImage: "doc.on.doc") }
-            .disabled(model.value == nil)
-            .accessibilityIdentifier("generator.copy")
+        }
+        if labelled {
+            Button(action: action) { Label("Copy", systemImage: "doc.on.doc") }
+                .disabled(model.value == nil).accessibilityIdentifier("generator.copy")
+        } else {
+            Button(action: action) { Image(systemName: "doc.on.doc").touchTarget() }
+                .help("Copy").accessibilityLabel("Copy")
+                .disabled(model.value == nil).accessibilityIdentifier("generator.copy")
+        }
     }
 
     private var lengthBinding: Binding<Double> {
