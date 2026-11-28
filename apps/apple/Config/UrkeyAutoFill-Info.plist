@@ -23,6 +23,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>UrKey uses Face ID to unlock your vault instead of typing your master password. Your master password is still needed after a restart and every 14 days.</string>
 	<key>URKEY_KEYCHAIN_GROUP</key>
 	<string>$(URKEY_KEYCHAIN_GROUP)</string>
 	<key>URKEY_APP_GROUP</key>

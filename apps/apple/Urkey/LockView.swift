@@ -6,6 +6,7 @@ struct LockView: View {
     @Bindable var model: LockModel
     @State private var confirmForgot = false
     @FocusState private var passwordFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(spacing: Theme.space4) {
@@ -21,6 +22,23 @@ struct LockView: View {
                     .accessibilityIdentifier("lock.secretKey")
                 Button("Save Secret Key") { Task { await model.submitNewSecretKey() } }
                     .accessibilityIdentifier("lock.saveSecretKey")
+            }
+            if let kind = model.biometricOption {
+                Button {
+                    Task { await model.unlockWithBiometrics() }
+                } label: {
+                    Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .tint(Theme.accent)
+                .frame(maxWidth: 320)
+                .disabled(model.isBusy)
+                .accessibilityIdentifier("lock.biometric")
+            }
+            if let notice = model.biometricNotice {
+                Banner(kind: .warning, text: notice.text).frame(maxWidth: 320).accessibilityIdentifier("lock.biometric.notice")
             }
             SecureField("Master password", text: $model.password)
                 .textFieldStyle(.roundedBorder).secretEntry().frame(maxWidth: 320)
@@ -39,6 +57,10 @@ struct LockView: View {
                 .accessibilityIdentifier("lock.forgot")
         }
         .padding(Theme.space8)
+        // Once per lock, when the window or scene is active (the model spends the prompt budget; a
+        // cancel or a notice leaves the password field). Never with the app inactive: a system prompt
+        // would fail there (biometric-unlock.md §5).
+        .task(id: scenePhase) { if scenePhase == .active { await model.appeared() } }
         #if os(iOS)
         .onAppear { passwordFocused = true }
         #endif

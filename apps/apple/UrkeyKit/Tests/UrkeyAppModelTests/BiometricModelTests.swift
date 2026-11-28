@@ -302,6 +302,30 @@ private func unlockedVaultOnly() async -> Harness {
     #expect(!h.app.isVaultOnly)
 }
 
+@Test @MainActor func theRecoveryKeyDialogUpgradesABiometricSessionWithItsOwnPassword() async throws {
+    // The dialog already asked for the password: no second prompt, the session upgrades, the key comes back.
+    let h = await unlockedVaultOnly()
+    let settings = try #require(SettingsModel(app: h.app))
+    let kit = await settings.replaceRecoveryKey(password: "test-only password")
+    #expect(kit?.recoveryKeyText == "UKR1-NEW-RECOVERY-KEY-WXYZ")
+    #expect(settings.passwordPrompt == nil && settings.error == nil && !h.app.isVaultOnly)
+
+    // A wrong password changes nothing and says so.
+    h.app.lock()
+    await h.app.waitForLock()
+    h.session.setUnlocked(false)
+    let lock = LockModel(app: h.app)
+    await lock.refreshBiometrics()
+    await lock.unlockWithBiometrics()
+    await settle()
+    #expect(h.app.isVaultOnly)
+    h.session.reauthError = .couldNotUnlock
+    let again = try #require(SettingsModel(app: h.app))
+    #expect(await again.replaceRecoveryKey(password: "wrong") == nil)
+    #expect(again.error == .couldNotUnlock && h.app.isVaultOnly)
+    #expect(h.session.count("replaceRecoveryKey") == 1)
+}
+
 @Test @MainActor func keyChangesWithThePasswordInHandNeedNoExtraPrompt() async throws {
     // These take the password themselves; the session upgrades inside (VaultSession.requirePasswordSession).
     let h = await unlockedVaultOnly()

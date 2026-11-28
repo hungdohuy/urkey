@@ -123,6 +123,58 @@ private struct PasswordPrompt: View {
     }
 }
 
+/// The name to use when the system has not said which biometry this device has.
+#if os(macOS)
+private let fallbackBiometricName = "Touch ID"
+#else
+private let fallbackBiometricName = "Face ID"
+#endif
+
+/// "Enter your master password" for the model's `PasswordConfirmModel` (biometric-unlock.md §4): turning
+/// biometric unlock on, and the guarded operations (export, a new Recovery Key, removing a device) that
+/// find a biometric session. A wrong password shows the one unlock message and changes nothing.
+private struct ConfirmPasswordSheet: View {
+    @Bindable var prompt: PasswordConfirmModel
+    let biometricName: String
+    let onCancel: () -> Void
+
+    private var title: String {
+        switch prompt.purpose {
+        case .enableBiometricUnlock: "Turn on \(biometricName)"
+        case .stepUp: "Master password needed"
+        }
+    }
+
+    private var explanation: String {
+        switch prompt.purpose {
+        case .enableBiometricUnlock:
+            "Confirm with your master password. Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) will be able to open UrKey. Your master password is still needed every 14 days, after a restart and for security changes."
+        case .stepUp:
+            "You unlocked with \(biometricName). \(UrkeyError.passwordRequired.message)"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space3) {
+            Text(title).font(.title3.weight(.semibold)).accessibilityIdentifier("confirm.title")
+            Text(explanation).font(.callout).foregroundStyle(Theme.text2)
+            SecureField("Master password", text: $prompt.password).textFieldStyle(.roundedBorder).secretEntry()
+                .submitsOnReturn { if !prompt.isBusy { Task { await prompt.confirm() } } }
+                .accessibilityIdentifier("confirm.password")
+            if let error = prompt.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("confirm.error") }
+            HStack {
+                Spacer()
+                Button("Cancel") { onCancel() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("confirm.cancel")
+                Button(prompt.isBusy ? "Checking…" : "Continue") { Task { await prompt.confirm() } }
+                    .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                    .disabled(prompt.password.isEmpty || prompt.isBusy)
+                    .accessibilityIdentifier("confirm.submit")
+            }
+        }
+        .padding(Theme.space6).dialogWidth(440)
+    }
+}
+
 private struct ChangePasswordSheet: View {
     @Environment(\.dismiss) private var dismiss
     let model: SettingsModel
@@ -212,9 +264,45 @@ struct SecurityTab: View {
     @State private var confirmRemove = false
     @State private var note: String?
 
+    private static let defaultBiometricName = fallbackBiometricName
+
+    private func biometricName(_ model: SettingsModel) -> String {
+        model.biometricStatus.availability.kind?.displayName ?? Self.defaultBiometricName
+    }
+
+    /// Why the row is off and disabled, in plain words (biometric-unlock.md §4).
+    private func unavailableReason(_ status: BiometricStatus) -> String? {
+        switch status.availability {
+        case .available: nil
+        case .notEnrolled: "Set up \(Self.defaultBiometricName) in System Settings to use it here."
+        case .lockedOut: "Biometrics are locked. Unlock your \(DeviceWord.name) with its passcode, then try again."
+        case .noPasscode: "Set a passcode on this \(DeviceWord.name) first."
+        case .unavailable: "Not available on this \(DeviceWord.name) or in this build."
+        }
+    }
+
     var body: some View {
         Form {
             if let model {
+                Section("Unlock") {
+                    Toggle("Unlock with \(biometricName(model))", isOn: Binding(
+                        get: { model.biometricStatus.isOn },
+                        set: { on in
+                            if on { model.beginEnableBiometricUnlock() } else { Task { await model.disableBiometricUnlock() } }
+                        }))
+                        .disabled(!model.biometricStatus.isOn && model.biometricStatus.availability.kind == nil)
+                        .accessibilityIdentifier("settings.biometric")
+                    Text("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
+                        .font(.caption).foregroundStyle(Theme.text2)
+                    if let reason = unavailableReason(model.biometricStatus), !model.biometricStatus.isOn {
+                        Text(reason).font(.caption).foregroundStyle(Theme.text2)
+                            .accessibilityIdentifier("settings.biometric.status")
+                    }
+                    if model.isVaultOnly {
+                        Banner(kind: .warning, text: "You unlocked with \(biometricName(model)). Changing keys, exporting and removing devices ask for your master password.")
+                            .accessibilityIdentifier("settings.biometric.vaultOnly")
+                    }
+                }
                 Section("Keys") {
                     Button("Change master password…") { showPassword = true }.accessibilityIdentifier("settings.changePassword")
                     Button("Change Secret Key…") { secretKeyPrompt = true }.accessibilityIdentifier("settings.changeSecretKey")
@@ -237,12 +325,36 @@ struct SecurityTab: View {
                         .accessibilityIdentifier("settings.remove")
                 }
                 if let note { Banner(kind: .ok, text: note) }
-                if let error = model.error { Banner(kind: .error, text: error.message) }
+                if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("settings.error") }
                 if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }
             }
         }
         .formStyle(.grouped)
-        .task { model = SettingsModel(app: app) }
+        .task {
+            model = SettingsModel(app: app)
+            await model?.refreshBiometrics()
+        }
+        // The password step for biometric unlock and for guarded operations; what the retried operation
+        // produced arrives as `promptResult`.
+        .sheet(isPresented: Binding(get: { model?.passwordPrompt != nil }, set: { if !$0 { model?.dismissPasswordPrompt() } })) {
+            if let model, let prompt = model.passwordPrompt {
+                ConfirmPasswordSheet(prompt: prompt, biometricName: biometricName(model)) { model.dismissPasswordPrompt() }
+            }
+        }
+        .onChange(of: model?.promptResult != nil) { _, has in
+            guard has, let model, let result = model.takePromptResult() else { return }
+            // Let the password sheet finish closing before the next sheet or panel opens.
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                switch result {
+                case .kit(let created): kit = KitSheet(model: created)
+                case .export(let file):
+                    #if os(macOS)
+                    save(file)
+                    #endif
+                }
+            }
+        }
         .sheet(isPresented: $showPassword) { if let model { ChangePasswordSheet(model: model) } }
         .sheet(isPresented: $secretKeyPrompt) {
             if let model {
@@ -259,7 +371,7 @@ struct SecurityTab: View {
                     title: "Replace Recovery Key",
                     explanation: "A new Recovery Key replaces the old one, which stops working.",
                     action: "Replace Recovery Key"
-                ) { _ in kit = await model.replaceRecoveryKey().map(KitSheet.init) }
+                ) { password in kit = await model.replaceRecoveryKey(password: password).map(KitSheet.init) }
             }
         }
         .sheet(isPresented: $vaultKeyPrompt) {
@@ -293,16 +405,22 @@ struct SecurityTab: View {
     #if os(macOS)
     private func export(_ model: SettingsModel) {
         Task {
+            // A biometric session gets `nil` here and the password sheet; the file arrives later as
+            // `promptResult` and is saved by `save`.
             guard let file = await model.exportVault() else { return }
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = "urkey-backup.urkey-export"
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            do {
-                try file.write(to: url, atomically: true, encoding: .utf8)
-                note = "Export saved."
-            } catch {
-                note = nil
-            }
+            save(file)
+        }
+    }
+
+    private func save(_ file: String) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "urkey-backup.urkey-export"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try file.write(to: url, atomically: true, encoding: .utf8)
+            note = "Export saved."
+        } catch {
+            note = nil
         }
     }
 
@@ -452,6 +570,11 @@ struct DevicesTab: View {
             guard let created = DevicesModel(app: app, ownDeviceId: ownId) else { return }
             model = created
             await created.load()
+        }
+        .sheet(isPresented: Binding(get: { model?.passwordPrompt != nil }, set: { if !$0 { model?.dismissPasswordPrompt() } })) {
+            if let model, let prompt = model.passwordPrompt {
+                ConfirmPasswordSheet(prompt: prompt, biometricName: fallbackBiometricName) { model.dismissPasswordPrompt() }
+            }
         }
         .alert("Rename device", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)

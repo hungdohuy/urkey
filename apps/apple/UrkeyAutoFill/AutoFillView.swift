@@ -25,7 +25,12 @@ struct AutoFillView: View {
             }
         }
         .padding(Theme.space4)
-        .task { await model.start() }
+        .task {
+            await model.start()
+            // Face ID / Touch ID first, once per request (biometric-unlock.md §5); a cancel leaves the
+            // password field below.
+            await model.promptBiometricsOnce()
+        }
         .alert(
             "Fill anyway?",
             isPresented: Binding(get: { model.pendingMismatch != nil }, set: { if !$0 { model.dismissMismatch() } })
@@ -55,6 +60,21 @@ struct AutoFillView: View {
             Text(model.requestedHost.isEmpty ? "Unlock UrKey to fill." : "Unlock UrKey to fill for \(model.requestedHost).")
                 .font(.callout).foregroundStyle(Theme.text2).multilineTextAlignment(.center)
                 .accessibilityIdentifier("autofill.title")
+            if let kind = model.biometricKind {
+                Button {
+                    Task { await model.unlockWithBiometrics() }
+                } label: {
+                    Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .touchTarget()
+                .disabled(model.state == .unlocking)
+                .accessibilityIdentifier("autofill.biometric")
+            }
+            if let notice = model.biometricNotice {
+                Banner(kind: .warning, text: notice.text).accessibilityIdentifier("autofill.biometric.notice")
+            }
             SecureField("Master password", text: $model.password)
                 .textFieldStyle(.roundedBorder).secretEntry()
                 .focused($passwordFocused)
@@ -69,7 +89,8 @@ struct AutoFillView: View {
                 .accessibilityIdentifier("autofill.unlock")
             Spacer(minLength: 0)
         }
-        .onAppear { passwordFocused = true }
+        // With a biometric on offer the keyboard would cover its prompt: focus the field only without one.
+        .onAppear { passwordFocused = model.biometricKind == nil }
     }
 
     @ViewBuilder

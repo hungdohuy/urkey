@@ -143,6 +143,25 @@ public final class SettingsModel {
         return kit
     }
 
+    /// Replaces the Recovery Key from the dialog that asked for the master password. In a biometric
+    /// (vault-only) session the password first upgrades it to a password session; a wrong one is
+    /// `couldNotUnlock` in `error`, nothing changes.
+    public func replaceRecoveryKey(password: String) async -> KitModel? {
+        guard !isBusy else { return nil }
+        let secret = SecretBytes(utf8: password)
+        if app.isVaultOnly {
+            error = nil
+            do { try await app.reauthenticate(password: secret) } catch let failure as UrkeyError {
+                error = failure
+                return nil
+            } catch {
+                self.error = .invalid("unexpected")
+                return nil
+            }
+        }
+        return await replaceRecoveryKey()
+    }
+
     /// Rotates the vault key (every item is re-encrypted). Returns the new kit.
     public func rotateVaultKey(password: String) async -> KitModel? {
         guard !isBusy else { return nil }

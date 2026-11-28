@@ -24,6 +24,25 @@ private struct Device {
     var service: AccountService { AccountService(environment: environment) }
 }
 
+/// A device with biometric unlock: scripted prompt and Keychain item, a fixed boot time (N5.7/N5.8).
+private struct BiometricDevice {
+    let environment: UrkeyEnvironment
+    let secrets = InMemorySecretStore()
+    let vault = InMemoryVaultStore()
+    let keys = InMemoryBiometricKeyStore()
+    let prompt = FakeBiometric(availability: .available(.touchID))
+    let boot = FixedBootTime(1_790_000_000)
+
+    init() {
+        environment = UrkeyEnvironment(
+            secrets: secrets, vault: vault, transport: URLSessionTransport(),
+            apiOrigin: apiOrigin ?? "", clientVersion: "0.1.0", fastKDF: true,
+            biometrics: prompt, biometricKeys: keys, bootTime: boot)
+    }
+
+    var service: AccountService { AccountService(environment: environment) }
+}
+
 private func secret(_ text: String) -> SecretBytes { SecretBytes(utf8: text) }
 
 @Suite(.serialized, .enabled(if: enabled, "set URKEY_E2E_API (scripts/apple.sh e2e)"))
@@ -205,5 +224,105 @@ func syncConflictsKeyChangesRevocationAndVaultKeyRotationAgainstTheRealWorker() 
     try await third.signOut()
     try await first.signOut()
 }
+
+@Test
+func biometricUnlockEditSyncPasswordChangeAndVaultKeyRotationAgainstTheRealWorker() async throws {
+    let email = "e2e-bio-\(UUID().uuidString.lowercased())@example.test"
+    let password = "test-only e2e password"
+    let a = BiometricDevice()
+    let b = Device("B")
+
+    let (first, kit) = try await a.service.createAccount(email: email, password: secret(password), deviceName: "E2E A")
+    let second = try await b.service.signIn(
+        email: email, password: secret(password), secretKeyText: secret(kit.secretKeyText), deviceName: "E2E B")
+    let accountId = await first.profile.accountId
+    let bankId = try await first.core.save(id: nil, item: login("Bank", password: "pw-1"), now: Date())
+    _ = await synced(first)
+    _ = await synced(second)
+
+    // 1. Turn it on with the master password: setting, wrap and key exist; nothing else changes.
+    try await first.enableBiometricUnlock(password: secret(password))
+    #expect(await first.biometricStatus().isOn)
+    #expect(try a.keys.exists(accountId: accountId))
+    #expect(try a.vault.readBiometricWrap() != nil)
+
+    // 2. Lock; the biometric opens a vault-only session without the password.
+    await first.lock()
+    #expect(await first.biometricOption() == .touchID)
+    #expect(try await first.unlockWithBiometrics() == .unlocked)
+    #expect(await first.isUnlocked)
+    #expect(await first.hasPasswordSession == false)
+
+    // 3. In that session: edit the item and push it; the second device sees it (device-key sync works).
+    let base = try await first.core.itemForEdit(bankId)
+    _ = try await first.core.save(id: bankId, item: withPassword(base, "pw-from-biometric-session"), now: Date())
+    _ = try await first.core.save(id: nil, item: login("Mail", password: "pw-mail"), now: Date())
+    let pushed = await synced(first)
+    #expect(pushed?.pending == 0 && pushed?.failed == 0)   // everything reached the server
+    _ = await synced(second)
+    #expect(try await second.core.reveal(bankId, .password) == "pw-from-biometric-session")
+    #expect(try await second.core.listItems().map(\.title).sorted() == ["Bank", "Mail"])
+    // ...and it pulls what the other device wrote.
+    let notesId = try await second.core.save(id: nil, item: login("Wifi", password: "pw-wifi"), now: Date())
+    _ = await synced(second)
+    _ = await synced(first)
+    #expect(try await first.core.reveal(notesId, .password) == "pw-wifi")
+
+    // 4. Everything that needs the password refuses in this session, with the one non-secret code.
+    await #expect(throws: UrkeyError.passwordRequired) { _ = try await first.exportVault() }
+    await #expect(throws: UrkeyError.passwordRequired) { _ = try await first.replaceRecoveryKey() }
+    #expect(await first.hasPasswordSession == false)
+
+    // 5. A wrong password does not upgrade it; the right one does, and a password change then works.
+    await #expect(throws: UrkeyError.couldNotUnlock) { try await first.reauthenticate(password: secret("not the password")) }
+    #expect(await first.hasPasswordSession == false)
+    #expect(try await first.changePassword(current: secret(password), new: secret("e2e password two")) == .applied)
+    #expect(await first.hasPasswordSession)
+    _ = await synced(second)
+
+    // 6. The change made the old wrap stale; it was sealed again under the new state, so the biometric
+    //    still works after a lock, again vault-only.
+    await first.lock()
+    #expect(try await first.unlockWithBiometrics() == .unlocked)
+    #expect(await first.hasPasswordSession == false)
+    #expect(try await first.core.reveal(bankId, .password) == "pw-from-biometric-session")
+
+    // 7. Vault-key rotation from a session upgraded by the password: the wrap is sealed again for the new
+    //    key id, and the biometric opens the rotated vault.
+    try await first.reauthenticate(password: secret("e2e password two"))
+    #expect(await first.hasPasswordSession)
+    let (rekeyed, _) = try await first.rotateVaultKey(password: secret("e2e password two"))
+    #expect(rekeyed == .applied)
+    await first.lock()
+    #expect(try await first.unlockWithBiometrics() == .unlocked)
+    #expect(try await first.core.reveal(bankId, .password) == "pw-from-biometric-session")
+    #expect(try await first.core.listItems().count == 3)
+    _ = await synced(first)
+
+    // 8. A change on another device makes this device's wrap stale (new salt in the account state):
+    //    the biometric then ends in the one "enter your password" outcome, the wrap and key are deleted,
+    //    and the password still opens the vault.
+    #expect(await second.sync() == .keysChanged)   // B is locked until it unlocks onto the new key
+    try await second.unlock(password: secret("e2e password two"))   // onto the rotated vault key
+    #expect(try await second.changePassword(current: secret("e2e password two"), new: secret("e2e password three")) == .applied)
+    _ = await synced(first)   // A learns of it while vault-only
+    await first.lock()
+    #expect(try await first.unlockWithBiometrics() == .passwordNeeded)
+    #expect(try a.keys.exists(accountId: accountId) == false)
+    #expect(try a.vault.readBiometricWrap() == nil)
+    await #expect(throws: UrkeyError.couldNotUnlock) { try await first.unlock(password: secret("e2e password two")) }
+    try await first.unlock(password: secret("e2e password three"))
+
+    // 9. Turning it off needs no password and leaves nothing behind; sign-out removes the rest.
+    try await first.enableBiometricUnlock(password: secret("e2e password three"))
+    try await first.disableBiometricUnlock()
+    #expect(try a.keys.exists(accountId: accountId) == false)
+    #expect(try a.vault.readBiometricWrap() == nil)
+    #expect(await first.biometricStatus().isOn == false)
+    try await second.signOut()
+    try await first.signOut()
+    #expect(a.secrets.names.isEmpty)
+}
+
 
 }

@@ -14,7 +14,13 @@ enum ExtensionBootstrap {
         let directory =
             (try? VaultContainer.defaultDirectory(appGroup: appGroup))
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
-        return AutoFillSession(vault: FileVaultStore(directory: directory), secrets: secrets)
+        // Biometric unlock (biometric-unlock.md §5, ADR 0024): the extension reads the wrap and the biometric
+        // key and may delete them on a policy failure, never write. `AutoFillSession` wraps the store
+        // read-only; no Argon2id runs on this path. The biometric Keychain item lives in the shared group.
+        return AutoFillSession(
+            vault: FileVaultStore(directory: directory), secrets: secrets,
+            biometrics: LABiometrics(), biometricKeys: KeychainBiometricKeyStore(accessGroup: keychainGroup),
+            bootTime: SystemBootTime())
     }
 
     private static func nonEmpty(_ value: Any?) -> String? {

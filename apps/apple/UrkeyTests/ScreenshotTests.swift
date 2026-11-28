@@ -22,6 +22,13 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     var isUnlocked: Bool { get async { false } }
     func unlock(password: SecretBytes) async throws {}
     func lock() async {}
+    var hasPasswordSession: Bool { get async { false } }
+    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome { .passwordNeeded }
+    func biometricOption() async -> BiometricKind? { nil }
+    func biometricStatus() async -> BiometricStatus { BiometricStatus(availability: .unavailable, isOn: false) }
+    func enableBiometricUnlock(password: SecretBytes) async throws {}
+    func disableBiometricUnlock() async throws {}
+    func reauthenticate(password: SecretBytes) async throws {}
     func confirmKit() async throws {}
     func sync() async -> SyncOutcome { .coalesced }
     func handleRevoked() async -> Int { 0 }

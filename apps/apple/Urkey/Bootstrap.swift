@@ -35,8 +35,12 @@ enum AppBootstrap {
         let testMode = defaults.bool(forKey: "UrkeyTestMode")
         let originOverride = defaults.string(forKey: "UrkeyAPI")
         let autoLockSeconds = defaults.integer(forKey: "UrkeyAutoLockSeconds")
+        // `-UrkeyFakeBiometric YES` (test mode only): a scripted fake instead of Touch ID / Face ID, so
+        // the UI tests can drive biometric unlock without a sensor (biometric-unlock.md §6).
+        let fakeBiometric = testMode && defaults.bool(forKey: "UrkeyFakeBiometric")
         #else
         let testMode = false
+        let fakeBiometric = false
         let originOverride: String? = nil
         let autoLockSeconds = 0
         #endif
@@ -46,6 +50,8 @@ enum AppBootstrap {
 
         let secrets: any SecretStore
         let vault: any VaultStore
+        var biometrics: any BiometricAuthenticating = UnavailableBiometrics()
+        var biometricKeys: any BiometricKeyStore = UnavailableBiometricKeyStore()
         #if os(macOS)
         let sshSettings: any SSHSettingsStore
         let sshSocket: URL?
@@ -53,6 +59,14 @@ enum AppBootstrap {
         if testMode {
             secrets = InMemorySecretStore()
             vault = InMemoryVaultStore()
+            if fakeBiometric {
+                #if os(iOS)
+                biometrics = FakeBiometric(availability: .available(.faceID))
+                #else
+                biometrics = FakeBiometric(availability: .available(.touchID))
+                #endif
+                biometricKeys = InMemoryBiometricKeyStore()
+            }
             #if os(macOS)
             sshSettings = InMemorySSHSettingsStore()
             sshSocket = try? VaultContainer.agentSocket()
@@ -71,6 +85,18 @@ enum AppBootstrap {
             secrets = KeychainSecretStore(accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
             let directory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
             vault = FileVaultStore(directory: directory)
+            // Biometric unlock (R-MAC-3, R-IOS-5): the biometric Keychain item needs the data protection
+            // keychain, which needs a team id. A Mac build without one (ad-hoc, Q-N5-9) reports it as
+            // unavailable instead of storing a weaker item; iOS builds always have a team.
+            #if os(macOS)
+            if keychainGroup != nil {
+                biometrics = LABiometrics()
+                biometricKeys = KeychainBiometricKeyStore(accessGroup: keychainGroup)
+            }
+            #else
+            biometrics = LABiometrics()
+            biometricKeys = KeychainBiometricKeyStore(accessGroup: keychainGroup)
+            #endif
             #if os(macOS)
             sshSettings = FileSSHSettingsStore(directory: directory)
             sshSocket = try? VaultContainer.agentSocket(appGroup: appGroup)
@@ -79,7 +105,8 @@ enum AppBootstrap {
 
         let environment = UrkeyEnvironment(
             secrets: secrets, vault: vault, transport: URLSessionTransport(), apiOrigin: origin,
-            clientVersion: version, platform: Self.clientPlatform, fastKDF: testMode)
+            clientVersion: version, platform: Self.clientPlatform, fastKDF: testMode,
+            biometrics: biometrics, biometricKeys: biometricKeys, bootTime: SystemBootTime())
 
         #if os(iOS)
         // Test mode must not touch the real system store of the simulator.

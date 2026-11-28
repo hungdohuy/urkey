@@ -129,6 +129,54 @@ final class IOSUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["lock.title"].exists)
     }
 
+    /// Biometric unlock (R-IOS-5): turn it on with the master password, lock, unlock with the (fake)
+    /// Face ID. The app runs with `-UrkeyFakeBiometric YES`: no real prompt, no sensor.
+    func testEnableBiometricThenLockAndUnlockWithIt() throws {
+        let app = try launch(extra: ["-UrkeyFakeBiometric", "YES"])
+        try reachTheVault(app)
+
+        tap(app.buttons["toolbar.settings"])
+        tap(any(app, "settings.security"))
+        let toggle = app.switches["settings.biometric"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertEqual(toggle.value as? String, "0", "off by default")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let sheetPassword = app.secureTextFields["confirm.password"]
+        XCTAssertTrue(sheetPassword.waitForExistence(timeout: 5), "turning it on asks for the master password")
+
+        // A wrong password is refused with one message and nothing is turned on.
+        type("not the password", into: sheetPassword)
+        tap(app.buttons["confirm.submit"])
+        XCTAssertTrue(any(app, "confirm.error").waitForExistence(timeout: 15))
+        XCTAssertEqual(toggle.value as? String, "0")
+
+        // The right password turns it on.
+        sheetPassword.tap()
+        sheetPassword.typeText(password)
+        tap(app.buttons["confirm.submit"])
+        let on = NSPredicate { _, _ in (toggle.value as? String) == "1" }
+        wait(for: [XCTNSPredicateExpectation(predicate: on, object: nil)], timeout: 20)
+        XCTAssertFalse(app.secureTextFields["confirm.password"].exists)
+        goBack(app)
+        tap(app.buttons["settings.done"])
+
+        // Lock: the lock screen offers Face ID and the (fake) prompt opens the vault at once; if the
+        // scene was not yet active for the auto-prompt, the button does.
+        tap(isUnlocked(app))
+        let button = app.buttons["lock.biometric"]
+        if button.waitForExistence(timeout: 3) {
+            XCTAssertTrue(button.label.contains("Face ID"))
+            if button.exists && button.isHittable { button.tap() }
+        }
+        XCTAssertTrue(isUnlocked(app).waitForExistence(timeout: 15), "unlocked by the biometric")
+        XCTAssertFalse(app.staticTexts["lock.title"].exists)
+
+        // The password was never typed, so this is a biometric (vault-only) session: Settings says so.
+        tap(app.buttons["toolbar.settings"])
+        tap(any(app, "settings.security"))
+        XCTAssertTrue(any(app, "settings.biometric.vaultOnly").waitForExistence(timeout: 10))
+    }
+
     func testAddLoginWithGeneratorThenRevealCopySearchEditAndDelete() throws {
         let app = try launch()
         try reachTheVault(app)

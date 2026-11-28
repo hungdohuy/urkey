@@ -9,6 +9,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>UrKey uses Face ID to unlock your vault instead of typing your master password. Your master password is still needed after a restart and every 14 days.</string>
 	<key>URKEY_API_ORIGIN</key>
 	<string>$(URKEY_API_ORIGIN)</string>
 	<key>URKEY_KEYCHAIN_GROUP</key>
