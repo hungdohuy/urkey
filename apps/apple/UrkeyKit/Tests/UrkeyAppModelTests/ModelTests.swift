@@ -466,3 +466,22 @@ import Testing
     await model.revoke(model.devices[0])   // this device: refused
     #expect(h.session.count("revokeDevice:DEV") == 0)
 }
+
+/// A view that mirrors the open item into its list selection calls `select` again with the item that is
+/// already open; that must not close and reload it (it made the macOS screen flicker after Save).
+@Test @MainActor func selectingTheItemThatIsAlreadyOpenKeepsTheSameDetail() async {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    await h.app.vault?.reload()
+    await h.app.vault?.select("1")
+    let first = h.app.vault?.detail
+    #expect(first?.id == "1")
+    await h.app.vault?.select("1")
+    #expect(h.app.vault?.detail === first, "same model: nothing was closed or reloaded")
+    #expect(h.app.vault?.isOpening == false)
+    await h.app.vault?.select("1")
+    h.app.vault?.closeDetail()
+    #expect(h.app.vault?.detail == nil)
+    await h.app.vault?.select("1")
+    #expect(h.app.vault?.detail?.id == "1", "after it was closed it opens again")
+}

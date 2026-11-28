@@ -215,7 +215,7 @@ struct ItemListView<Header: View>: View {
         #else
         .listStyle(.insetGrouped)
         #endif
-        .onChange(of: selection) { _, id in if let id { Task { await vault.select(id) } } }
+        .onChange(of: selection) { _, id in if let id, id != vault.detail?.id { Task { await vault.select(id) } } }
         #if os(macOS)
         // The window was closed and reopened (menu bar "Open in UrKey"): show the open item as selected.
         .onAppear { selection = vault.detail?.id }
@@ -224,7 +224,10 @@ struct ItemListView<Header: View>: View {
             // On iOS the row stays selected while an edit replaces the open item (clearing it would pop
             // the detail column); the vault view clears it when the user leaves the item.
             #if os(macOS)
-            if id != selection { selection = id }
+            // Mirror the open item into the selection, but ignore the gap while another item is being
+            // opened (detail is nil for a moment); clearing the selection then re-opened it in a loop.
+            if let id { if id != selection { selection = id } }
+            else if !vault.isOpening, vault.editor == nil, selection != nil { selection = nil }
             #else
             if let id, id != selection { selection = id }
             #endif

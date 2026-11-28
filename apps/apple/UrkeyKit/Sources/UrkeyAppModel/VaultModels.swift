@@ -85,7 +85,16 @@ public final class VaultModel {
 
     // MARK: opening items
 
+    /// True while an item is being opened (the old one is closed, the new one is not shown yet), so a view
+    /// that mirrors `detail` into a selection does not treat the gap as "nothing is open".
+    public private(set) var isOpening = false
+
     public func select(_ id: String) async {
+        // Already showing this item: nothing to do (a selection that mirrors the open item would
+        // otherwise re-open it again and again, which made the screen flicker).
+        if detail?.id == id, editor == nil { return }
+        isOpening = true
+        defer { isOpening = false }
         closeDetail()
         editor = nil
         do {
