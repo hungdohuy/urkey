@@ -211,7 +211,7 @@ Emergency Kit / Secret Key (`password_required` → the app asks once and upgrad
 - **AutoFill extension**: `AutoFillUnlockMethod` (`UrkeyAppModel/AutoFillModel.swift`) gains
   `case biometric(BiometricOption)`; `unlockMethods` becomes computed from `AutoFillProviding`
   (new `availableUnlockMethods()` and `unlockWithBiometrics()` on `AutoFillSession`). The sheet shows
-  "Unlock with Face ID" first and auto-prompts once; the password field below is unchanged. The
+  "Unlock with Face ID" first and auto-prompts once (not after the user pressed Lock themselves: the prompt would unlock the vault they just locked, so a manual lock shows the button only); the password field below is unchanged. The
   biometric path does **no Argon2id**, so the memory guard (ios-app.md §6.3) applies to the password
   path only; with biometric unlock the extension needs roughly the core plus UI, which removes the
   main risk behind O-23 for users who enable it (O-23 still measures the password path).

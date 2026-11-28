@@ -254,8 +254,10 @@ public final class AppModel {
     private func enterLocked(_ reason: LockReason?) {
         phase = .locked(reason)
         isVaultOnly = false
-        // The vault key changed elsewhere: the password path rotates the envelope, so no prompt.
-        autoPromptAvailable = reason != .keysChanged
+        // The vault key changed elsewhere: the password path rotates the envelope, so no prompt. After the
+        // user pressed Lock themselves there is none either: a prompt right then would unlock a vault they
+        // just locked (Face ID sees the same face); the biometric button is still there.
+        autoPromptAvailable = reason != .keysChanged && reason != .manual
     }
 
     private func enterUnlocked() async {

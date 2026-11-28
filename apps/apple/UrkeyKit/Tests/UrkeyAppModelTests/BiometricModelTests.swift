@@ -112,6 +112,27 @@ private func unlockedVaultOnly() async -> Harness {
 
 // MARK: auto-prompt (Q-N5-8)
 
+/// Pressing Lock yourself must not bring the biometric prompt straight back: it would unlock the vault you
+/// just locked. The button is still offered.
+@Test @MainActor func aManualLockDoesNotAutoPromptButTheButtonStillWorks() async {
+    let h = await lockedHarness()
+    h.session.queueBiometric(.cancelled)
+    let first = LockModel(app: h.app)
+    await first.appeared()                 // the launch lock prompts (cancelled here)
+    await first.unlockWithBiometrics()     // by hand
+    #expect(h.app.phase == .unlocked)
+
+    h.app.lock(reason: .manual)
+    await h.app.waitForLock()
+    let lock = LockModel(app: h.app)
+    let before = h.session.count("unlockWithBiometrics")
+    await lock.appeared()
+    #expect(h.session.count("unlockWithBiometrics") == before, "no prompt right after the user pressed Lock")
+    #expect(lock.biometricOption != nil && h.app.phase == .locked(.manual))
+    await lock.unlockWithBiometrics()
+    #expect(h.app.phase == .unlocked)
+}
+
 @Test @MainActor func theLockScreenPromptsOncePerLockAndNeverAgainAfterACancel() async {
     let h = await lockedHarness()
     h.session.queueBiometric(.cancelled)
