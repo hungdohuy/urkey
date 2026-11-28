@@ -128,8 +128,10 @@ private struct PasswordPrompt: View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text(title).font(.title3.weight(.semibold))
             Text(explanation).font(.callout).foregroundStyle(.secondary)
-            SecureField("Master password", text: $password).textFieldStyle(.roundedBorder).secretEntry()
-                .accessibilityIdentifier("prompt.password")
+            FieldGroup {
+                SecureField("Master password", text: $password).textFieldStyle(.roundedBorder).secretEntry()
+                    .accessibilityIdentifier("prompt.password")
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -181,9 +183,11 @@ private struct ConfirmPasswordSheet: View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text(title).font(.title3.weight(.semibold)).accessibilityIdentifier("confirm.title")
             Text(explanation).font(.callout).foregroundStyle(.secondary)
-            SecureField("Master password", text: $prompt.password).textFieldStyle(.roundedBorder).secretEntry()
-                .submitsOnReturn { if !prompt.isBusy { Task { await prompt.confirm() } } }
-                .accessibilityIdentifier("confirm.password")
+            FieldGroup {
+                SecureField("Master password", text: $prompt.password).textFieldStyle(.roundedBorder).secretEntry()
+                    .submitsOnReturn { if !prompt.isBusy { Task { await prompt.confirm() } } }
+                    .accessibilityIdentifier("confirm.password")
+            }
             if let error = prompt.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("confirm.error") }
             HStack {
                 Spacer()
@@ -211,9 +215,20 @@ private struct ChangePasswordSheet: View {
             Text("Change master password").font(.title3.weight(.semibold))
             Text("Your items stay as they are; only the key that opens them is re-wrapped. Your other devices learn of it when they next sync.")
                 .font(.callout).foregroundStyle(.secondary)
-            SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder).secretEntry()
-            SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder).secretEntry()
-            SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder).secretEntry()
+            FieldGroup {
+                #if os(macOS)
+                SecureField("Current password", text: $current, prompt: Text("Master password"))
+                    .textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("New password", text: $new, prompt: Text("At least 10 characters"))
+                    .textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("Repeat password", text: $confirmation, prompt: Text("Same password"))
+                    .textFieldStyle(.roundedBorder).secretEntry()
+                #else
+                SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder).secretEntry()
+                #endif
+            }
             if let problem = model.problem { Banner(kind: .error, text: problem.message) }
             if let error = model.error { Banner(kind: .error, text: error.message) }
             if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }

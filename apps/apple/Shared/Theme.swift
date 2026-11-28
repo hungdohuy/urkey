@@ -278,3 +278,37 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS)
+/// The pre-vault screens on the Mac: a centred column of fixed, comfortable width that never stretches
+/// with the window, scrolling when the window is short (macOS HIG: layout, windows). No card behind it.
+struct MacColumn<Content: View>: View {
+    var width: CGFloat = 400
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(width: width)
+                .padding(Theme.space6)
+                .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}
+#endif
+
+/// Labelled fields of a dialog. On the Mac a columns form (label beside a bordered field, as in a
+/// system dialog); on iOS a plain stack of the fields, unchanged.
+struct FieldGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(macOS)
+        Form { content }.formStyle(.columns)
+        #else
+        VStack(alignment: .leading, spacing: Theme.space3) { content }
+        #endif
+    }
+}

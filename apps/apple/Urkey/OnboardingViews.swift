@@ -23,6 +23,20 @@ struct WelcomeView: View {
             .defaultScrollAnchor(.center)
             .scrollBounceBehavior(.basedOnSize)
         default:
+            #if os(macOS)
+            // A centred column, not a grouped list: real bordered fields, no card chrome.
+            MacColumn {
+                VStack(spacing: Theme.space4) {
+                    header(showsTagline: false)
+                    switch model.step {
+                    case .create: CreateAccountForm(model: model)
+                    case .signIn: SignInForm(model: model)
+                    case .recoverKey, .recoverNewPassword: RecoveryForm(model: model)
+                    case .welcome: EmptyView()
+                    }
+                }
+            }
+            #else
             Form {
                 Section { header(showsTagline: false) }.listRowBackground(Color.clear)
                 switch model.step {
@@ -34,6 +48,7 @@ struct WelcomeView: View {
             }
             .formStyle(.grouped)
             .scrollDismissesKeyboardIfAvailable()
+            #endif
         }
     }
 
@@ -146,10 +161,89 @@ private struct FormActions: View {
     }
 }
 
-struct CreateAccountForm: View {
+#if os(macOS)
+/// One pre-vault form step on the Mac (macOS HIG: text fields, forms): a title, a columns `Form` of
+/// labelled bordered fields, helper text in secondary caption, the Advanced disclosure, errors, one
+/// prominent default button and a plain way back. The first field takes focus; Return submits.
+private struct MacFormPage<Fields: View, Notes: View>: View {
     @Bindable var model: OnboardingModel
+    let title: String
+    var warning: String?
+    var showsServer = true
+    let actionTitle: String
+    let actionIdentifier: String
+    let submit: () -> Void
+    let backTitle: String
+    let back: () -> Void
+    @ViewBuilder let fields: Fields
+    @ViewBuilder let notes: Notes
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space4) {
+            Text(title).font(.title3.weight(.semibold)).frame(maxWidth: .infinity)
+            if let warning { Banner(kind: .warning, text: warning) }
+            Form { fields }.formStyle(.columns)
+            VStack(alignment: .leading, spacing: Theme.space1) { notes }
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if showsServer {
+                DisclosureGroup("Advanced") {
+                    VStack(alignment: .leading, spacing: Theme.space1) {
+                        Form {
+                            TextField("Server", text: $model.server, prompt: Text("Default"))
+                                .textFieldStyle(.roundedBorder).plainTextEntry()
+                                .accessibilityIdentifier("form.server")
+                        }
+                        .formStyle(.columns)
+                        Text("Leave the server empty to use the default.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, Theme.space2)
+                }
+            }
+            if let problem = model.problem { Banner(kind: .error, text: problem.message).accessibilityIdentifier("form.problem") }
+            if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("form.error") }
+            VStack(spacing: Theme.space3) {
+                Button(actionTitle, action: submit)
+                    .primaryAction()
+                    .disabled(model.isBusy)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier(actionIdentifier)
+                Button(backTitle, action: back).linkButtonStyle().disabled(model.isBusy)
+            }
+            .padding(.top, Theme.space2)
+        }
+    }
+}
+#endif
+
+struct CreateAccountForm: View {
+    @Bindable var model: OnboardingModel
+    #if os(macOS)
+    @FocusState private var emailFocused: Bool
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+        MacFormPage(
+            model: model, title: "Create your account",
+            actionTitle: model.isBusy ? "Creating your keys…" : "Create account", actionIdentifier: "create.submit",
+            submit: { Task { await model.create() } }, backTitle: "Back", back: { model.go(to: .welcome) }
+        ) {
+            TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
+                .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
+                .focused($emailFocused).accessibilityIdentifier("create.email")
+            SecureField("Master password", text: $model.password, prompt: Text("At least 10 characters"))
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.password")
+            SecureField("Repeat password", text: $model.confirmPassword, prompt: Text("Same password"))
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.confirm")
+            TextField("Device name", text: $model.deviceName)
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.device")
+        } notes: {
+            Text("Your email is used only to sign in. We can't reset your master password: your Recovery Key can.")
+        }
+        .onAppear { emailFocused = true }
+        #else
         Section {
             FieldRow(label: "Email") {
                 TextField("name@example.com", text: $model.email)
@@ -178,13 +272,43 @@ struct CreateAccountForm: View {
             title: model.isBusy ? "Creating your keys…" : "Create account", busy: model.isBusy,
             identifier: "create.submit", submit: { Task { await model.create() } },
             backTitle: "Back", back: { model.go(to: .welcome) })
+        #endif
     }
 }
 
 struct SignInForm: View {
     @Bindable var model: OnboardingModel
+    #if os(macOS)
+    @FocusState private var emailFocused: Bool
+    #endif
 
     var body: some View {
+        #if os(macOS)
+        MacFormPage(
+            model: model, title: "Sign in on this \(DeviceWord.name)",
+            actionTitle: model.isBusy ? "Signing in…" : "Sign in", actionIdentifier: "signin.submit",
+            submit: { Task { await model.signIn() } }, backTitle: "Back", back: { model.go(to: .welcome) }
+        ) {
+            TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
+                .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
+                .focused($emailFocused).accessibilityIdentifier("signin.email")
+            SecureField("Secret Key", text: $model.secretKeyText, prompt: Text("UK1-…"))
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("signin.secretKey")
+            SecureField("Master password", text: $model.password)
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("signin.password")
+            TextField("Device name", text: $model.deviceName)
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("signin.device")
+        } notes: {
+            Text("You need the email, Secret Key and master password from your Emergency Kit.")
+            if !model.secretKeyText.isEmpty {
+                Label(
+                    model.secretKeyLooksValid ? "Secret Key looks right" : "Keep typing: the check character isn't valid yet",
+                    systemImage: model.secretKeyLooksValid ? "checkmark.circle.fill" : "ellipsis.circle")
+                    .foregroundStyle(model.secretKeyLooksValid ? Theme.ok : Color.secondary)
+            }
+        }
+        .onAppear { emailFocused = true }
+        #else
         Section {
             FieldRow(label: "Email") {
                 TextField("name@example.com", text: $model.email)
@@ -221,13 +345,53 @@ struct SignInForm: View {
             title: model.isBusy ? "Signing in…" : "Sign in", busy: model.isBusy,
             identifier: "signin.submit", submit: { Task { await model.signIn() } },
             backTitle: "Back", back: { model.go(to: .welcome) })
+        #endif
     }
 }
 
 struct RecoveryForm: View {
     @Bindable var model: OnboardingModel
+    #if os(macOS)
+    @FocusState private var firstFocused: Bool
+    #endif
 
     var body: some View {
+        #if os(macOS)
+        if model.step == .recoverKey {
+            MacFormPage(
+                model: model, title: "Recover your account",
+                actionTitle: model.isBusy ? "Checking…" : "Continue", actionIdentifier: "recover.continue",
+                submit: { Task { await model.beginRecovery() } }, backTitle: "Back", back: { model.go(to: .welcome) }
+            ) {
+                TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
+                    .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
+                    .focused($firstFocused).accessibilityIdentifier("recover.email")
+                SecureField("Recovery Key", text: $model.recoveryKeyText, prompt: Text("UKR1-…"))
+                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("recover.key")
+            } notes: {
+                Text("Enter your email and the Recovery Key from your Emergency Kit.")
+            }
+            .onAppear { firstFocused = true }
+        } else {
+            MacFormPage(
+                model: model, title: "Choose a new master password",
+                warning: "This signs out all your other devices and replaces your Secret Key and Recovery Key.",
+                showsServer: false,
+                actionTitle: model.isBusy ? "Creating new keys…" : "Replace my keys", actionIdentifier: "recover.finish",
+                submit: { Task { await model.finishRecovery() } },
+                backTitle: "Cancel recovery", back: { Task { await model.cancelRecovery() } }
+            ) {
+                SecureField("New password", text: $model.newPassword, prompt: Text("At least 10 characters"))
+                    .textFieldStyle(.roundedBorder)
+                    .focused($firstFocused).accessibilityIdentifier("recover.newPassword")
+                SecureField("Repeat password", text: $model.confirmNewPassword, prompt: Text("Same password"))
+                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("recover.confirmNewPassword")
+            } notes: {
+                EmptyView()
+            }
+            .onAppear { firstFocused = true }
+        }
+        #else
         if model.step == .recoverKey {
             Section {
                 FieldRow(label: "Email") {
@@ -272,5 +436,6 @@ struct RecoveryForm: View {
                 identifier: "recover.finish", submit: { Task { await model.finishRecovery() } },
                 backTitle: "Cancel recovery", back: { Task { await model.cancelRecovery() } })
         }
+        #endif
     }
 }

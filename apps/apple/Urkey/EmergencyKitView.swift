@@ -18,6 +18,77 @@ struct EmergencyKitView: View {
     #endif
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    #if os(macOS)
+    /// A centred column: the two keys in selectable wells, a save button, the confirmation field and the
+    /// one prominent Continue (macOS HIG: layout, forms).
+    private var macBody: some View {
+        MacColumn(width: 440) {
+            VStack(alignment: .leading, spacing: Theme.space4) {
+                VStack(spacing: Theme.space2) {
+                    Text("Your Emergency Kit").font(.title2.weight(.semibold)).accessibilityIdentifier("kit.title")
+                    Text("Save these two keys somewhere safe, offline. UrKey can't recover them for you, and anyone who has them can open your vault.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                if !model.secretKeyText.isEmpty {
+                    keyWell(
+                        title: "Secret Key", detail: "Needed, with your master password, to sign in on a new device.",
+                        value: model.secretKeyText, identifier: "kit.secretKey")
+                }
+                if !model.recoveryKeyText.isEmpty {
+                    keyWell(
+                        title: "Recovery Key", detail: "Needed if you forget your master password.",
+                        value: model.recoveryKeyText, identifier: "kit.recoveryKey")
+                }
+                HStack {
+                    Button("Save as a text file…") { saveAsText() }.accessibilityIdentifier("kit.save")
+                    if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
+                }
+                Form {
+                    TextField("Confirm", text: $model.confirmationInput, prompt: Text("Last 4 characters"))
+                        .textFieldStyle(.roundedBorder).plainTextEntry()
+                        .accessibilityIdentifier("kit.confirmation")
+                }
+                .formStyle(.columns)
+                Text("Type the last 4 characters of your \(model.confirmsRecoveryKey ? "Recovery" : "Secret") Key to continue.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if model.confirmationWrong { Banner(kind: .error, text: "Those aren't the last 4 characters. Check your saved kit.") }
+                if let error = model.error { Banner(kind: .error, text: error.message) }
+                Button("Continue") { Task { await model.confirm() } }
+                    .primaryAction()
+                    .disabled(model.confirmationInput.isEmpty)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("kit.continue")
+            }
+        }
+    }
+
+    private func keyWell(title: String, detail: String, value: String, identifier: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.space1) {
+            Text(title).font(.headline)
+            Text(value)
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.space3)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radiusS))
+                .accessibilityLabel(title)
+                .accessibilityValue(value)
+                .accessibilityIdentifier(identifier)
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    #endif
+
+    #if os(iOS)
+    private var iosBody: some View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: Theme.space2) {
@@ -80,7 +151,6 @@ struct EmergencyKitView: View {
             .listRowBackground(Color.clear)
         }
         .formStyle(.grouped)
-        #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
         .fileExporter(
             isPresented: $exportingFile, document: KitTextFile(text: kitText), contentType: .plainText,
@@ -88,8 +158,8 @@ struct EmergencyKitView: View {
         ) { result in
             if case .success = result { saved = true }
         }
-        #endif
     }
+    #endif
 
     /// The kit as plain text, for printing or storing offline.
     private var kitText: String {

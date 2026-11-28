@@ -110,6 +110,11 @@ struct BrandHeader: View {
                     .frame(width: markSize * 2.4, height: markSize * 2.4)
                     .blur(radius: markSize * 0.25)
             }
+            // On the Mac the wash must not run under the title below it.
+            #if os(macOS)
+            .padding(.vertical, markSize * 0.7)
+            #else
             .padding(.vertical, markSize * 0.3)
+            #endif
     }
 }
