@@ -85,7 +85,24 @@ trap 'exit 130' INT TERM
 # Node must satisfy package.json "engines" (.npmrc has engine-strict=true). The tightest
 # dependency is the `cf` CLI: ^22.23.0 || ^24.22.0 || ^26.12.0.
 NODE_RANGE="22.23.0+ (Node 22), 24.22.0+ (Node 24) or 26.12.0+ (Node 26)"
+# Version check shared by need_node and the nvm fallback below.
+node_ok() { # 1.2.3
+  local major minor patch
+  IFS=. read -r major minor patch <<<"$1"
+  { ((major == 22)) && ((minor >= 23)); } || { ((major == 24)) && ((minor >= 22)); } || { ((major == 26)) && ((minor >= 12)); }
+}
+# If the Node on PATH is too old but nvm has a good one installed, use it for this run.
+use_nvm_node_if_needed() {
+  local cur d v
+  cur=$(node --version 2>/dev/null | sed 's/^v//' || true)
+  if [[ -n "$cur" ]] && node_ok "$cur"; then return 0; fi
+  for d in $(ls -d "${NVM_DIR:-$HOME/.nvm}"/versions/node/v* 2>/dev/null | sort -V -r); do
+    v=${d##*/v}
+    if node_ok "$v"; then export PATH="$d/bin:$PATH"; warn "using Node $v from nvm for this run"; return 0; fi
+  done
+}
 need_node() {
+  use_nvm_node_if_needed
   have node || die "Node.js is missing. Install Node 22 LTS (see .nvmrc), e.g. 'nvm install' or 'brew install node@22'."
   local v major minor patch
   v=$(node --version | sed 's/^v//')
