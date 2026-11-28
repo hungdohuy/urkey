@@ -163,7 +163,7 @@ private struct FormActions: View {
                 .disabled(busy)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier(identifier)
-            Button(backTitle, action: back).linkButtonStyle().disabled(busy)
+            Button(backTitle, action: back).linkButtonStyle().disabled(busy).accessibilityIdentifier("form.back")
                 .frame(maxWidth: .infinity)
         }
         .listRowBackground(Color.clear)
@@ -219,7 +219,7 @@ private struct MacFormPage<Fields: View, Notes: View>: View {
                     .disabled(model.isBusy)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier(actionIdentifier)
-                Button(backTitle, action: back).linkButtonStyle().disabled(model.isBusy)
+                Button(backTitle, action: back).linkButtonStyle().disabled(model.isBusy).accessibilityIdentifier("form.back")
             }
             .padding(.top, Theme.space2)
         }
