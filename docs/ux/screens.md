@@ -143,7 +143,14 @@ title menu of the Vault tab, not a sidebar.
   if there are changes).
 - Login password field has a generator button (opens §3.11 inline) and a strength hint.
 - "Add one-time password": paste `otpauth://` URI, enter secret manually, or scan a QR image
-  (decoded locally).
+  (decoded locally). Native apps (a sheet from the Login section): one field takes a setup link or a
+  base32 secret (spaces, dashes and case ignored). Mac: choose a QR image file, paste a copied image
+  (⌘V), or drop one on the sheet; no camera or screen capture. iPhone and iPad: scan with the camera
+  (AVFoundation scanner; a denied or missing camera shows a message and the other
+  routes stay), choose from Photos, or paste an image. The image is decoded on the device with Vision and
+  never saved or sent. Once added, the row shows the live code (so it can be checked before saving), the
+  issuer and account, an Advanced disclosure (algorithm, digits, period) and Remove. Invalid input gives
+  one plain message that never repeats the input.
 - "Add field" for custom fields (text, concealed, URL, email).
 - Validation inline (data-model §1.7).
 

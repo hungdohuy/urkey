@@ -210,6 +210,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-28 (r)** — Login editor can add a one-time password (was missing; screens §3.9): paste an otpauth link or base32 secret, QR image from file/clipboard/drop on the Mac, camera scan + Photos + paste on iOS (Vision/AVFoundation, all on-device), live code preview, Advanced settings, Remove. Model + QR decoder unit tests, one macOS and one iOS UI test pass. The real camera is untested: owner checks it on a device (manual-test §8).
 - **2026-11-28 (q)** — Fake demo account seeder: `scripts/dev.sh seed` (API on :8787) / `scripts/apple.sh seed --debug` (own Worker, or `URKEY_SEED_API`) runs `SeedTests.swift` and writes sign-in details + 13 fake items (logins, notes, 3 SSH keys) to git-ignored `target/test-account.txt`. Documented in manual-test.md. Not committed to hand-test in the UI yet.
 - **2026-11-28 (p)** — State illustrations: the owner's catalog (10 full-screen + 9 spot) is cut by `scripts/brand/illustrations.sh --catalog` into 19 `Illustration*` sets (also in the AutoFill extension catalog where used) and wired per `brand.md` §5.1 (offline/update popover on the sync indicator, revoked, kit, all clear, conflict, throttle notice, search start, AutoFill empty, select item, spot states, type-category empties); `Illustration.swift` moved to `Shared/`. Mac render test now 66 images. Owner: check the look (esp. dark appearance).
 

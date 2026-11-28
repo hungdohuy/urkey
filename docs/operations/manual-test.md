@@ -108,6 +108,14 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 - [ ] SSH agent with "Also require Touch ID" on: Allow asks for Touch ID; cancelling it fails the signature.
       Lock the vault (⌘L) during a prompt: the prompt closes and the request fails; `ssh-add -l` then cannot
       reach the agent.
+- [ ] **One-time password in the editor (screens §3.9):** New › Login › Add one-time password. Paste
+      `otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example`: a 6-digit code with
+      "Example · demo@example.test" appears and counts; compare it with `oathtool -b JBSWY3DPEHPK3PXP` (or any
+      authenticator with that secret). Remove, then add by typing the secret as `jbsw y3dp-ehpk 3pxp`. Make a QR image of
+      the link (any QR generator, test secret only), then add it three ways: Choose QR image…, copy the image and Paste
+      QR image (or ⌘V in the sheet), and drag the image file onto the sheet. "Advanced" changes digits, period and
+      algorithm and the code follows. A QR image without a code, or a bad link, shows one plain message. Save; the
+      detail shows the code, and editing the item keeps it. There is no camera or screen capture on the Mac, by design.
 - [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
 - [ ] **Menu bar** (`docs/ux/menu-bar-quick-access.md`): a UrKey glyph is in the menu bar. Check it in a light and a
       dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: unlocked, the
@@ -145,6 +153,14 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
 - [ ] Emergency Kit: Print and Save to Files work; there is no share sheet.
 - [ ] iPad: the vault shows columns; iPhone: a stack. Revoke this device from another one: the screen says
       unsynced changes will be lost (no export on iOS).
+- [ ] **One-time password QR (needs a real iPhone; the simulator has no camera):** make a QR code of
+      `otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example` (test secret only) and show it
+      on another screen. New › Login › Add one-time password › Scan QR code: the first time iOS asks for camera
+      access with "UrKey uses the camera only to scan a one-time-password QR code. Nothing is saved or sent."; pointing at
+      the code fills the code and closes the sheet. Deny the permission (Settings › UrKey › Camera) and scan again: the
+      sheet says access is off and offers Open Settings, and Choose from Photos / paste still work. Also try Choose from
+      Photos (a screenshot of the QR) and Paste QR image. In the simulator, Scan QR code shows "The camera isn't
+      available on this device".
 
 ## 9. Biometric unlock (V1.1 N5; covers R-MAC-3, R-IOS-5, O-24)
 
