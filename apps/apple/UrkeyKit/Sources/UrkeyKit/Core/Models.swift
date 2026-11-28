@@ -18,6 +18,8 @@ public struct ItemSummary: Codable, Sendable, Equatable, Identifiable {
     public var hasTotp: Bool
     public var host: String
     public var updatedAt: String
+    /// Base64 PNG of the item's icon, when it has one (ADR 0026).
+    public var iconPng: String?
 }
 
 /// One item for display. Concealed values are `.null`; the `has_*` flags say whether they exist.
@@ -30,6 +32,8 @@ public struct ItemDetail: Codable, Sendable, Equatable, Identifiable {
     public var tags: [String]?
     public var favorite: Bool?
     public var fields: JSONValue?
+    /// Base64 PNG of the item's icon, when it has one (ADR 0026).
+    public var iconPng: String?
 }
 
 /// One item with every value, for the edit form. Kept as the whole document so keys this client

@@ -476,6 +476,8 @@ struct Harness {
     let idle = FakeIdle()
     let events = FakeLockEvents()
 
+    let icons = FakeIconFetcher()
+
     init(saved: Bool = false, profile: Profile? = nil, identityStore: (any CredentialIdentityStoring)? = nil) {
         data = FakeData()
         session = FakeSession(data: data)
@@ -487,7 +489,7 @@ struct Harness {
         settings = InMemorySettings()
         app = AppModel(
             accounts: accounts, clipboard: ClipboardService(pasteboard: board, clock: clock), tools: FakeTools(),
-            clock: clock, settings: settings, identityStore: identityStore)
+            clock: clock, settings: settings, identityStore: identityStore, iconFetcher: icons)
     }
 
     /// Launches and unlocks a saved account, leaving the app in `.unlocked`.
@@ -576,5 +578,23 @@ extension SSHAgentSetup {
         return SSHAgentSetup(
             policy: SSHConfirmPolicy(settings: settings, prompter: NoPrompt(), presence: NoPresence(), clock: ManualClock()),
             settings: settings, namer: nil, socket: URL(fileURLWithPath: "/tmp/test.sock"))
+    }
+}
+
+
+/// A fetcher that never touches the network: returns a preset result and remembers what it was asked.
+final class FakeIconFetcher: IconFetching, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _result: Result<FetchedIcon, IconFetchError> = .failure(.noIconFound)
+    private var _asked: [String] = []
+    var result: Result<FetchedIcon, IconFetchError> {
+        get { lock.withLock { _result } }
+        set { lock.withLock { _result = newValue } }
+    }
+    var asked: [String] { lock.withLock { _asked } }
+
+    func fetchIcon(forWebsite website: String) async throws -> FetchedIcon {
+        lock.withLock { _asked.append(website) }
+        return try lock.withLock { _result }.get()
     }
 }

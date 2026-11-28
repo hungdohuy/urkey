@@ -451,6 +451,83 @@ public final class ItemEditorModel {
         refreshTotpPreview()
     }
 
+    // MARK: icon (screens.md §3.9, ADR 0026)
+
+    public enum IconState: Sendable, Equatable {
+        case idle
+        case fetching
+        case failed(String)
+    }
+
+    public private(set) var iconState: IconState = .idle
+    public static let iconNoWebsiteMessage = "Enter a website address first."
+    public static let iconNotFoundMessage = "No icon found for this website."
+    public static let iconUnreachableMessage = "Couldn't reach the website."
+    public static let iconTooLargeMessage = "That website's icon is too large."
+    public static let iconNotAnImageMessage = "That file isn't an image UrKey can use."
+
+    /// The item's icon as PNG, if it has one.
+    public var iconPNG: Data? {
+        guard case .object(let icon)? = document["icon"], let text = icon["png"]?.stringValue else { return nil }
+        return Data(base64Encoded: text)
+    }
+    /// Whether the icon was fetched from a site or chosen by the user.
+    public var iconSource: String? { document["icon"]?["source"]?.stringValue }
+    /// "Fetch icon" needs a website that can be fetched.
+    public var canFetchIcon: Bool { IconFetcher.websiteURL(from: url) != nil && iconState != .fetching }
+
+    /// Fetches the icon of the first website. The only network access of the editor, and only when
+    /// the user asks. Changing the website later never refetches.
+    public func fetchIcon() async {
+        guard iconState != .fetching else { return }
+        guard IconFetcher.websiteURL(from: url) != nil else { return iconState = .failed(Self.iconNoWebsiteMessage) }
+        iconState = .fetching
+        do {
+            let icon = try await app.iconFetcher.fetchIcon(forWebsite: url)
+            guard case .object = document else { return }  // discarded meanwhile
+            setIcon(png: icon.png, source: "fetched", from: icon.origin)
+            iconState = .idle
+        } catch let failure as IconFetchError {
+            iconState = .failed(Self.message(for: failure))
+        } catch {
+            iconState = .failed(Self.iconUnreachableMessage)
+        }
+    }
+
+    /// Uses an image the user picked: decoded and normalised on this device. Rejects non-images.
+    @discardableResult
+    public func setCustomIcon(imageData: Data) -> Bool {
+        guard let png = IconNormalizer.normalize(imageData) else {
+            iconState = .failed(Self.iconNotAnImageMessage)
+            return false
+        }
+        setIcon(png: png, source: "custom", from: nil)
+        iconState = .idle
+        return true
+    }
+
+    public func removeIcon() {
+        guard case .object(var doc) = document else { return }
+        doc["icon"] = nil
+        document = .object(doc)
+        iconState = .idle
+    }
+
+    private func setIcon(png: Data, source: String, from origin: String?) {
+        var icon: [String: JSONValue] = ["png": .string(png.base64EncodedString()), "source": .string(source)]
+        if let origin { icon["fetched_from"] = .string(origin) }
+        set("icon", .object(icon))
+    }
+
+    private static func message(for error: IconFetchError) -> String {
+        switch error {
+        case .noWebsite: iconNoWebsiteMessage
+        case .unreachable: iconUnreachableMessage
+        case .noIconFound: iconNotFoundMessage
+        case .tooLarge: iconTooLargeMessage
+        }
+    }
+
     public var isSSHKey: Bool { type == "ssh_key" }
     /// Read-only details of an imported SSH key, for the editor.
     public var sshDetails: (keyType: String, fingerprint: String)? {

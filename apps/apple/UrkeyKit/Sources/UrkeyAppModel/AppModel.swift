@@ -86,6 +86,8 @@ public final class AppModel {
     let tools: any VaultTools
     let clock: any Clock<Duration>
     let settings: any SettingsStore
+    /// Fetches a site's icon, only when the user asks in the login editor (ADR 0026).
+    let iconFetcher: any IconFetching
     /// Quick fill's writer to the system identity store; `nil` where there is none (macOS).
     public private(set) var quickFill: QuickFillCoordinator?
     private(set) var session: (any VaultSessionProviding)?
@@ -114,8 +116,9 @@ public final class AppModel {
     public init(
         accounts: any AccountProviding, clipboard: ClipboardService, tools: any VaultTools = CoreTools(),
         clock: any Clock<Duration> = ContinuousClock(), settings: any SettingsStore = InMemorySettings(),
-        identityStore: (any CredentialIdentityStoring)? = nil
+        identityStore: (any CredentialIdentityStoring)? = nil, iconFetcher: any IconFetching = IconFetcher()
     ) {
+        self.iconFetcher = iconFetcher
         self.accounts = accounts
         self.clipboard = clipboard
         self.tools = tools

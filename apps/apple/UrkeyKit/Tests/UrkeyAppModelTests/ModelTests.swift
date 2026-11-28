@@ -605,3 +605,130 @@ import Testing
     h.app.vault?.closeEditor()
     #expect(editor.document == .null && editor.totpPreview == nil && editor.totpSecret.isEmpty)
 }
+
+
+// MARK: item icon in the editor (screens.md §3.9, ADR 0026)
+
+import CoreGraphics
+import ImageIO
+
+/// A solid-colour image in the given format (test data only).
+private func imageData(width: Int, height: Int, type: String = "public.png", noise: Bool = false) -> Data {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    if noise, let base = context.data {
+        let bytes = base.bindMemory(to: UInt8.self, capacity: context.bytesPerRow * height)
+        for i in 0..<(context.bytesPerRow * height) { bytes[i] = UInt8(truncatingIfNeeded: i &* 2_654_435_761 >> 7) }
+    } else {
+        context.setFillColor(CGColor(red: 0.1, green: 0.5, blue: 0.9, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, type as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+    CGImageDestinationFinalize(destination)
+    return out as Data
+}
+
+private func pngSize(_ data: Data) -> (Int, Int)? {
+    guard let s = CGImageSourceCreateWithData(data as CFData, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
+        let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int
+    else { return nil }
+    return (w, h)
+}
+
+@Test @MainActor func fetchIconStoresTheIconInTheItemAndSavesIt() async throws {
+    let h = await Harness.unlocked()
+    let png = try #require(IconNormalizer.normalize(imageData(width: 120, height: 60)))
+    h.icons.result = .success(FetchedIcon(png: png, origin: "https://example.test"))
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(!editor.canFetchIcon && editor.iconPNG == nil)
+    await editor.fetchIcon()
+    #expect(editor.iconState == .failed(ItemEditorModel.iconNoWebsiteMessage) && h.icons.asked.isEmpty, "no website, no request")
+
+    editor.title = "Example"
+    editor.url = "https://example.test/login"
+    #expect(editor.canFetchIcon)
+    await editor.fetchIcon()
+    #expect(editor.iconState == .idle && editor.iconPNG == png && editor.iconSource == "fetched")
+    #expect(h.icons.asked == ["https://example.test/login"])
+    // Changing the website does not fetch again.
+    editor.url = "https://other.test"
+    #expect(h.icons.asked.count == 1 && editor.iconPNG == png)
+
+    await editor.save()
+    let icon = try #require(h.data.saved.last?.item.document["icon"])
+    #expect(icon["png"]?.stringValue == png.base64EncodedString())
+    #expect(icon["source"]?.stringValue == "fetched" && icon["fetched_from"]?.stringValue == "https://example.test")
+}
+
+@Test @MainActor func aFailedFetchShowsAPlainMessageAndKeepsTheOldIcon() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    editor.url = "https://example.test"
+    #expect(editor.setCustomIcon(imageData: imageData(width: 40, height: 40)))
+    let kept = editor.iconPNG
+    for (failure, message) in [
+        (IconFetchError.noIconFound, ItemEditorModel.iconNotFoundMessage),
+        (.unreachable, ItemEditorModel.iconUnreachableMessage),
+        (.tooLarge, ItemEditorModel.iconTooLargeMessage),
+        (.noWebsite, ItemEditorModel.iconNoWebsiteMessage),
+    ] {
+        h.icons.result = .failure(failure)
+        await editor.fetchIcon()
+        #expect(editor.iconState == .failed(message))
+        #expect(editor.iconPNG == kept)
+        #expect(!message.contains("example.test"))
+    }
+}
+
+@Test @MainActor func aCustomImageIsNormalisedAndNonImagesAreRejected() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(!editor.setCustomIcon(imageData: Data("not an image".utf8)))
+    #expect(editor.iconState == .failed(ItemEditorModel.iconNotAnImageMessage) && editor.iconPNG == nil)
+    // A large, noisy JPEG becomes a small PNG that fits the item format's limit.
+    #expect(editor.setCustomIcon(imageData: imageData(width: 1500, height: 900, type: "public.jpeg", noise: true)))
+    let png = try #require(editor.iconPNG)
+    #expect(png.count <= 24 * 1024 && png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+    let size = try #require(pngSize(png))
+    #expect(size.0 <= 64 && size.1 <= 64 && editor.iconSource == "custom")
+    #expect(editor.document["icon"]?["fetched_from"] == nil)
+    // Too large a source is refused.
+    #expect(!editor.setCustomIcon(imageData: imageData(width: 2100, height: 10)))
+}
+
+@Test @MainActor func removingTheIconDropsItFromTheSavedItemAndAnEditKeepsIt() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let first = try #require(h.app.vault?.editor)
+    first.title = "Mail"
+    #expect(first.setCustomIcon(imageData: imageData(width: 64, height: 64)))
+    await first.save()
+    let saved = try #require(h.data.saved.first?.item.document)
+    #expect(saved["icon"]?["png"]?.stringValue != nil)
+
+    h.data.editDocuments["7"] = saved
+    h.data.items = [summary("7", "Mail")]
+    await h.app.vault?.reload()
+    await h.app.vault?.edit("7")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(editor.iconPNG != nil)
+    editor.title = "Mail 2"
+    await editor.save()
+    #expect(h.data.saved.last?.item.document["icon"] == saved["icon"], "editing keeps the icon")
+
+    h.app.vault?.newItem(type: "login")
+    let second = try #require(h.app.vault?.editor)
+    second.title = "Gone"
+    #expect(second.setCustomIcon(imageData: imageData(width: 64, height: 64)))
+    second.removeIcon()
+    #expect(second.iconPNG == nil && second.iconState == .idle)
+    await second.save()
+    #expect(h.data.saved.last?.item.document["icon"] == nil)
+}
