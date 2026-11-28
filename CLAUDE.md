@@ -166,6 +166,7 @@ scripts/apple.sh app               # build the macOS app, ad-hoc signed (no Appl
 scripts/apple.sh uitest            # app-hosted + UI tests (4 UI tests incl. the SSH agent prompt, ~2 min); needs macOS Developer Mode (`sudo DevToolsSecurity -enable`)
 scripts/apple.sh ios [--debug]    # build the iOS app + AutoFill extension for a simulator and run the app-hosted tests there
 scripts/apple.sh uitest --ios      # the 3 iOS UI tests on an iPhone simulator (~2.5 min), against a local Worker; no screenshots
+scripts/apple.sh shots [mac|ios|all]  # light+dark UI screenshots in target/ui-shots/{mac,ios}/: macOS offscreen render of our own views, iOS simulator screen; test data only (see UI verification)
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume

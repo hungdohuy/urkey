@@ -13,6 +13,10 @@
 #                                      app-hosted tests (Keychain + App Group) on it (docs/architecture/ios-app.md)
 #   scripts/apple.sh uitest [--ios]    the app's UI tests (create → lock → unlock, vault, SSH agent) against a
 #                                      local Worker; --ios runs the 3 iOS UI tests on an iPhone simulator
+#   scripts/apple.sh shots [mac|ios|all]  UI screenshots, light and dark, into target/ui-shots/{mac,ios}/ (cleaned first),
+#                                      test data only. mac = offscreen render of the app's own views (UrkeyTests/
+#                                      ScreenshotTests, no window or screen capture); ios = ScreenshotUITests on an iPhone
+#                                      simulator (simulator screen only). Never a Mac window/desktop capture or video (CLAUDE.md)
 #
 # Output (git-ignored): apps/apple/UrkeyCore/Frameworks/UrkeyFFI.xcframework and
 # apps/apple/UrkeyCore/Sources/UrkeyCore/Generated/urkey_ffi.swift.
@@ -252,6 +256,93 @@ cmd_uitest() {
   if [[ $IOS -eq 1 ]]; then ok "iOS UI tests passed"; else ok "app-hosted tests and UI tests passed"; fi
 }
 
+# UI screenshots for design review (CLAUDE.md, UI verification): only the safe kinds. mac renders the
+# app's own SwiftUI views offscreen (no window or screen capture; the images are written inside the
+# sandboxed test host's container and copied out); ios drives the app on an iPhone simulator and saves
+# the simulator's screen. Test data only; the outputs go to target/ui-shots/ (git-ignored).
+SHOTS="$ROOT/target/ui-shots"
+
+shots_mac() {
+  use_xcode
+  build_if_needed
+  step "macOS offscreen renders (light and dark)"
+  rm -rf "$SHOTS/mac" && mkdir -p "$SHOTS/mac"
+  local log
+  log=$(mktemp)
+  TEST_RUNNER_URKEY_SCREENSHOT_DIR=1 env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+    "-only-testing:UrkeyTests/everyScreenRendersInLightAndDark()" \
+    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" >"$log" 2>&1 || { tail -30 "$log" >&2; rm -f "$log"; die "the render test failed"; }
+  local dir
+  dir=$(grep -o 'screens written to [^"]*' "$log" | head -1 | sed 's/^screens written to //; s/ *$//' || true)
+  rm -f "$log"
+  [[ -n "$dir" && -d "$dir" ]] || die "the render test did not report its output folder"
+  cp "$dir"/*.png "$SHOTS/mac/"
+  ok "$(ls "$SHOTS/mac" | wc -l | tr -d ' ') macOS images in target/ui-shots/mac"
+}
+
+shots_ios() {
+  start_worker
+  build_if_needed
+  local sim result="$ROOT/target/apple/shots-ios.xcresult"
+  sim=$(simulator_id) || die "no iPhone simulator available (Xcode › Settings › Components)"
+  step "iOS simulator screenshots (light and dark)"
+  rm -rf "$SHOTS/ios" "${result%.xcresult}"-*.xcresult && mkdir -p "$SHOTS/ios"
+  # Attachments are kept only for this run (explicit keepAlways in the test); the scheme stays keepNever.
+  # The simulator's appearance is set here, one test per appearance.
+  xcrun simctl boot "$sim" >/dev/null 2>&1 || true
+  xcrun simctl bootstatus "$sim" -b >/dev/null 2>&1 || true
+  local mode
+  for mode in light dark; do
+    xcrun simctl ui "$sim" appearance "$mode"
+    local test
+    [[ $mode == light ]] && test=testLight || test=testDark
+    TEST_RUNNER_URKEY_UITEST_API="http://localhost:$E2E_PORT" TEST_RUNNER_URKEY_SHOTS_DIR="$SHOTS/ios" \
+      env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+      xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+      -only-testing:"UrkeyUITests/ScreenshotUITests/$test" \
+      -destination "id=$sim" -derivedDataPath "$APP_DERIVED_IOS" -resultBundlePath "${result%.xcresult}-$mode.xcresult" 2>&1 \
+      | grep -E 'Test (Case|Suite).*(passed|failed|skipped)|✔ Test|✘ Test|error:|XCTSkip|Executed [0-9]+ test|TEST (SUCCEEDED|FAILED)' \
+      && [[ ${PIPESTATUS[0]} -eq 0 ]] || { xcrun simctl ui "$sim" appearance light >/dev/null 2>&1 || true; die "the iOS screenshot test ($mode) failed"; }
+  done
+  xcrun simctl ui "$sim" appearance light >/dev/null 2>&1 || true
+  # Fallback: the images are also attached to the result bundle; export them if none were written directly.
+  if ! ls "$SHOTS/ios"/*.png >/dev/null 2>&1; then
+    for mode in light dark; do
+      xcrun xcresulttool export attachments --path "${result%.xcresult}-$mode.xcresult" --output-path "$SHOTS/ios" >/dev/null 2>&1 || true
+    done
+  fi
+  ls "$SHOTS/ios"/*.png >/dev/null 2>&1 || die "no iOS images were produced"
+  ok "$(ls "$SHOTS/ios"/*.png | wc -l | tr -d ' ') iOS images in target/ui-shots/ios"
+}
+
+cmd_shots() {
+  case "$SHOTS_WHAT" in
+    mac) shots_mac ;;
+    ios) shots_ios ;;
+    all) shots_mac; shots_ios ;;
+    *) die "usage: apple.sh shots [mac|ios|all] [--debug]" ;;
+  esac
+  cat >"$SHOTS/README.txt" <<EOT
+UI screenshots for design review, made by: scripts/apple.sh shots [mac|ios|all] --debug
+Test data only (made-up accounts, items and kit). Git-ignored (target/).
+
+mac/  Offscreen renders of the macOS app's own SwiftUI views in an AppKit hosting view
+      (apps/apple/UrkeyTests/ScreenshotTests.swift), light and dark: NN-name-light.png / -dark.png.
+      Nothing is captured from the screen: no window, desktop or video capture.
+      Screens: welcome, create, sign in, recovery, Emergency Kit, lock, revoked, vault list,
+      login (TOTP, revealed), note, SSH key, editor, generator, needs attention, settings
+      (General, Security, Devices, Activity, About), with a toast.
+ios/  Screenshots of the iPhone simulator screen (apps/apple/UrkeyUITests/iOS/ScreenshotUITests.swift),
+      light and dark, a fresh account per appearance: NN-name-light.png / -dark.png.
+      Screens: welcome, create, Emergency Kit, empty vault, settings list and pages, editors,
+      generator, item details, toast, vault list, new-item menu, search, lock and lock error.
+      AutoFill cannot be driven and is not captured.
+Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+EOT
+  ok "wrote $SHOTS/README.txt"
+}
+
 # The tests need the xcframework and bindings; build them if they are missing.
 build_if_needed() {
   [[ -d "$XCF" && -f "$GEN/urkey_ffi.swift" ]] || cmd_build
@@ -259,10 +350,12 @@ build_if_needed() {
 
 PROFILE=release
 IOS=0
+SHOTS_WHAT=all
 cmd=${1:-}
 shift || true
 for a in "$@"; do
   case "$a" in
+    mac|ios|all) SHOTS_WHAT=$a ;;
     --debug) PROFILE=debug ;;
     --ios) IOS=1 ;;
     *) die "unknown option: $a" ;;
@@ -275,6 +368,7 @@ case "$cmd" in
   app) cmd_app ;;
   ios) cmd_ios ;;
   uitest) cmd_uitest ;;
+  shots) cmd_shots ;;
   test) cmd_test ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
 esac
