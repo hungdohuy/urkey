@@ -15,6 +15,7 @@ struct ItemEditorView: View {
     @State private var showGenerator = false
     @State private var generator: GeneratorModel
     @State private var showSSHImport = false
+    @State private var showTotpAdd = false
     @Environment(\.popToList) private var popToList
     @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
 
@@ -51,7 +52,9 @@ struct ItemEditorView: View {
             }
 
             switch ItemKind(editor.type) {
-            case .login: loginFields
+            case .login:
+                loginFields
+                TotpEditorSection(editor: editor, adding: $showTotpAdd)
             case .ssh: sshFields
             case .note, .unknown: EmptyView()
             }
@@ -83,6 +86,7 @@ struct ItemEditorView: View {
             }
         }
         .sheet(isPresented: $showSSHImport) { SshImportView(editor: editor) }
+        .sheet(isPresented: $showTotpAdd) { TotpAddSheet(editor: editor) }
     }
 
     /// Fixed strings only: the type name, never decrypted text.

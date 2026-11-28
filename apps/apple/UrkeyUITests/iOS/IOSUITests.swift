@@ -190,6 +190,36 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(any(app, "settings.biometric.vaultOnly").waitForExistence(timeout: 10))
     }
 
+    func testAddAOneTimePasswordFromASetupLinkAndSeeItInTheDetail() throws {
+        let app = try launch()
+        try reachTheVault(app)
+        tap(any(app, "toolbar.new"))
+        tap(app.buttons["Login"].firstMatch)
+        type("Mail", into: app.textFields["editor.title"])
+        dismissKeyboard(app)
+
+        // A made-up secret (test data only), as the service's setup link.
+        let add = app.buttons["editor.totp.add"]
+        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+        tap(add)
+        let field = any(app, "editor.totp.field")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example")
+        tap(app.buttons["editor.totp.submit"])
+
+        let live = any(app, "editor.totp.code")
+        XCTAssertTrue(live.waitForExistence(timeout: 5))
+        XCTAssertEqual((live.value as? String)?.count, 6, "a six-digit code is shown while editing")
+        XCTAssertTrue(app.buttons["editor.totp.remove"].exists)
+        tap(app.buttons["editor.save"])
+
+        let code = any(app, "detail.totp.code")
+        for _ in 0..<4 where !code.exists { app.swipeUp() }
+        XCTAssertTrue(code.waitForExistence(timeout: 10), "the saved item shows its one-time code")
+        XCTAssertEqual((code.value as? String)?.count, 6)
+    }
+
     func testAddLoginWithGeneratorThenRevealCopySearchEditAndDelete() throws {
         let app = try launch()
         try reachTheVault(app)

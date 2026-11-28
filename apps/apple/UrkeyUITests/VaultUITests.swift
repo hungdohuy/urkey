@@ -59,6 +59,33 @@ final class VaultUITests: XCTestCase {
         XCTContext.runActivity(named: name) { _ in }
     }
 
+    func testAddAOneTimePasswordFromASetupLinkAndSeeItInTheDetail() throws {
+        let app = try launch()
+        try reachTheVault(app)
+        app.descendants(matching: .any)["toolbar.new"].firstMatch.click()
+        app.menuItems["Login"].firstMatch.click()
+        type("Mail", into: app.textFields["editor.title"])
+
+        // A made-up secret (test data only), as the service's setup link.
+        app.buttons["editor.totp.add"].click()
+        let field = any(app, "editor.totp.field")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example")
+        app.buttons["editor.totp.submit"].click()
+
+        // The editor shows the live code before saving.
+        let live = any(app, "editor.totp.code")
+        XCTAssertTrue(live.waitForExistence(timeout: 5))
+        XCTAssertEqual((live.value as? String)?.count, 6, "a six-digit code is shown while editing")
+        XCTAssertTrue(app.buttons["editor.totp.remove"].exists)
+        app.buttons["editor.save"].click()
+
+        let code = any(app, "detail.totp.code")
+        XCTAssertTrue(code.waitForExistence(timeout: 10), "the saved item shows its one-time code")
+        XCTAssertEqual((code.value as? String)?.count, 6)
+    }
+
     func testAddLoginWithGeneratorThenRevealCopySearchEditAndDelete() throws {
         let app = try launch()
         try reachTheVault(app)
