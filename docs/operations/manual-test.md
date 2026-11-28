@@ -162,6 +162,17 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
       Photos (a screenshot of the QR) and Paste QR image. In the simulator, Scan QR code shows "The camera isn't
       available on this device".
 
+**Copy countdown Live Activity** (`docs/ux/live-activity.md`; needs a real iPhone, 14 Pro or later for the island):
+- [ ] First copy asks "Allow Live Activities from UrKey?"; Allow. Copy a password: the toast says "Clears in 30 s" and,
+      after you leave the app, the island shows the copy symbol and a countdown; long-press it: "Password copied",
+      "Clears in 0:2x", a ring and **Clear now**. It never shows an item name.
+- [ ] Tap **Clear now**: the island disappears and pasting gives nothing. Copy something else in another app first, then
+      Clear now on a later UrKey copy: your other copy stays.
+- [ ] Copy a one-time code ("One-time code copied") and a generated password ("Password copied").
+- [ ] Lock the phone while it runs: the lock-screen banner has the same text and button. Let it run out: it ends by itself at 0:00.
+- [ ] Copy, then lock the vault (Lock button): the activity ends. A second copy while one runs replaces it (no second activity).
+- [ ] Force-quit the app during a countdown, reopen: no stale activity remains. Turn Live Activities off in Settings, then UrKey: copying works, no island.
+
 ## 9. Biometric unlock (V1.1 N5; covers R-MAC-3, R-IOS-5, O-24)
 
 Needs a **team-signed build** on a Touch ID Mac and a Face ID / Touch ID iPhone (O-18). Test data only. The

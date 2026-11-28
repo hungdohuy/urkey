@@ -5,7 +5,8 @@ Owner request: "improve the UI on the app using the system design (Apple HIG) fo
 app, having a bottom tab bar for the iOS app, with Liquid Glass".
 Related: [`design-principles.md`](design-principles.md), [`brand.md`](brand.md),
 [`screens.md`](screens.md), [`../architecture/ios-app.md`](../architecture/ios-app.md) §5,
-[`../architecture/native-apps.md`](../architecture/native-apps.md).
+[`../architecture/native-apps.md`](../architecture/native-apps.md),
+[`live-activity.md`](live-activity.md) (the iPhone copy countdown).
 
 **HIG source.** The owner chose the Apple design skill `dickwu/apple-design-skill` (MIT), whose
 `references/hig/*.md` pages are Apple's HIG text. Citations below use its format,

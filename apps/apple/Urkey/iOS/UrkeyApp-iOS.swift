@@ -9,7 +9,7 @@ import UrkeyKit
 /// checks it at once, and the device lock locks the vault.
 @main
 struct UrkeyApp: App {
-    @State private var app = AppBootstrap.makeApp()
+    @State private var app = IOSCopyCountdown.install(on: AppBootstrap.makeApp())
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -27,6 +27,7 @@ struct UrkeyApp: App {
                         app.checkAutoLockNow()   // "Immediately" locks here
                     case .active:
                         IOSLockWiring.idle.markForeground()
+                        IOSCopyCountdown.shared?.endIfExpired()
                         app.checkAutoLockNow()   // away longer than the setting: lock before anything shows
                     default:
                         break
