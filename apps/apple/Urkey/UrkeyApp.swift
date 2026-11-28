@@ -13,7 +13,7 @@ struct UrkeyApp: App {
         Window("UrKey", id: "main") {
             RootView(app: app)
                 .environment(app)
-                .frame(minWidth: 520, minHeight: 560)
+                .frame(minWidth: 820, minHeight: 560)
         }
         .defaultSize(width: 1000, height: 680)
         .commands { VaultCommands(app: app) }

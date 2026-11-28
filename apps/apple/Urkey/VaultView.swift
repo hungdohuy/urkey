@@ -60,6 +60,7 @@ struct VaultView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
         } detail: {
             DetailPane(vault: vault)
+                .navigationSplitViewColumnWidth(min: 320, ideal: 420)
         }
         .accessibilityIdentifier("vault.root")
         .focusedSceneValue(\.showAttention, { if !vault.conflicts.isEmpty { showConflicts = true } })

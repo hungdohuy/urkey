@@ -14,7 +14,7 @@ final class ThrottleUITests: XCTestCase {
             throw XCTSkip("set URKEY_UITEST_API (scripts/apple.sh uitest starts a local Worker)")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-UrkeyTestMode", "YES", "-UrkeyAPI", api, "-UrkeyThrottleFree", "2", "-UrkeyThrottleDelay", "3"]
+        app.launchArguments = ["-UrkeyTestMode", "YES", "-UrkeyAPI", api, "-UrkeyThrottleFree", "2", "-UrkeyThrottleDelay", "12"]
         app.launch()
 
         let create = app.buttons["welcome.create"]
@@ -50,6 +50,7 @@ final class ThrottleUITests: XCTestCase {
             app.buttons["lock.unlock"].click()
             sleep(2)   // the (fast test) key derivation
         }
+        // The wait is 12 s: long enough that the checks below, each a slow UI query, see it still running.
         XCTAssertTrue(app.staticTexts["lock.throttle.message"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.secureTextFields["lock.password"].isEnabled)
         XCTAssertFalse(app.buttons["lock.unlock"].isEnabled)
@@ -57,7 +58,7 @@ final class ThrottleUITests: XCTestCase {
         // The wait ends: the field is usable again and the right password unlocks.
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.staticTexts["lock.throttle.message"])
-        waitForExpectations(timeout: 15)
+        waitForExpectations(timeout: 25)
         let again = app.secureTextFields["lock.password"]
         XCTAssertTrue(again.isEnabled)
         again.click()

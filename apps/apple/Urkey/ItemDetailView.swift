@@ -5,7 +5,7 @@ import UrkeyKit
 /// One open item (screens.md §3.8, native-ui-refresh.md §6.3): a grouped form, one section per field.
 /// Concealed values stay hidden until asked for, hide again after 30 seconds and on lock, and copying
 /// never shows them. Every button in a row is `.borderless`, otherwise a tap anywhere in the row would
-/// fire the first button (Reveal next to Copy). Edit and More are in the toolbar. The item's title is
+/// fire the first button (Reveal next to Copy). Edit and More are in the toolbar on iOS and in the header on the Mac. The item's title is
 /// in the form, never in the navigation title (§3.8).
 struct ItemDetailView: View {
     @Environment(ToastCenter.self) private var toast
@@ -45,24 +45,14 @@ struct ItemDetailView: View {
         }
         .formStyle(.grouped)
         .accessibilityIdentifier("detail.root")
+        #if os(iOS)
         .toolbar {
             if let item = detail.item {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Edit") { Task { await vault.edit(detail.id) } }
-                        .disabled(!item.editable)
-                        .accessibilityIdentifier("detail.edit")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
-                    } label: {
-                        Label("More", systemImage: "ellipsis")
-                    }
-                    .accessibilityLabel("More actions")
-                    .accessibilityIdentifier("detail.more")
-                }
+                ToolbarItem(placement: .primaryAction) { editButton(item) }
+                ToolbarItem(placement: .primaryAction) { moreMenu }
             }
         }
+        #endif
         .confirmationDialog("Delete this item?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await vault.delete(detail.id); popToList() } }
         } message: {
@@ -79,7 +69,33 @@ struct ItemDetailView: View {
                 Text(item.title).font(.title2.weight(.semibold)).accessibilityIdentifier("detail.title")
                 Text(ItemKind(item.type).name).font(.subheadline).foregroundStyle(.secondary)
             }
+            #if os(macOS)
+            // On the Mac the actions sit in the header, not the window toolbar: the toolbar already holds
+            // the list commands and search, and the item's own actions overflowed out of reach in a
+            // normal-sized window.
+            Spacer(minLength: Theme.space3)
+            editButton(item)
+            moreMenu
+            #endif
         }
+    }
+
+    private func editButton(_ item: ItemDetail) -> some View {
+        Button("Edit") { Task { await vault.edit(detail.id) } }
+            .disabled(!item.editable)
+            .accessibilityIdentifier("detail.edit")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More actions")
+        .accessibilityIdentifier("detail.more")
     }
 
     // MARK: login
