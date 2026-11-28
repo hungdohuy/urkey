@@ -188,3 +188,28 @@ func keychainFailuresCarryOnlyTheStatus() {
         try store.write(name, SecretBytes(Data([1, 2, 3])))
     }
 }
+
+private let legacyKeychainUsable: Bool = {
+    let store = KeychainSecretStore(service: "dev.urkey.tests.probe.\(UUID().uuidString)", fallbackToLegacyKeychain: true)
+    let name = SecretName.deviceSeed(deviceId: "PROBE")
+    defer { try? store.delete(name) }
+    return (try? store.write(name, SecretBytes(Data([1])))) != nil
+}()
+
+/// A debug build without a team id stores items in the login keychain. A relaunched app (a new store, so
+/// no memory of the earlier fallback) must still find them: the data protection keychain answers "not
+/// found" for them, which once made a signed-in ad-hoc Mac app ask for its Secret Key after every restart.
+@Test(.enabled(if: !keychainUsable && legacyKeychainUsable, "needs a host without a team id but with a login keychain"))
+func aRelaunchedAdHocAppStillFindsItsSecretKey() throws {
+    let service = "dev.urkey.tests.\(UUID().uuidString)"
+    let name = SecretName.accountSecretKey(accountId: "TESTACCOUNT")
+    let first = KeychainSecretStore(service: service, fallbackToLegacyKeychain: true)
+    defer { try? first.delete(name) }
+    try first.write(name, SecretBytes(Data([4, 5, 6])))
+
+    let relaunched = KeychainSecretStore(service: service, fallbackToLegacyKeychain: true)
+    #expect(try relaunched.read(name)?.withData { $0 } == Data([4, 5, 6]))
+    // Without the fallback (a release build) it must not look in the login keychain.
+    let release = KeychainSecretStore(service: service)
+    #expect((try? release.read(name)) == nil)
+}

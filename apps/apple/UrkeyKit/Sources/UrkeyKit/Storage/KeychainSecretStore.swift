@@ -32,7 +32,19 @@ public final class KeychainSecretStore: SecretStore, @unchecked Sendable {
     }
 
     public func read(_ name: SecretName) throws -> SecretBytes? {
-        try withFallback { legacy in
+        // A new process starts in the data protection keychain. Without a team id that keychain answers
+        // "not found" for an item an earlier run stored in the login keychain, so a debug build that may
+        // fall back looks there too (otherwise a relaunched ad-hoc app loses its Secret Key).
+        if let found = try readItem(name) { return found }
+        guard fallbackToLegacyKeychain, !lock.withLock({ useLegacy }) else { return nil }
+        guard let legacyFound = try readItem(name, forceLegacy: true) else { return nil }
+        lock.withLock { useLegacy = true }
+        return legacyFound
+    }
+
+    private func readItem(_ name: SecretName, forceLegacy: Bool = false) throws -> SecretBytes? {
+        try withFallback { legacyMode in
+            let legacy = legacyMode || forceLegacy
             var query = base(name, legacy: legacy)
             query[kSecReturnData as String] = true
             query[kSecMatchLimit as String] = kSecMatchLimitOne

@@ -163,6 +163,7 @@ import Testing
     lock.password = "test-only password"
     await lock.unlock()
     #expect(lock.error == .secretKeyMissing)
+    #expect(lock.needsNewSecretKey, "a lost Secret Key shows the field to enter it again")
 
     lock.secretKeyText = "UK1-FROM-THE-NEW-KIT"
     await lock.submitNewSecretKey()

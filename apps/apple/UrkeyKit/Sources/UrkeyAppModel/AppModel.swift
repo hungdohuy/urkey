@@ -175,7 +175,14 @@ public final class AppModel {
     func unlock(password: SecretBytes) async throws {
         guard let session else { throw UrkeyError.locked }
         await lockTask?.value   // a lock still wiping keys finishes first
-        try await session.unlock(password: password)
+        do {
+            try await session.unlock(password: password)
+        } catch UrkeyError.secretKeyMissing {
+            // This device has lost its Secret Key (for example the Keychain item is gone): the lock screen
+            // must offer the field to enter it again, not only an error nobody can act on.
+            needsNewSecretKey = true
+            throw UrkeyError.secretKeyMissing
+        }
         let profile = await session.profile
         finishSetupNeeded = !profile.kitConfirmed
         needsNewSecretKey = false
