@@ -23,9 +23,10 @@ without UrKey contacting any site on its own and without a third-party favicon s
 - **Letter tile.** A login without an icon shows a generated tile: the first letter or digit of its
   title on a tint chosen by a stable hash of the title. It is display only (computed in the views, never
   stored) and follows title edits. Notes and SSH keys keep their type glyphs.
-- **Menu.** The editor's icon tile is the control: "Fetch from website" / "Refresh from website" (same
-  action; a failed refresh keeps the old icon and shows the message, a success replaces it), "Choose from
-  collection…", "Choose image…", "Remove icon". The manual fetch always works, whatever the setting.
+- **Menu.** The editor's icon tile is the control. It has no fetch button (owner decision 2026-11-29: the
+  site icon is fetched only by itself, ~3 s after the website stops changing; a manual fetch menu item was
+  removed). The menu offers "Choose from collection…", "Choose image…" and "Remove icon". With the Settings
+  switch off nothing is ever fetched.
 - **Built-in collection.** 24 symbols on brand-palette tints, drawn once on the device to a 64 px PNG
   and stored like a custom icon with `source = "builtin"` and `id` (optional, at most 40 characters of
   `[a-z0-9.-]`, validated in `vault-core`). Unknown `source` strings stay accepted. No network.

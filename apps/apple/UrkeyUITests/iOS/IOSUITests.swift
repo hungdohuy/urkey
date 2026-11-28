@@ -220,26 +220,6 @@ final class IOSUITests: XCTestCase {
         XCTAssertEqual((code.value as? String)?.count, 6)
     }
 
-    /// Item icon (ADR 0026): the website is a tiny local server; nothing is fetched until "Fetch from website".
-    func testFetchAnIconFromTheTileMenuSeeItInThePreviewAndTheDetail() throws {
-        let server = try LocalIconServer()
-        try server.start()
-        defer { server.stop() }
-        let app = try launch()
-        try reachTheVault(app)
-        tap(any(app, "toolbar.new"))
-        tap(app.buttons["Login"].firstMatch)
-        type("Local site", into: app.textFields["editor.title"])
-        type(server.pageURL, into: app.textFields["editor.url"])
-        dismissKeyboard(app)
-        for _ in 0..<4 where !app.buttons["editor.icon.button"].isHittable { app.swipeDown() }
-        tap(app.buttons["editor.icon.button"])
-        tap(any(app, "editor.icon.fetch"))
-        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 15), "the icon was requested")
-        tap(app.buttons["editor.save"])
-        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10), "the saved item shows its icon")
-    }
-
     func testTheIconIsFetchedWhileEditingAndTheCollectionAppliesAnIcon() throws {
         let server = try LocalIconServer()
         try server.start()

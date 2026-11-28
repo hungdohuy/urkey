@@ -8,9 +8,9 @@ import UrkeyKit
 
 /// The editor's header for a login (screens.md §3.9, ADR 0026): the 44 pt icon tile is the control.
 /// Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil badge is always there.
-/// Clicking opens a menu: fetch (or refresh) from the website, choose from the built-in collection,
-/// choose an image, remove. Fetching is the only thing here that contacts a site, and only when chosen
-/// (plus the one automatic attempt when a new login is first saved, ADR 0026).
+/// Clicking opens a menu: choose from the built-in collection, choose an image, remove. The site icon is
+/// fetched by itself (ItemEditorModel, about 3 s after the website stops changing), never by a button. The automatic fetch is the only
+/// thing here that contacts a site (ADR 0026).
 struct IconEditorHeader: View {
     @Bindable var editor: ItemEditorModel
     let heading: String
@@ -54,7 +54,7 @@ struct IconEditorHeader: View {
                     .font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("editor.icon.message")
             }
-            Text("Fetching contacts the website you entered, directly. UrKey sends nothing else.")
+            Text("UrKey fetches the site's icon by itself a few seconds after you enter its website, contacting only that website. Turn this off in Settings.")
                 .font(.caption).foregroundStyle(.secondary)
                 .accessibilityIdentifier("editor.icon.caption")
         }
@@ -69,10 +69,6 @@ struct IconEditorHeader: View {
 
     private var menu: some View {
         Menu {
-            Button(editor.iconWasFetched ? "Refresh from website" : "Fetch from website") { Task { await editor.fetchIcon() } }
-                .disabled(!editor.canFetchIcon)
-                .help("Contacts the website you entered, directly. UrKey sends nothing else.")
-                .accessibilityIdentifier("editor.icon.fetch")
             Button("Choose from collection…") { showCollection = true }
                 .accessibilityIdentifier("editor.icon.collection")
             Button("Choose image…") {
@@ -89,7 +85,7 @@ struct IconEditorHeader: View {
             }
         } label: {
             TypeTile(kind: ItemKind(editor.type), size: tileSize, iconPNG: editor.iconBase64, letterTitle: editor.title, identifier: "editor.icon.preview", decorative: false, accessibilityText: "Change icon")
-                .overlay { affordance }
+                .overlay { affordance.accessibilityHidden(true) }
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

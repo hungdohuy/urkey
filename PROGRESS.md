@@ -18,6 +18,26 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
 | Data | **Test data only** until M2. Nothing is deployed. |
 
+## OPEN BUG (2026-11-29): macOS app crashes when Edit opens a saved login that has an icon
+
+Stack overflow (SIGSEGV) in SwiftUI accessibility: `AccessibilityNode.accessibilityLabel() -> labelsToResolve ->
+labelExposedAs -> resolvedRole(forPlatformElement:) -> NSAccessibility valueForAttribute -> accessibilityLabel()` recurses
+~5,600 levels while the UI-test runner (XCTAutomationSupport) snapshots the window. Not fixed. Findings:
+- Reproduces reliably: `URKEY_UITEST_ONLY=UrkeyUITests/IconUITests/testTheIconIsFetchedByItselfSeenInTheDetailAndCanBeRemoved
+  scripts/apple.sh uitest --debug` (app "crashed" in about 33 s; reports in `~/Library/Logs/DiagnosticReports/Urkey-*.ips`).
+- Narrowed: create login + automatic icon fetch + Save + detail view + Lock/unlock do NOT crash (`IconLockUITests` passes).
+  The crash comes when **Edit opens the editor of a saved item that already has an icon** (the next snapshot dies).
+- Pre-restyle (commit 764c589/d81d4ac) the same icon UI tests passed; the crash appeared with the macOS restyle
+  (4093797: `MacItemChrome.swift`, `ItemEditorView.swift`, `IconEditor.swift` header). Suspects: an AppKit-backed control
+  (`Menu` with `.menuStyle(.button)` in `IconEditorHeader`, `TextField` in `EditorTitleField`, the "Add more" button) that has an
+  `.accessibilityLabel` AND child content with its own label/identifier (`TileAccessibility` in `Shared/ItemPresentation.swift`
+  adds `.accessibilityElement().accessibilityLabel(...).accessibilityIdentifier(...)` even when `decorative` is true).
+- Tried without effect: hiding the detail header tile, list row `.ignore` instead of `.combine`, hiding the whole editor tile
+  (the Menu then loses its label: `editor.icon.button` not found). Uncommitted agent edits ("Add more" `.accessibilityElement
+  (children: .ignore)`, title field `.accessibilityLabel`) are in the tree; they did not fix it.
+- Next: bisect `ItemEditorView` (edit mode with an icon) by removing sections; or dump the view tree with a debug
+  accessibility audit; check the macOS 27.2.1 / Xcode 27.1 changes to `Menu` labels.
+
 ## Resume here (next steps, in order)
 
 **V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 and N1 done):
@@ -431,3 +451,9 @@ Newest first. One short entry per session: what changed, where it stopped.
 - **2026-11-26 (a)** — Brief reviewed and adjusted; all design docs and ADRs written; P0
   scaffolding and CI; switched Worker tooling to `cf`; CLI renamed `urk`; crypto design
   approved; P1 crypto core with vectors (native, WASM, Python), fuzz targets and benchmarks.
+- **2026-11-29 (q)** — Mac and iPhone UI work and fixes: the lock screen password field with eye and Touch ID / Face ID
+  icon (no automatic biometric prompt right after a manual Lock; explicit `evaluatePolicy` before the Keychain read);
+  Live Activity copy countdown and a 30 s clipboard clear (O-27); site icons (ADR 0026, O-26) now fetched only by
+  themselves ~3 s after the website stops changing (no fetch button, owner decision), built-in icon collection, letter
+  tiles; demo account seeding (`scripts/dev.sh api|seed`, `apple.sh demo-signin`); Mac item view/editor restyle. OPEN: the
+  macOS Edit-with-icon crash above.

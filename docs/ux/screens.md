@@ -163,8 +163,7 @@ title menu of the Vault tab, not a sidebar.
   one plain message that never repeats the input.
 - **Icon** (login, native apps, ADR 0026): the tile in the editor's title header (44 pt on iOS, 60 pt on the Mac) is the control, when
   creating and when editing. Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil
-  badge is always on it. It opens a menu: "Fetch from website" (disabled without a valid website;
-  "Refresh from website" once the icon was fetched), "Choose from collection…" (a sheet with a grid of 24
+  badge is always on it. It opens a menu (there is no fetch button: the site icon is fetched by itself ~3 s after the website stops changing): "Choose from collection…" (a sheet with a grid of 24
   built-in icons), "Choose image…" (Mac open panel, Photos on iOS), "Remove icon" (only with an icon).
   Under the header: "Fetching contacts the website you entered, directly. UrKey sends nothing else."
   and, after a failure, one plain line ("No icon found for this website.", "Couldn't reach the website.",

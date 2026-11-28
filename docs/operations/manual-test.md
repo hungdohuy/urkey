@@ -223,8 +223,8 @@ automated suites use a fake biometric; these need the real sensor:
       new icon replaces a fetched one, but never a collection or chosen image; re-typing an address already tried
       does not fetch again. A site without an icon leaves the letter tile and shows no message.
 - [ ] Settings › General › "Fetch site icons automatically" off: typing a website fetches nothing.
-      Hover the tile in the editor (Mac): dim and pencil; iPhone: pencil badge. Menu › "Fetch from website" still
-      works with the switch off; after a fetch the item says "Refresh from website" and re-fetching replaces it.
+      Hover the tile in the editor (Mac): dim and pencil; iPhone: pencil badge. There is no fetch button: with the
+      switch off nothing is fetched (choose from the collection or an image instead).
 - [ ] An unreachable address (`https://no-such-site.invalid`): the menu fetch shows "Couldn't reach the website." and
       keeps the current icon.
 - [ ] "Remove icon" in the editor, then retype the website: no automatic fetch brings it back.

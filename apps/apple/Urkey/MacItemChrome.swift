@@ -233,8 +233,9 @@ struct EditorTitleField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Title", text: $title, prompt: Text("Enter a title"))
+        TextField("", text: $title, prompt: Text("Enter a title"))
             .textFieldStyle(.plain)
+            .accessibilityLabel("Title")
             .font(.title2.weight(.semibold))
             .focused($focused)
             .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space3)

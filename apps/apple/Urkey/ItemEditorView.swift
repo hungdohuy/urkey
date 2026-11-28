@@ -278,6 +278,10 @@ extension ItemEditorView {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
+                // One accessibility element with one label: a button whose content mixes symbol images and text,
+                // resolved from its children, sent the label lookup into endless recursion (stack overflow during
+                // an XCUI snapshot, found by IconUITests).
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Add more")
                 .accessibilityValue(moreExpanded ? "Expanded" : "Collapsed")
                 .accessibilityIdentifier("editor.addMore")

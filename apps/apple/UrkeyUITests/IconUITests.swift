@@ -61,47 +61,39 @@ final class IconUITests: XCTestCase {
         if let url { type(url, into: app.textFields["editor.url"]) }
     }
 
-    func testFetchAnIconFromTheMenuSeeItInThePreviewAndTheDetailThenRemoveIt() throws {
+    /// The icon is fetched by itself about 3 s after the website stops changing (no button); Save keeps it,
+    /// Edit shows it, "Remove icon" takes it off again.
+    func testTheIconIsFetchedByItselfSeenInTheDetailAndCanBeRemoved() throws {
         let server = try LocalIconServer()
         try server.start()
         defer { server.stop() }
         let app = try reachTheVault()
 
-        // The tile is the control; without a website "Fetch from website" is disabled.
         newLogin(app, title: "Local site")
         let button = any(app, "editor.icon.button")
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         XCTAssertTrue(button.label == "Change icon" || button.title == "Change icon", "the tile button is labelled Change icon")
         button.click()
-        let fetch = any(app, "editor.icon.fetch")
-        XCTAssertTrue(fetch.waitForExistence(timeout: 5))
-        XCTAssertFalse(fetch.isEnabled, "no website, nothing to fetch")
+        XCTAssertFalse(any(app, "editor.icon.fetch").exists, "there is no fetch button")
+        XCTAssertTrue(any(app, "editor.icon.collection").waitForExistence(timeout: 5))
         XCTAssertFalse(any(app, "editor.icon.remove").exists, "nothing to remove yet")
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(server.requested.isEmpty, "nothing is requested before a website is entered")
 
         type(server.pageURL, into: app.textFields["editor.url"])
-
-        // Fetch from the menu: the tile shows the icon.
-        button.click()
-        XCTAssertTrue(fetch.waitForExistence(timeout: 5))
-        fetch.click()
-        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 15))
+        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 20), "the icon was fetched by itself")
         XCTAssertTrue(iconIsSet(app, wait: 10), "the fetched icon is on the tile")
         XCTAssertEqual(server.requested.first, "/page")
-        XCTAssertTrue(server.requested.contains("/icon.png"))
         XCTAssertTrue(server.requestMethods.allSatisfy { $0 == "GET" })
 
-        // Save: the detail header shows the icon.
         app.buttons["editor.save"].click()
         XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
         XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 5), "the saved item shows its icon")
 
-        // Edit, "Refresh from website" is offered, then remove: the icon is gone from the detail.
         app.buttons["detail.edit"].click()
         let editButton = any(app, "editor.icon.button")
         XCTAssertTrue(editButton.waitForExistence(timeout: 10), "the editor keeps the icon")
         editButton.click()
-        XCTAssertTrue(app.menuItems["Refresh from website"].waitForExistence(timeout: 5))
         any(app, "editor.icon.remove").click()
         XCTAssertFalse(iconIsSet(app, wait: 1), "the icon was removed")
         app.buttons["editor.save"].click()
