@@ -182,6 +182,9 @@ public final class AppModel {
         await enterUnlocked()
     }
 
+    /// Seconds a master-password attempt must still wait (ADR 0025); 0 = allowed.
+    func unlockThrottleSeconds() async -> Int { await session?.unlockThrottleSeconds() ?? 0 }
+
     /// Unlocks with biometrics (the lock screen's button or auto-prompt). The phase changes only on
     /// `.unlocked`; every other outcome leaves the lock screen as it is.
     func unlockWithBiometrics() async throws -> BiometricUnlockOutcome {

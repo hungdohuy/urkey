@@ -20,7 +20,10 @@ enum ExtensionBootstrap {
         return AutoFillSession(
             vault: FileVaultStore(directory: directory), secrets: secrets,
             biometrics: LABiometrics(), biometricKeys: KeychainBiometricKeyStore(accessGroup: keychainGroup),
-            bootTime: SystemBootTime())
+            bootTime: SystemBootTime(),
+            // ADR 0025: the extension writes this one counter file, nothing else, even though its vault
+            // store is read-only. The app reads the same file, so the wait is shared.
+            throttle: UnlockThrottle(store: FileThrottleStore(directory: directory)))
     }
 
     private static func nonEmpty(_ value: Any?) -> String? {

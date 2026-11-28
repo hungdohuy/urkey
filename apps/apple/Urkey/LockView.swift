@@ -48,7 +48,9 @@ struct LockView: View {
                     .textFieldStyle(.roundedBorder).secretEntry()
                     .focused($focus, equals: .password)
                     .submitsOnReturn { if !model.isBusy { Task { await model.unlock() } } }
+                    .disabled(model.throttle.isThrottled)
                     .accessibilityIdentifier("lock.password")
+                ThrottleNotice(countdown: model.throttle, identifier: "lock.throttle.message")
                 if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("lock.error") }
                 unlockButton
                 Button("Forgot your password? Use your Recovery Key") { confirmForgot = true }
@@ -67,6 +69,9 @@ struct LockView: View {
         // would fail there (biometric-unlock.md §5).
         .task(id: scenePhase) { if scenePhase == .active { await model.appeared() } }
         .onAppear { focus = model.needsNewSecretKey ? .secretKey : .password }
+        // The wait ended: the field is usable again.
+        .onChange(of: model.throttle.isThrottled) { _, waiting in if !waiting { focus = .password } }
+        .onDisappear { model.throttle.stop() }
         .confirmationDialog(
             "Remove this account from this \(DeviceWord.name)?", isPresented: $confirmForgot, titleVisibility: .visible
         ) {
@@ -83,13 +88,13 @@ struct LockView: View {
         if model.biometricOption == nil {
             Button(title) { Task { await model.unlock() } }
                 .primaryAction()
-                .disabled(model.isBusy)
+                .disabled(model.isBusy || model.throttle.isThrottled)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("lock.unlock")
         } else {
             Button(title) { Task { await model.unlock() } }
                 .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
-                .disabled(model.isBusy)
+                .disabled(model.isBusy || model.throttle.isThrottled)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("lock.unlock")
         }

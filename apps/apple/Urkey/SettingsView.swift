@@ -186,19 +186,23 @@ private struct ConfirmPasswordSheet: View {
             FieldGroup {
                 SecureField("Master password", text: $prompt.password).textFieldStyle(.roundedBorder).secretEntry()
                     .submitsOnReturn { if !prompt.isBusy { Task { await prompt.confirm() } } }
+                    .disabled(prompt.throttle.isThrottled)
                     .accessibilityIdentifier("confirm.password")
             }
+            ThrottleNotice(countdown: prompt.throttle, identifier: "confirm.throttle.message")
             if let error = prompt.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("confirm.error") }
             HStack {
                 Spacer()
                 Button("Cancel") { onCancel() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("confirm.cancel")
                 Button(prompt.isBusy ? "Checking…" : "Continue") { Task { await prompt.confirm() } }
                     .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
-                    .disabled(prompt.password.isEmpty || prompt.isBusy)
+                    .disabled(prompt.password.isEmpty || prompt.isBusy || prompt.throttle.isThrottled)
                     .accessibilityIdentifier("confirm.submit")
             }
         }
         .padding(Theme.space6).dialogWidth(440)
+        .task { await prompt.throttle.refresh() }
+        .onDisappear { prompt.throttle.stop() }
     }
 }
 

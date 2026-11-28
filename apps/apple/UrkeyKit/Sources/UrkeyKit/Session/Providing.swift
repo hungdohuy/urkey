@@ -35,6 +35,8 @@ public protocol VaultSessionProviding: Sendable {
 
     func unlock(password: SecretBytes) async throws
     func lock() async
+    /// Seconds a master-password attempt must still wait (ADR 0025); 0 = allowed.
+    func unlockThrottleSeconds() async -> Int
 
     // Biometric unlock (R-MAC-3, R-IOS-5, biometric-unlock.md). A biometric session holds the vault
     // key only: key changes, export and device revocation throw `passwordRequired` until
@@ -77,6 +79,7 @@ public protocol VaultSessionProviding: Sendable {
 }
 
 extension VaultSessionProviding {
+    public func unlockThrottleSeconds() async -> Int { 0 }
     public func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { nil }
 }
 

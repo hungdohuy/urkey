@@ -97,4 +97,10 @@ public protocol AutoFillProviding: Sendable {
     func oneTimeCode(_ id: String) async throws -> String
     /// Wipes every key. Safe to call at any time and more than once.
     func lock() async
+    /// Seconds a master-password attempt must still wait (ADR 0025); 0 = allowed.
+    func unlockThrottleSeconds() async -> Int
+}
+
+extension AutoFillProviding {
+    public func unlockThrottleSeconds() async -> Int { 0 }
 }

@@ -96,7 +96,10 @@ struct AutoFillView: View {
                     .secretEntry()
                     .focused($passwordFocused)
                     .submitsOnReturn { Task { await model.unlock() } }
+                    .disabled(model.throttle.isThrottled)
                     .accessibilityIdentifier("autofill.password")
+                ThrottleNotice(countdown: model.throttle, identifier: "autofill.throttle.message")
+                    .listRowBackground(Color.clear)
                 if let error = model.error {
                     Banner(kind: .error, text: error.message).accessibilityIdentifier("autofill.error")
                         .listRowBackground(Color.clear)
@@ -105,7 +108,7 @@ struct AutoFillView: View {
             Section {
                 Button(model.state == .unlocking ? "Unlocking…" : "Unlock") { Task { await model.unlock() } }
                     .modifier(UnlockStyle(prominent: model.biometricKind == nil))
-                    .disabled(model.state == .unlocking)
+                    .disabled(model.state == .unlocking || model.throttle.isThrottled)
                     .accessibilityIdentifier("autofill.unlock")
                     .listRowBackground(Color.clear)
             }

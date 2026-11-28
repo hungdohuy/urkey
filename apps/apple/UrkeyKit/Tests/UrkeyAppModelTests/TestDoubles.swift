@@ -116,6 +116,7 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
         var profile = Profile(accountId: "ACC", email: "alice@example.test", deviceId: "DEV", deviceName: "Mac", apiOrigin: "http://localhost:8787", kitConfirmed: true)
         var unlocked = true
         var unlockError: UrkeyError?
+        var throttleSeconds = 0
         var syncOutcomes: [SyncOutcome] = []
         var pendingOnRevoke = 0
         var passwords: [String] = []
@@ -213,6 +214,13 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
 
     var profile: Profile { get async { profileValue } }
     var isUnlocked: Bool { get async { lock.withLock { state.unlocked } } }
+
+    /// What `unlockThrottleSeconds()` answers (ADR 0025); tests change it as time passes.
+    var throttleSeconds: Int {
+        get { lock.withLock { state.throttleSeconds } }
+        set { lock.withLock { state.throttleSeconds = newValue } }
+    }
+    func unlockThrottleSeconds() async -> Int { throttleSeconds }
 
     func unlock(password: SecretBytes) async throws {
         record("unlock")

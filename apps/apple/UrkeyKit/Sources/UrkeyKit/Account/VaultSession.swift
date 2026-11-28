@@ -46,6 +46,31 @@ public actor VaultSession {
     /// Unlocks with the master password and the Secret Key kept on this device (crypto §7.3). Works
     /// offline. One error for a wrong password and a damaged envelope: `couldNotUnlock`.
     public func unlock(password: SecretBytes) async throws {
+        try await throttledAttempt { try await self.unlockUnthrottled(password: password) }
+    }
+
+    /// Seconds a master-password attempt must still wait (ADR 0025); 0 = allowed.
+    public func unlockThrottleSeconds() async -> Int { await environment.throttle.status().remainingSeconds }
+
+    /// Runs one master-password check under the throttle (ADR 0025): a throttled attempt throws
+    /// `throttled` before any key derivation; a wrong password stays counted; a failure that says
+    /// nothing about the password is refunded; a right one clears the count.
+    func throttledAttempt<T>(_ work: () async throws -> T) async throws -> T {
+        let throttle = environment.throttle
+        let ticket = try await throttle.begin()
+        do {
+            let value = try await work()
+            await throttle.succeed()
+            return value
+        } catch let failure as UrkeyError where failure == .couldNotUnlock {
+            throw failure
+        } catch {
+            await throttle.refund(ticket)
+            throw error
+        }
+    }
+
+    private func unlockUnthrottled(password: SecretBytes) async throws {
         guard !profile.needsSecretKey,
             let secretKey = try environment.secrets.read(.accountSecretKey(accountId: profile.accountId))
         else { throw UrkeyError.secretKeyMissing }
@@ -124,6 +149,7 @@ public actor VaultSession {
         try environment.secrets.delete(.accountSecretKey(accountId: profile.accountId))
         try environment.secrets.delete(.deviceSeed(deviceId: profile.deviceId))
         try environment.vault.deleteAll()
+        await environment.throttle.succeed()   // a new account starts with a clean count
         if let biometricFailure { throw biometricFailure }
     }
 

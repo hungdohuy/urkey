@@ -14,6 +14,8 @@ public enum UrkeyError: Error, Equatable, Sendable {
     case signInFailed
     case network
     case rateLimited
+    /// Too many wrong master passwords (ADR 0025): wait this many seconds. Says nothing about the inputs.
+    case throttled(retryAfterSeconds: Int)
     case updateRequired
     case revoked
     /// The server does not know this device (for example after a server restore): sign in again

@@ -168,6 +168,24 @@ automated suites use a fake biometric; these need the real sensor:
       the login quickly (no Argon2id wait); with biometrics failing the password path still works.
 - [ ] Sign out, revoke this device from another device, start a recovery: afterwards biometric unlock is gone.
 
+## 10. Unlock attempt throttling (V1.1, ADR 0025; proposed)
+
+- [ ] Mac and iPhone: lock the app and type a wrong master password 5 times: each time "Couldn't unlock. Check your
+      master password." After the 5th the message becomes "Too many attempts. Try again in 0:30.", counts down every
+      second, the password field and Unlock are disabled, "Forgot your password?" still works.
+- [ ] Wait it out: the field enables again and takes focus; one more wrong password waits 1:00, then 2:00, 5:00, 15:00,
+      15:00. The right password after a wait unlocks and clears the count (5 free attempts again).
+- [ ] During a wait, quit and reopen the app (and restart the Mac): the countdown continues, it does not start over.
+      Change the clock back while the app runs: the wait is not shortened.
+- [ ] With biometric unlock on, during a wait: Touch ID / Face ID still unlocks; afterwards lock again: the wait is
+      still there (a biometric unlock does not reset it).
+- [ ] iPhone: type wrong passwords in the AutoFill sheet: the app's lock screen shows the same wait and vice versa.
+      No Argon2id pause happens while waiting (the sheet answers at once).
+- [ ] VoiceOver: the remaining time is announced when the wait starts, each minute, at 30 s, 10 s and at the end, not
+      every second.
+- [ ] Settings › export / new Recovery Key in a Face ID session with wrong passwords in the "Master password needed"
+      sheet: the same wait and countdown appear there.
+
 ## When you're done
 
 Stop with Ctrl-C (or `./scripts/dev.sh stop`). Tell Claude which items failed. Passing sections

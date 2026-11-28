@@ -65,6 +65,9 @@ public final class PasswordConfirmModel {
     public private(set) var isDone = false
     public private(set) var isCancelled = false
 
+    /// The wait after too many wrong passwords (ADR 0025).
+    public let throttle: ThrottleCountdown
+
     private unowned let app: AppModel
     private let perform: @MainActor (SecretBytes) async throws -> Void
     private let finished: @MainActor () async -> Void
@@ -75,13 +78,14 @@ public final class PasswordConfirmModel {
         finished: @escaping @MainActor () async -> Void = {}
     ) {
         self.app = app
+        throttle = ThrottleCountdown(clock: app.clock) { [unowned app] in await app.unlockThrottleSeconds() }
         self.purpose = purpose
         self.perform = perform
         self.finished = finished
     }
 
     public func confirm() async {
-        guard !isBusy, !isDone else { return }
+        guard !isBusy, !isDone, !throttle.isThrottled else { return }
         let secret = SecretBytes(utf8: password)
         password = ""
         isBusy = true
@@ -89,8 +93,15 @@ public final class PasswordConfirmModel {
         defer { isBusy = false }
         do {
             try await perform(secret)
+        } catch UrkeyError.throttled(let seconds) {
+            return throttle.start(seconds: seconds)
         } catch let failure as UrkeyError {
-            return error = failure
+            error = failure
+            if failure == .couldNotUnlock {
+                await throttle.refresh()
+                if throttle.isThrottled { error = nil }
+            }
+            return
         } catch {
             return self.error = .invalid("unexpected")
         }
@@ -103,6 +114,7 @@ public final class PasswordConfirmModel {
     public func cancel() {
         password = ""
         isCancelled = true
+        throttle.stop()
     }
 }
 

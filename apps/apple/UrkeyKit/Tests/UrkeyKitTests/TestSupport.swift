@@ -12,13 +12,14 @@ struct Device {
     let vault: InMemoryVaultStore
     let transport: FakeTransport
 
-    init(server: FakeAccountServer, transport custom: FakeTransport? = nil, clock: any Clock<Duration> = ContinuousClock(), platform: String = APIClient.platform) {
+    init(server: FakeAccountServer, transport custom: FakeTransport? = nil, clock: any Clock<Duration> = ContinuousClock(), platform: String = APIClient.platform,
+         throttle: UnlockThrottle = .inMemory()) {
         secrets = InMemorySecretStore()
         vault = InMemoryVaultStore()
         transport = custom ?? server.transport
         environment = UrkeyEnvironment(
             secrets: secrets, vault: vault, transport: transport, clock: clock,
-            apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", platform: platform, fastKDF: true)
+            apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", platform: platform, fastKDF: true, throttle: throttle)
     }
 
     var service: AccountService { AccountService(environment: environment) }

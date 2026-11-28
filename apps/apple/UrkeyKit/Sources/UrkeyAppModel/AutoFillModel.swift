@@ -77,16 +77,22 @@ public final class AutoFillModel {
     /// Why biometrics did not open the vault, when that is worth saying (never after a cancel).
     public private(set) var biometricNotice: BiometricNotice?
     private var autoPrompted = false
+    /// The wait after too many wrong passwords (ADR 0025). Biometric unlock is not affected by it.
+    public let throttle: ThrottleCountdown
 
     public let request: AutoFillRequest
     private let session: any AutoFillProviding
     private weak var completion: (any AutoFillCompletion)?
     private var finished = false
 
-    public init(request: AutoFillRequest, session: any AutoFillProviding, completion: any AutoFillCompletion) {
+    public init(
+        request: AutoFillRequest, session: any AutoFillProviding, completion: any AutoFillCompletion,
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.request = request
         self.session = session
         self.completion = completion
+        throttle = ThrottleCountdown(clock: clock) { await session.unlockThrottleSeconds() }
     }
 
     private var oneTimeCodeOnly: Bool {
@@ -118,6 +124,7 @@ public final class AutoFillModel {
         } else {
             if let kind = await session.biometricOption() { unlockMethods = [.biometric(kind), .password] }
             if !finished { state = .locked }
+            await throttle.refresh()
         }
     }
 
@@ -181,13 +188,20 @@ public final class AutoFillModel {
 
     /// Unlocks with the typed password; the field is emptied first so it never lingers.
     public func unlock() async {
-        guard case .locked = state, !finished else { return }
+        guard case .locked = state, !finished, !throttle.isThrottled else { return }
         let secret = SecretBytes(utf8: password)
         password = ""
         state = .unlocking
         error = nil
         do {
             try await session.unlock(password: secret)
+        } catch UrkeyError.throttled(let seconds) {
+            // Nothing was tried against the password (ADR 0025).
+            if !finished {
+                state = .locked
+                throttle.start(seconds: seconds)
+            }
+            return
         } catch let refusal as AutoFillRefusal {
             await session.lock()
             if !finished { state = .needsApp(refusal) }
@@ -198,6 +212,8 @@ public final class AutoFillModel {
             if !finished {
                 self.error = .couldNotUnlock
                 state = .locked
+                await throttle.refresh()
+                if throttle.isThrottled { self.error = nil }
             }
             return
         }
@@ -318,6 +334,7 @@ public final class AutoFillModel {
     private func finish(_ exit: Exit) async {
         guard !finished else { return }
         finished = true
+        throttle.stop()
         await session.lock()
         password = ""
         query = ""

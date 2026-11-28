@@ -21,6 +21,8 @@ public struct UrkeyEnvironment: Sendable {
     public var biometrics: any BiometricAuthenticating
     public var biometricKeys: any BiometricKeyStore
     public var bootTime: any BootTimeSource
+    /// The wait after wrong master passwords (ADR 0025). The default keeps its counter in memory.
+    public var throttle: UnlockThrottle
 
     public init(
         secrets: any SecretStore,
@@ -34,7 +36,8 @@ public struct UrkeyEnvironment: Sendable {
         fastKDF: Bool = false,
         biometrics: any BiometricAuthenticating = UnavailableBiometrics(),
         biometricKeys: any BiometricKeyStore = UnavailableBiometricKeyStore(),
-        bootTime: any BootTimeSource = SystemBootTime()
+        bootTime: any BootTimeSource = SystemBootTime(),
+        throttle: UnlockThrottle = .inMemory()
     ) {
         self.secrets = secrets
         self.vault = vault
@@ -48,6 +51,7 @@ public struct UrkeyEnvironment: Sendable {
         self.biometrics = biometrics
         self.biometricKeys = biometricKeys
         self.bootTime = bootTime
+        self.throttle = throttle
     }
 
     func api(origin: String? = nil) -> APIClient {

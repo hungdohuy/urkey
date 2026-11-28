@@ -251,9 +251,15 @@ public final class LockModel {
     /// Why biometrics did not open the vault, when that is worth saying (never after a cancel).
     public private(set) var biometricNotice: BiometricNotice?
 
+    /// The wait after too many wrong passwords (ADR 0025). Biometric unlock is not affected by it.
+    public let throttle: ThrottleCountdown
+
     private unowned let app: AppModel
 
-    public init(app: AppModel) { self.app = app }
+    public init(app: AppModel) {
+        self.app = app
+        throttle = ThrottleCountdown(clock: app.clock) { [unowned app] in await app.unlockThrottleSeconds() }
+    }
 
     /// Why the app is locked, for the line under the logo.
     public var reason: LockReason? {
@@ -265,7 +271,7 @@ public final class LockModel {
     public var needsNewSecretKey: Bool { app.needsNewSecretKey }
 
     public func unlock() async {
-        guard !isBusy else { return }
+        guard !isBusy, !throttle.isThrottled else { return }
         let secret = SecretBytes(utf8: password)
         password = ""
         isBusy = true
@@ -273,8 +279,14 @@ public final class LockModel {
         defer { isBusy = false }
         do {
             try await app.unlock(password: secret)
+        } catch UrkeyError.throttled(let seconds) {
+            throttle.start(seconds: seconds)
         } catch let failure as UrkeyError {
             error = failure
+            if failure == .couldNotUnlock {
+                await throttle.refresh()
+                if throttle.isThrottled { error = nil }
+            }
         } catch {
             self.error = .invalid("unexpected")
         }
@@ -295,6 +307,7 @@ public final class LockModel {
     /// vault-key change elsewhere, not when a new Secret Key is needed, and never again after a
     /// cancel (the prompt budget is spent the first time).
     public func appeared() async {
+        await throttle.refresh()
         await refreshBiometrics()
         guard biometricOption != nil, !needsNewSecretKey, reason != .keysChanged, app.consumeAutoPrompt() else { return }
         await unlockWithBiometrics()

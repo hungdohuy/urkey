@@ -9,6 +9,8 @@ import Foundation
 ///   failure; it never creates, replaces or re-seals either.
 /// - Biometric unlock (ADR 0021): reads `BUK` (system prompt) and the wrap, opens a vault-only
 ///   session. No Argon2id and no memory guard on this path; every failure is one outcome.
+/// - Counts master-password attempts in the shared `unlock-throttle.json` (ADR 0025): the second narrow
+///   exception, a counter with no vault data, written through its own `ThrottleStore`, not the vault store.
 /// - Builds a fresh `Core` at each unlock; `lock()` wipes it and drops it. A new request makes a new
 ///   session, so nothing stays unlocked between requests (R-IOS-3).
 public actor AutoFillSession: AutoFillProviding {
@@ -36,6 +38,7 @@ public actor AutoFillSession: AutoFillProviding {
     private let biometrics: any BiometricAuthenticating
     private let biometricKeys: any BiometricKeyStore
     private let bootTime: any BootTimeSource
+    private let throttle: UnlockThrottle
     private var core: CoreActor?
     /// Bumped by every `lock()`. An unlock that was suspended while one ran must not store its core.
     private var lockGeneration = 0
@@ -49,7 +52,8 @@ public actor AutoFillSession: AutoFillProviding {
         now: @escaping @Sendable () -> Date = { Date() },
         biometrics: any BiometricAuthenticating = UnavailableBiometrics(),
         biometricKeys: any BiometricKeyStore = UnavailableBiometricKeyStore(),
-        bootTime: any BootTimeSource = SystemBootTime()
+        bootTime: any BootTimeSource = SystemBootTime(),
+        throttle: UnlockThrottle = .inMemory()
     ) {
         self.store = ReadOnlyVaultStore(vault)
         self.secrets = secrets
@@ -58,6 +62,7 @@ public actor AutoFillSession: AutoFillProviding {
         self.biometrics = biometrics
         self.biometricKeys = biometricKeys
         self.bootTime = bootTime
+        self.throttle = throttle
     }
 
     // MARK: checks (ios-app.md §6.6)
@@ -95,16 +100,23 @@ public actor AutoFillSession: AutoFillProviding {
             let secretKey = (try? secrets.read(.accountSecretKey(accountId: profile.accountId))) ?? nil
         else { throw AutoFillRefusal.notSetUp }
         await lock()
+        // ADR 0025: a throttled attempt stops here, before any key derivation. The attempt is counted
+        // first and cleared on success, so a killed extension does not get a free guess.
+        let ticket = try await throttle.begin()
         let generation = lockGeneration
         let fresh = CoreActor(deviceId: profile.deviceId, store: store)
         do {
-            try await fresh.load(account: accountJSON)
+            do { try await fresh.load(account: accountJSON) } catch {
+                await throttle.refund(ticket)   // nothing was tried against the password
+                throw error
+            }
             try await fresh.unlock(password: password, secretKey: secretKey)
         } catch {
             await fresh.lock()
             // One error whichever input was wrong, or whatever else failed (crypto §10).
             throw UrkeyError.couldNotUnlock
         }
+        await throttle.succeed()
         await afterDerivation?()
         // `lock()` can run while the key derivation is suspended here (the sheet was closed):
         // then this core must not outlive it.
@@ -175,6 +187,8 @@ public actor AutoFillSession: AutoFillProviding {
         core = fresh
         return .unlocked
     }
+
+    public func unlockThrottleSeconds() async -> Int { await throttle.status().remainingSeconds }
 
     public func lock() async {
         lockGeneration += 1

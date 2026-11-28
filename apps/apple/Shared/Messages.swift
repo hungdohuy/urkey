@@ -27,6 +27,7 @@ extension UrkeyError {
         case .passwordRequired: "Enter your master password to continue."
         case .secretKeyMissing: "Enter your new Secret Key to continue."
         case .network: "No connection. Check your internet and try again."
+        case .throttled(let seconds): "Too many attempts. Try again in \(ThrottleCountdown.format(seconds))."
         case .rateLimited: "Too many attempts. Wait a minute and try again."
         case .updateRequired: "This version of UrKey is too old. Update it to continue."
         case .revoked: "This \(DeviceWord.name) was removed from your account."

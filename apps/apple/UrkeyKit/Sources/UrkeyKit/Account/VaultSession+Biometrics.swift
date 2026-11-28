@@ -85,12 +85,15 @@ extension VaultSession {
 
     /// Unlocks the open core again with the password and the Secret Key kept on this device; a wrong
     /// password fails as `couldNotUnlock` and leaves the session as it was.
+    /// A master-password attempt like any other: it is throttled and counted (ADR 0025).
     func verifyPassword(_ password: SecretBytes) async throws {
         guard await core.isUnlocked else { throw UrkeyError.locked }
-        guard let key = try environment.secrets.read(.accountSecretKey(accountId: profile.accountId)) else {
-            throw UrkeyError.secretKeyMissing
+        try await throttledAttempt {
+            guard let key = try environment.secrets.read(.accountSecretKey(accountId: profile.accountId)) else {
+                throw UrkeyError.secretKeyMissing
+            }
+            try await core.unlock(password: password, secretKey: key)
         }
-        try await core.unlock(password: password, secretKey: key)
     }
 
     /// For an operation that takes the password itself: a vault-only session becomes a full one.
