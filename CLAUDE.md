@@ -121,7 +121,7 @@ Dependency direction: `crypto-core` ← `vault-core` ← `sync-core` ← {`clien
 ## Commands
 
 One entry point: **`scripts/dev.sh`** (`setup`, `dev`, `preview`, `test`, `e2e`, `check`, `cli`,
-`stop`, `doctor`). **`scripts/dev.sh check` on the owner's Mac is the normal gate** before a
+`mac`, `stop`, `doctor`). **`scripts/dev.sh check` on the owner's Mac is the normal gate** before a
 commit is reported as tested. CI (`.github/workflows/ci.yml`) runs **only on demand** (owner
 decision, 2026-11-27): `gh workflow run ci.yml --ref <branch> [-f jobs=linux|macos]`, a head commit
 message containing `[ci]`, or a PR labelled `ci`. Its Linux job runs `scripts/dev.sh check`; the
@@ -158,6 +158,7 @@ pnpm --filter api migrate:local  # cf d1 migrations apply <local id> --local
 cargo run -p urkey-cli -- --version   # the `urk` binary
 
 # Apple (macOS only, full Xcode; ADR 0019/0020)
+scripts/dev.sh mac [--fresh]       # start the local API, build the macOS app (debug) and open it, for hand testing
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
 scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit incl. UrkeyAppModel) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources

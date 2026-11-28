@@ -9,6 +9,7 @@
 #   scripts/dev.sh check            everything CI runs: test + deny + audit + builds + reproducibility + e2e
 #   scripts/dev.sh cli -- <args>    run `urk` against the local API with a throwaway profile
 #   scripts/dev.sh apple            macOS only: Swift package tests on macOS + iOS simulator (scripts/apple.sh test)
+#   scripts/dev.sh mac [--fresh] [--no-build]  macOS only: API on :8787, build the macOS app (debug), open it; Ctrl-C stops the API
 #   scripts/dev.sh stop             stop servers left on :8787 / :5173 / :4173
 #   scripts/dev.sh doctor           show which tools are present
 #
@@ -257,6 +258,31 @@ cmd_apple() {
   "$ROOT/scripts/apple.sh" test --debug
 }
 
+cmd_mac() { # [--fresh] [--no-build]
+  [[ "$(uname)" == Darwin ]] || die "the macOS app needs macOS"
+  local fresh="" build=1 a
+  for a in "$@"; do
+    case "$a" in
+      --fresh) fresh="--fresh" ;;
+      --no-build) build=0 ;;
+      *) die "unknown option $a (use --fresh or --no-build)" ;;
+    esac
+  done
+  need_node_modules
+  step "start the API"
+  start_api "$fresh"
+  local app="$ROOT/target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app"
+  if [[ "$build" == 1 || ! -d "$app" ]]; then
+    step "build the macOS app (debug, ad-hoc signed)"
+    "$ROOT/scripts/apple.sh" app --debug
+  fi
+  step "open UrKey"
+  open "$app"
+  ok "UrKey is running against http://localhost:$API_PORT (test data only)"
+  echo "Logs: $LOGS/api.log    Stop the API: Ctrl-C    Fresh data: scripts/dev.sh mac --fresh"
+  wait
+}
+
 cmd_stop() {
   local p
   for p in "$API_PORT" "$WEB_PORT" "$PREVIEW_PORT"; do
@@ -265,7 +291,7 @@ cmd_stop() {
   ok "nothing left listening on :$API_PORT :$WEB_PORT :$PREVIEW_PORT"
 }
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 cmd=${1:-help}
 shift || true
@@ -279,6 +305,7 @@ case "$cmd" in
   apple) cmd_apple ;;
   check) cmd_check ;;
   cli) trap - EXIT; cmd_cli "$@" ;;
+  mac) cmd_mac "$@" ;;
   stop) cmd_stop ;;
   doctor) cmd_doctor ;;
   help | -h | --help) usage ;;
