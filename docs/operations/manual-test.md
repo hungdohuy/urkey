@@ -132,6 +132,28 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
 - [ ] iPad: the vault shows columns; iPhone: a stack. Revoke this device from another one: the screen says
       unsynced changes will be lost (no export on iOS).
 
+## 9. Biometric unlock (V1.1 N5; covers R-MAC-3, R-IOS-5, O-24)
+
+Needs a **team-signed build** on a Touch ID Mac and a Face ID / Touch ID iPhone (O-18). Test data only. The
+automated suites use a fake biometric; these need the real sensor:
+- [ ] Settings › Security › Unlock with Touch ID / Face ID: turning it on asks for the master password (a wrong
+      one does not enable it); lock; the lock screen offers the button and prompts once by itself; a successful
+      scan opens the vault.
+- [ ] Cancel the system prompt: nothing is deleted, the password field works, and the prompt does not repeat on its own.
+- [ ] Too many failed scans (system lockout): the password still unlocks; the setting stays on.
+- [ ] Add or remove a fingerprint / face (enrolment change): the next attempt turns the setting off with the notice
+      and the master password unlocks.
+- [ ] In a biometric session, change the password, Replace Recovery Key and Export: each asks for the master password
+      first ("Enter your master password to continue."); items can still be viewed, edited and synced.
+- [ ] Restart the device, unlock the device with its passcode, then open UrKey: biometric unlock asks for the master
+      password once (boot-time rule) and then works again; **note how often a plain app launch or a clock change
+      causes an unexpected password prompt** (the `kern.boottime` risk R-4 in `biometric-unlock.md`).
+- [ ] Leave it unused for more than 14 days (or set the clock forward): the master password is asked and Touch ID /
+      Face ID is re-armed after the password unlock.
+- [ ] iPhone AutoFill (Safari or an app): the sheet shows "Unlock with Face ID" above the password field; a scan fills
+      the login quickly (no Argon2id wait); with biometrics failing the password path still works.
+- [ ] Sign out, revoke this device from another device, start a recovery: afterwards biometric unlock is gone.
+
 ## When you're done
 
 Stop with Ctrl-C (or `./scripts/dev.sh stop`). Tell Claude which items failed. Passing sections
