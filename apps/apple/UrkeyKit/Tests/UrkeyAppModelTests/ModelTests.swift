@@ -168,7 +168,7 @@ import Testing
     await h.app.vault?.select("1")
     let detail = h.app.vault?.detail
     let receipt = await detail?.copy(.password)
-    #expect(receipt == CopyReceipt(clearsIn: .seconds(90)))
+    #expect(receipt == CopyReceipt(clearsIn: .seconds(30)))
     #expect(h.board.changeCount == 1)
 
     // Everything the models themselves hold, with the dependencies skipped.
@@ -208,7 +208,7 @@ import Testing
     let detail = h.app.vault?.detail
     await detail?.refreshTotp()
     #expect(detail?.totp?.code == "123456")
-    #expect(detail?.copyTotp() == CopyReceipt(clearsIn: .seconds(90)) && h.board.contents == "123456")
+    #expect(detail?.copyTotp() == CopyReceipt(clearsIn: .seconds(30)) && h.board.contents == "123456")
 }
 
 // MARK: the list

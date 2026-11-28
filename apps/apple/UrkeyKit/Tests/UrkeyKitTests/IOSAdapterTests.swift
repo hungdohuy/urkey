@@ -37,7 +37,7 @@ private func makeAutoLock(
 
     idle.markBackground()
     #expect(idle.secondsSinceLastInput() == 0)
-    clock.advance(by: .seconds(30))
+    clock.advance(by: .seconds(90))
     #expect(idle.secondsSinceLastInput() == 90)
     idle.markBackground()   // a repeated mark does not restart the count
     clock.advance(by: .seconds(30))
@@ -220,7 +220,7 @@ private let oldProfileJSON = """
 // MARK: UIPasteboardAdapter (simulator only)
 
 #if os(iOS)
-@Test @MainActor func theIOSPasteboardIsLocalOnlyAndExpiresAfterNinetySeconds() {
+@Test @MainActor func theIOSPasteboardIsLocalOnlyAndExpiresAfterThirtySeconds() {
     let now = Date(timeIntervalSince1970: 1_000_000)
     let options = UIPasteboardAdapter.options(now: now)
     #expect(options[.localOnly] as? Bool == true)

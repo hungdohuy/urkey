@@ -239,7 +239,7 @@ public final class ItemDetailModel {
     @discardableResult
     public func copy(_ field: ConcealedField) async -> CopyReceipt? {
         do {
-            return app.clipboard.copy(try await data.reveal(id, field))
+            return app.copySecret(try await data.reveal(id, field), kind: field.copiedKind)
         } catch let failure as UrkeyError {
             error = failure
             return nil
@@ -255,7 +255,7 @@ public final class ItemDetailModel {
     }
 
     @discardableResult
-    public func copyTotp() -> CopyReceipt? { totp.map { app.clipboard.copy($0.code) } }
+    public func copyTotp() -> CopyReceipt? { totp.map { app.copySecret($0.code, kind: .oneTimeCode) } }
 
     func discard() {
         hide()
@@ -797,6 +797,17 @@ public final class ConflictModel {
             error = failure
         } catch {
             self.error = .invalid("unexpected")
+        }
+    }
+}
+
+
+extension ConcealedField {
+    /// What a lock screen may say about a copy of this field.
+    var copiedKind: CopiedKind {
+        switch self {
+        case .password, .passwordHistory: .password
+        default: .other
         }
     }
 }

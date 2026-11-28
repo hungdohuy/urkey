@@ -118,7 +118,7 @@ struct GeneratorView: View {
     @ViewBuilder private func copyButton(labelled: Bool) -> some View {
         let action = {
             guard let value = model.value else { return }
-            let receipt = app.copyToClipboard(value)
+            let receipt = app.copyToClipboard(value, kind: .password)
             let noun = model.kind == .password ? "Password" : "Passphrase"
             toast.show("\(noun) copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
         }

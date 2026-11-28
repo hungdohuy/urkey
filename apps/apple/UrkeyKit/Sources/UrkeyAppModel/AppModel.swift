@@ -117,6 +117,9 @@ public final class AppModel {
     private var debounced: Task<Void, Never>?
     private var lockTask: Task<Void, Never>?
 
+    /// Shows the copy countdown outside the app (iOS Live Activity); a no-op elsewhere. Set once by the app.
+    public var copyCountdown: any CopyCountdownPresenting = NoCopyCountdown()
+
     /// The macOS menu bar extra's model; set once by the macOS app. `nil` elsewhere.
     public var menuBar: MenuBarModel?
 
@@ -142,6 +145,7 @@ public final class AppModel {
                 return try await session.data.credentialIdentities()
             }
         }
+        clipboard.onFinished = { [weak self] in self?.copyCountdown.end() }
     }
 
     // MARK: launch
@@ -325,6 +329,7 @@ public final class AppModel {
             }
         }
         clipboard.clearIfOwned()
+        copyCountdown.end()
         menuBar?.discard()
         vault?.discard()
         vault = nil
@@ -365,7 +370,24 @@ public final class AppModel {
     /// Copies a value the user can already see (a generated password, a one-time code) to the
     /// clipboard: concealed, cleared after 30 s if unchanged.
     @discardableResult
-    public func copyToClipboard(_ value: String) -> CopyReceipt { clipboard.copy(value) }
+    public func copyToClipboard(_ value: String, kind: CopiedKind = .other) -> CopyReceipt {
+        copySecret(value, kind: kind)
+    }
+
+    /// The one path every secret copy takes: the clipboard service, then the countdown outside the app.
+    /// Only the kind and the delay reach the presenter.
+    @discardableResult
+    func copySecret(_ value: String, kind: CopiedKind) -> CopyReceipt {
+        let receipt = clipboard.copy(value)
+        copyCountdown.start(kind: kind, clearsIn: receipt.clearsIn)
+        return receipt
+    }
+
+    /// "Clear now" from the Live Activity: clears the clipboard if it still holds our copy.
+    public func clearCopiedNow() {
+        clipboard.clearIfOwned()
+        copyCountdown.end()
+    }
 
     /// This device's id, for the Devices screen ("This Mac").
     public func currentDeviceId() async -> String? { await session?.profile.deviceId }

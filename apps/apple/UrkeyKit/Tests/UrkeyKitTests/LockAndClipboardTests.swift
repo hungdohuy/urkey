@@ -175,7 +175,7 @@ private func makeAutoLock(
 
 // MARK: ClipboardService
 
-@Test @MainActor func aCopyIsConcealedAndClearsAfterNinetySecondsIfUnchanged() async throws {
+@Test @MainActor func aCopyIsConcealedAndClearsAfterThirtySecondsIfUnchanged() async throws {
     let board = FakePasteboard(), clock = ManualClock()
     let service = ClipboardService(pasteboard: board, clock: clock)
     let receipt = service.copy("test-only-secret")
@@ -183,7 +183,7 @@ private func makeAutoLock(
     #expect(receipt == CopyReceipt(clearsIn: .seconds(30)))
     #expect(board.contents == "test-only-secret" && board.isConcealed)
 
-    clock.advance(by: .seconds(89))
+    clock.advance(by: .seconds(29))
     await settle()
     #expect(board.contents == "test-only-secret")
     clock.advance(by: .seconds(1))

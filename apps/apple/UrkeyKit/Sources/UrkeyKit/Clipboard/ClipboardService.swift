@@ -34,6 +34,9 @@ public final class ClipboardService {
     private let clearAfter: Duration
     private var ownedChangeCount: Int?
     private var pending: Task<Void, Never>?
+    /// Called when the pending clear is over: the timer ran out (cleared, or left alone because another
+    /// app copied since) or `clearIfOwned()` ran. Not called for a copy that a newer copy replaced.
+    public var onFinished: (@MainActor () -> Void)?
 
     public init(pasteboard: any SystemPasteboard, clock: any Clock<Duration>, clearAfter: Duration = ClipboardService.clearDelay) {
         self.pasteboard = pasteboard
@@ -62,6 +65,7 @@ public final class ClipboardService {
                 ownedChangeCount = nil
                 pending?.cancel()
                 pending = nil
+                onFinished?()
             }
         }
         guard let expected, expected == ownedChangeCount, pasteboard.changeCount == expected else { return }
