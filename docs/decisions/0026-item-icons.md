@@ -9,22 +9,30 @@ List rows show a generic glyph per item type. The owner wants a login to carry a
 without UrKey contacting any site on its own and without a third-party favicon service.
 
 ## Update 2026-11-28 (owner decisions, still Proposed)
-- **Fetch policy.** Supersedes "only on button". The icon is fetched **automatically once** when a *new*
-  login with a valid website is first saved and has no icon yet: never for edits, never over an icon the
-  user chose, never after the user removed the icon in that editing session, and one attempt only (no
-  retry loop). The save never waits for the site: the item is saved first, then the fetch runs in the
-  background and, on success, writes the icon through the normal save path (one extra revision). If the
-  item got an icon meanwhile, or is open in the editor, the late result is dropped. A failure is silent.
-  Settings › General › "Fetch site icons automatically" (on by default) turns the automatic fetch off.
+- **Fetch policy.** Supersedes "only on button" and the later "after the first save". While the user
+  edits a login, when the website field holds a valid URL and has not changed for **3 seconds** (every
+  change restarts the timer), the app makes **one** fetch attempt for that URL and puts the result into
+  the editor's in-memory icon (the tile shows it at once, with a small progress indicator). Nothing is
+  written to the vault by the fetch: Save stores the icon with the item, Cancel discards it. Rules: only
+  with the Settings switch on; never over an icon whose `source` is `custom` or `builtin`, or that the
+  user chose or removed in that session; when editing an existing login only after the website value was
+  changed in that session and only over no icon or a `fetched` one; one attempt per distinct URL value;
+  a result that arrives after the website changed again, or after Save or Cancel, is dropped; a failure
+  is silent (the letter tile stays), while the explicit menu item still shows its message. Settings ›
+  General › "Fetch site icons automatically" (on by default) turns this off.
+- **Letter tile.** A login without an icon shows a generated tile: the first letter or digit of its
+  title on a tint chosen by a stable hash of the title. It is display only (computed in the views, never
+  stored) and follows title edits. Notes and SSH keys keep their type glyphs.
 - **Menu.** The editor's icon tile is the control: "Fetch from website" / "Refresh from website" (same
   action; a failed refresh keeps the old icon and shows the message, a success replaces it), "Choose from
   collection…", "Choose image…", "Remove icon". The manual fetch always works, whatever the setting.
 - **Built-in collection.** 24 symbols on brand-palette tints, drawn once on the device to a 64 px PNG
   and stored like a custom icon with `source = "builtin"` and `id` (optional, at most 40 characters of
   `[a-z0-9.-]`, validated in `vault-core`). Unknown `source` strings stay accepted. No network.
-- **Privacy note.** With the automatic fetch the website learns the user's IP address and the time at
-  the moment a login for that site is created, without a button press at that moment. It learns nothing
-  else. Users who do not want that turn the setting off; the manual button stays explicit.
+- **Privacy note, plainly.** With the automatic fetch the website learns the user's IP address and the
+  time about 3 seconds after they stop typing its address into a login, **even if they then cancel the
+  login or never save it**. It learns nothing else (no title, username, password or other site). Users who
+  do not want that turn the setting off; the manual menu item stays explicit.
 
 ## Decision
 - **Stored in the item.** An optional top-level `icon` object (`png` base64 ≤ 24 KiB, `source`

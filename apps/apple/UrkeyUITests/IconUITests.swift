@@ -80,8 +80,6 @@ final class IconUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         type(server.pageURL, into: app.textFields["editor.url"])
-        XCTAssertFalse(iconIsSet(app, wait: 1), "no icon before it is asked for")
-        XCTAssertTrue(server.requested.isEmpty, "typing a website contacts nothing")
 
         // Fetch from the menu: the tile shows the icon.
         button.click()
@@ -93,12 +91,10 @@ final class IconUITests: XCTestCase {
         XCTAssertTrue(server.requested.contains("/icon.png"))
         XCTAssertTrue(server.requestMethods.allSatisfy { $0 == "GET" })
 
-        // Save: the detail header shows the icon (it was set, so no automatic fetch follows).
-        let before = server.requested.count
+        // Save: the detail header shows the icon.
         app.buttons["editor.save"].click()
         XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
         XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 5), "the saved item shows its icon")
-        XCTAssertEqual(server.requested.count, before, "an icon that is set is not fetched again")
 
         // Edit, "Refresh from website" is offered, then remove: the icon is gone from the detail.
         app.buttons["detail.edit"].click()
@@ -113,17 +109,20 @@ final class IconUITests: XCTestCase {
         XCTAssertFalse(any(app, "detail.icon").exists)
     }
 
-    func testANewLoginGetsItsIconAutomaticallyAfterSaving() throws {
+    func testTheIconAppearsInTheEditorAboutThreeSecondsAfterTypingTheWebsiteAndIsSavedWithTheItem() throws {
         let server = try LocalIconServer()
         try server.start()
         defer { server.stop() }
         let app = try reachTheVault()
         newLogin(app, title: "Auto site", url: server.pageURL)
-        // Save without touching the icon: the save does not wait for the site, the icon arrives after it.
+        // Nothing is pressed: after ~3 s without typing the site is asked once and the tile shows its icon.
+        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 20), "the icon was fetched while editing")
+        XCTAssertTrue(iconIsSet(app, wait: 10), "the editor tile shows it before saving")
+        XCTAssertEqual(server.requested.filter { $0 == "/page" }.count, 1, "exactly one attempt")
         app.buttons["editor.save"].click()
         XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
-        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 20), "the icon was fetched once, automatically")
-        XCTAssertEqual(server.requested.filter { $0 == "/page" }.count, 1, "exactly one attempt")
+        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10), "Save keeps the fetched icon")
+        XCTAssertEqual(server.requested.filter { $0 == "/page" }.count, 1, "saving fetches nothing more")
     }
 
     func testTheCollectionSheetAppliesABuiltInIcon() throws {

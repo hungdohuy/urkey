@@ -204,18 +204,21 @@ automated suites use a fake biometric; these need the real sensor:
 
 ## 11. Item icons (V1.1, ADR 0026; proposed)
 
-- [ ] Mac: new login, website `https://github.com`, Save with no other action: the detail opens at once and a
-      moment later the site's icon appears (header, list row, search results, menu bar popover). It is fetched
-      once; editing and saving the login later does not fetch again.
-- [ ] Settings › General › "Fetch site icons automatically" off: a new login with a website gets no icon by itself.
+- [ ] Mac: new login, title "GitHub", website `https://github.com`: the tile shows a letter ("G") that changes as
+      the title is typed. Stop typing the website: about 3 seconds later a small progress indicator and then the
+      site's icon on the tile; Save: the icon shows in the header, list row, search results and menu bar popover.
+      Cancel instead: nothing is stored. Typing more characters restarts the 3 seconds.
+- [ ] Edit an existing login without touching the website: nothing is fetched. Change the website: after 3 seconds a
+      new icon replaces a fetched one, but never a collection or chosen image; re-typing an address already tried
+      does not fetch again. A site without an icon leaves the letter tile and shows no message.
+- [ ] Settings › General › "Fetch site icons automatically" off: typing a website fetches nothing.
       Hover the tile in the editor (Mac): dim and pencil; iPhone: pencil badge. Menu › "Fetch from website" still
       works with the switch off; after a fetch the item says "Refresh from website" and re-fetching replaces it.
-- [ ] A site without an icon or an unreachable address (`https://no-such-site.invalid`): menu fetch shows "No icon
-      found for this website." / "Couldn't reach the website." and keeps the current icon; the automatic fetch fails
-      silently (no icon, no message) and does not retry.
-- [ ] Create a login, choose "Remove icon" before saving: no automatic fetch follows the save.
-- [ ] Watch with Little Snitch or `nettop`: UrKey contacts the site only after a save of a new login (automatic) or a
-      menu fetch; typing a website, editing, syncing and unlocking contact nothing.
+- [ ] An unreachable address (`https://no-such-site.invalid`): the menu fetch shows "Couldn't reach the website." and
+      keeps the current icon.
+- [ ] "Remove icon" in the editor, then retype the website: no automatic fetch brings it back.
+- [ ] Watch with Little Snitch or `nettop`: UrKey contacts a site only about 3 seconds after you stop typing its
+      address in the editor (even if you cancel) or on a menu fetch; saving, syncing and unlocking contact nothing.
 - [ ] "Choose from collection…": pick several; each becomes the tile and survives Save and a sync. "Choose image…"
       with a large photo, a transparent PNG, a GIF and a text file: the text file is refused with the plain message.
 - [ ] Sync: the icon appears on the other device (iPhone or web, which keeps it unchanged); edit the item on the

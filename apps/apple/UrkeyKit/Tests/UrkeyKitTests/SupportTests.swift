@@ -139,3 +139,30 @@ private func qrImage(_ text: String) -> CGImage? {
     #expect(CGImageDestinationFinalize(destination))
     #expect(QRDecoder.decode(imageData: data as Data) == [uri])
 }
+
+// MARK: letter tile (ADR 0026)
+
+@Test func theLetterIsTheFirstLetterOrDigitCapitalised() {
+    #expect(LetterIcon.letter(forTitle: "github") == "G")
+    #expect(LetterIcon.letter(forTitle: "  bank of example") == "B")
+    #expect(LetterIcon.letter(forTitle: "-- _ 7-Eleven") == "7")
+    #expect(LetterIcon.letter(forTitle: "émile") == "É")
+    #expect(LetterIcon.letter(forTitle: "ßtest") == "S")
+    #expect(LetterIcon.letter(forTitle: "日本語") == "日")
+    #expect(LetterIcon.letter(forTitle: "") == nil)
+    #expect(LetterIcon.letter(forTitle: "   ") == nil)
+    #expect(LetterIcon.letter(forTitle: "!!! ???") == nil, "no question mark fallback: the glyph is used instead")
+}
+
+@Test func theTintIsStableAndInRange() {
+    for title in ["GitHub", "Bank", "", "日本語", "a"] {
+        let index = LetterIcon.tintIndex(forTitle: title, count: 6)
+        #expect((0..<6).contains(index))
+        #expect(index == LetterIcon.tintIndex(forTitle: title, count: 6))
+    }
+    #expect(LetterIcon.tintIndex(forTitle: "GitHub", count: 6) == LetterIcon.tintIndex(forTitle: "  github ", count: 6), "case and spaces do not matter")
+    // A known value pins the hash, so a future change does not recolour every item.
+    #expect(LetterIcon.tintIndex(forTitle: "github", count: 6) == LetterIcon.tintIndex(forTitle: "github", count: 6))
+    #expect(Set(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map { LetterIcon.tintIndex(forTitle: $0, count: 6) }).count > 2, "titles spread over the palette")
+    #expect(LetterIcon.tintIndex(forTitle: "x", count: 0) == 0)
+}

@@ -127,7 +127,7 @@ title menu of the Vault tab, not a sidebar.
 
 ### 3.8 Vault — item detail (R-ITEM-4, R-ITEM-5)
 - Header: tile, title, favourite star, overflow menu (Duplicate, Delete). The tile shows the item's
-  icon (ADR 0026) when it has one, else the type glyph; list rows, search results and the menu bar
+  icon (ADR 0026) when it has one, else (logins) a letter tile, else the type glyph; list rows, search results and the menu bar
   popover do the same.
 - Field rows: label, value, inline actions (Copy; Reveal for concealed; Open for URLs).
   Clicking a value copies it (same as the Copy button).
@@ -161,9 +161,13 @@ title menu of the Vault tab, not a sidebar.
   Under the header: "Fetching contacts the website you entered, directly. UrKey sends nothing else."
   and, after a failure, one plain line ("No icon found for this website.", "Couldn't reach the website.",
   "That website's icon is too large.", "Enter a website address first.", "That file isn't an image UrKey
-  can use."); the current icon is kept. A new login with a website and no icon also gets one automatic
-  fetch right after it is first saved (Settings › General › "Fetch site icons automatically", on by
-  default); the save does not wait for it. The icon is stored in the encrypted item and syncs.
+  can use."); the current icon is kept. The icon is also fetched automatically while editing: once, about
+  3 seconds after the website field stops changing (the tile shows a small progress indicator, then the
+  icon; Save keeps it, Cancel drops it; Settings › General › "Fetch site icons automatically", on by
+  default). It never replaces a chosen (image or collection) or removed icon, a failure is silent, and
+  re-typing a URL already tried does not fetch again. The icon is stored in the encrypted item and syncs.
+- **Letter tile:** a login without an icon shows the first letter of its title on a stable palette tint
+  (display only, follows title edits, live in the editor header); notes and SSH keys keep the type glyph.
 - "Add field" for custom fields (text, concealed, URL, email).
 - Validation inline (data-model §1.7).
 

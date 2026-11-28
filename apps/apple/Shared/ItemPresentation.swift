@@ -73,14 +73,17 @@ enum IconCache {
 struct TypeTile: View {
     let kind: ItemKind
     let iconPNG: String?
+    /// For a login without an icon: its title, whose first letter is drawn instead of the glyph.
+    let letterTitle: String?
     let identifier: String?
     let decorative: Bool
     let accessibilityText: String
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
 
-    init(kind: ItemKind, size: CGFloat = 32, iconPNG: String? = nil, identifier: String? = nil, decorative: Bool = true, accessibilityText: String = "Site icon") {
+    init(kind: ItemKind, size: CGFloat = 32, iconPNG: String? = nil, letterTitle: String? = nil, identifier: String? = nil, decorative: Bool = true, accessibilityText: String = "Site icon") {
         self.kind = kind
         self.iconPNG = iconPNG
+        self.letterTitle = letterTitle
         self.identifier = identifier
         self.decorative = decorative
         self.accessibilityText = accessibilityText
@@ -104,6 +107,12 @@ struct TypeTile: View {
                 .frame(width: size, height: size)
                 .background(Theme.iconBackdrop)
                 .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.iconStroke, lineWidth: 0.5))
+        } else if kind == .login, let letterTitle, let letter = LetterIcon.letter(forTitle: letterTitle) {
+            Text(letter)
+                .font(.system(size: size * 0.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(Theme.typeGlyph)
+                .frame(width: size, height: size)
+                .background(Color.adaptive(ThemeHex.letterTints[LetterIcon.tintIndex(forTitle: letterTitle, count: ThemeHex.letterTints.count)]))
         } else {
             Image(systemName: kind.icon)
                 .font(.system(size: size * 0.5))

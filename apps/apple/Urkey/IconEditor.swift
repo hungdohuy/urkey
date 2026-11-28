@@ -32,11 +32,6 @@ struct IconEditorHeader: View {
                 Text(heading)
                     .font(.title2.weight(.semibold))
                     .accessibilityIdentifier("editor.heading")
-                if isFetching {
-                    ProgressView().controlSize(.small)
-                        .accessibilityIdentifier("editor.icon.progress")
-                        .accessibilityLabel("Fetching icon")
-                }
             }
             if case .failed(let message) = editor.iconState {
                 Label(message, systemImage: "exclamationmark.circle.fill")
@@ -77,7 +72,7 @@ struct IconEditorHeader: View {
                     .accessibilityIdentifier("editor.icon.remove")
             }
         } label: {
-            TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, identifier: "editor.icon.preview", decorative: false, accessibilityText: "Change icon")
+            TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, letterTitle: editor.title, identifier: "editor.icon.preview", decorative: false, accessibilityText: "Change icon")
                 .overlay { affordance }
         }
         .menuStyle(.button)
@@ -93,8 +88,17 @@ struct IconEditorHeader: View {
 
     /// Mac: a dim and a pencil on hover. iOS: a small pencil badge at all times.
     @ViewBuilder private var affordance: some View {
+        if isFetching {
+            ZStack {
+                RoundedRectangle(cornerRadius: 44 * 0.28, style: .continuous).fill(.black.opacity(0.35))
+                ProgressView().controlSize(.small).tint(.white)
+            }
+            .frame(width: 44, height: 44)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("editor.icon.progress")
+        }
         #if os(macOS)
-        if hovering {
+        if hovering && !isFetching {
             ZStack {
                 RoundedRectangle(cornerRadius: 44 * 0.28, style: .continuous).fill(.black.opacity(0.45))
                 Image(systemName: "pencil").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)

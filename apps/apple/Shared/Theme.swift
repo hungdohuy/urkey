@@ -41,6 +41,9 @@ enum ThemeHex {
     static let typeSSH = HexPair(light: 0x6A3CC8, dark: 0xB89BFF)
     static let typeUnknown = HexPair(light: 0x6B7795, dark: 0x8D99BE)
     static let typeGlyph = HexPair(light: 0xFFFFFF, dark: 0x03122E)
+    /// The tints of the generated letter tile (ADR 0026), picked by a stable hash of the title. The letter
+    /// is drawn in `typeGlyph`, so each pair is contrast-checked like the type tints (`ThemeContrastTests`).
+    static let letterTints = [typeLogin, typeNote, typeSSH, ok, danger, typeUnknown]
 }
 
 enum Theme {

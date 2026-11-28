@@ -76,7 +76,7 @@ struct GeneralTab: View {
                     .onChange(of: autoIcons) { _, on in model.setAutoFetchIcons(on) }
                     .onAppear { autoIcons = model.autoFetchIcons }
                     .accessibilityIdentifier("settings.icons.auto")
-                Text("When you save a new login that has a website and no icon, UrKey asks that website, directly, for its icon once. You can always fetch or refresh an icon yourself from the icon menu.")
+                Text("While you edit a login, UrKey asks the website you typed, directly, for its icon once, about 3 seconds after you stop typing it (even if you then cancel). You can always fetch or refresh an icon yourself from the icon menu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             #if os(macOS)

@@ -232,7 +232,6 @@ final class IOSUITests: XCTestCase {
         type("Local site", into: app.textFields["editor.title"])
         type(server.pageURL, into: app.textFields["editor.url"])
         dismissKeyboard(app)
-        XCTAssertTrue(server.requested.isEmpty, "typing a website contacts nothing")
         for _ in 0..<4 where !app.buttons["editor.icon.button"].isHittable { app.swipeDown() }
         tap(app.buttons["editor.icon.button"])
         tap(any(app, "editor.icon.fetch"))
@@ -241,7 +240,7 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10), "the saved item shows its icon")
     }
 
-    func testANewLoginGetsItsIconAutomaticallyAndTheCollectionAppliesAnIcon() throws {
+    func testTheIconIsFetchedWhileEditingAndTheCollectionAppliesAnIcon() throws {
         let server = try LocalIconServer()
         try server.start()
         defer { server.stop() }
@@ -252,8 +251,11 @@ final class IOSUITests: XCTestCase {
         type("Auto site", into: app.textFields["editor.title"])
         type(server.pageURL, into: app.textFields["editor.url"])
         dismissKeyboard(app)
+        // About 3 s after the last keystroke the site is asked once; then Save keeps the icon.
+        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 20), "the icon was fetched while editing")
+        Thread.sleep(forTimeInterval: 2)
         tap(app.buttons["editor.save"])
-        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 20), "the icon was fetched automatically")
+        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 20), "Save keeps the fetched icon")
         XCTAssertEqual(server.requested.filter { $0 == "/page" }.count, 1)
 
         // The collection: edit, replace the icon with a built-in one.

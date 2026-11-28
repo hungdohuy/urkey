@@ -37,6 +37,9 @@ let contrastPairs: [Pair] = [
     Pair(name: "glyph on note tint", foreground: ThemeHex.typeGlyph, background: ThemeHex.typeNote, minimum: icon),
     Pair(name: "glyph on SSH tint", foreground: ThemeHex.typeGlyph, background: ThemeHex.typeSSH, minimum: icon),
     Pair(name: "glyph on unknown tint", foreground: ThemeHex.typeGlyph, background: ThemeHex.typeUnknown, minimum: icon),
+    // Letter tiles (ADR 0026): the letter on every tint it can get, in both appearances.
+    Pair(name: "letter on ok tint", foreground: ThemeHex.typeGlyph, background: ThemeHex.ok, minimum: icon),
+    Pair(name: "letter on danger tint", foreground: ThemeHex.typeGlyph, background: ThemeHex.danger, minimum: icon),
     // Type tints as icons on the grouped list background.
     Pair(name: "login tint on surface", foreground: ThemeHex.typeLogin, background: ThemeHex.surface1, minimum: icon),
     // Text on surfaces.

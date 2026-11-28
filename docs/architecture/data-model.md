@@ -132,8 +132,8 @@ Clients append the previous password when it changes; keep the newest 10. Concea
 - `source: "builtin"` icons are rendered on the device from a built-in collection (`id` names the
   symbol); they involve no network.
 - The app contacts a site when the user chooses "Fetch from website" / "Refresh from website" in the
-  editor's icon menu, and once automatically when a new login with a website is first saved without an
-  icon (a Settings switch turns that off; ADR 0026).
+  editor's icon menu, and once automatically about 3 seconds after the user stops typing a website in the
+  editor (a Settings switch turns that off; ADR 0026). The editor holds the result in memory until Save.
 
 ### 1.8 Validation
 

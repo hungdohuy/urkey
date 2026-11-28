@@ -251,7 +251,7 @@ private struct MenuBarRowView: View {
         HStack(spacing: Theme.space2) {
             Button { Task { await model.copyPassword(row.id) } } label: {
                 HStack(spacing: Theme.space3) {
-                    TypeTile(kind: .login, size: 28, iconPNG: row.iconPng)
+                    TypeTile(kind: .login, size: 28, iconPNG: row.iconPng, letterTitle: row.title)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.title).font(.body.weight(.medium)).lineLimit(1)
                         if !row.detail.isEmpty {

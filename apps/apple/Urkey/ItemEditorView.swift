@@ -32,7 +32,7 @@ struct ItemEditorView: View {
                     IconEditorHeader(editor: editor, heading: heading)
                 } else {
                     HStack(spacing: Theme.space3) {
-                        TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64)
+                        TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, letterTitle: editor.title)
                         Text(heading)
                             .font(.title2.weight(.semibold))
                             .accessibilityIdentifier("editor.heading")
