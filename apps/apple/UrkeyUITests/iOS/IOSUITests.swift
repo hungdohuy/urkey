@@ -220,6 +220,30 @@ final class IOSUITests: XCTestCase {
         XCTAssertEqual((code.value as? String)?.count, 6)
     }
 
+    /// Item icon (ADR 0026): the website is a tiny local server; nothing is fetched until "Fetch icon".
+    func testFetchAnIconForALoginSeeItInThePreviewAndTheDetail() throws {
+        let server = try LocalIconServer()
+        try server.start()
+        defer { server.stop() }
+        let app = try launch()
+        try reachTheVault(app)
+        tap(any(app, "toolbar.new"))
+        tap(app.buttons["Login"].firstMatch)
+        type("Local site", into: app.textFields["editor.title"])
+        type(server.pageURL, into: app.textFields["editor.url"])
+        dismissKeyboard(app)
+        XCTAssertTrue(server.requested.isEmpty, "typing a website contacts nothing")
+        let fetch = app.buttons["editor.icon.fetch"]
+        for _ in 0..<4 where !fetch.isHittable { app.swipeUp() }
+        tap(fetch)
+        let preview = any(app, "editor.icon.preview")
+        for _ in 0..<4 where !preview.exists { app.swipeDown() }
+        XCTAssertTrue(preview.waitForExistence(timeout: 15), "the fetched icon is shown")
+        XCTAssertTrue(server.requested.contains("/icon.png"))
+        tap(app.buttons["editor.save"])
+        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10), "the saved item shows its icon")
+    }
+
     func testAddLoginWithGeneratorThenRevealCopySearchEditAndDelete() throws {
         let app = try launch()
         try reachTheVault(app)

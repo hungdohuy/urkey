@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UrkeyKit
 
@@ -42,25 +43,83 @@ enum ItemKind {
     }
 }
 
-/// The coloured tile in front of an item's title. It scales with Dynamic Type; the glyph is white on
-/// the light-mode tints and navy on the dark-mode ones, so it keeps 3:1 or more in both appearances
-/// (`ThemeContrastTests`).
+/// Decoded item icons, shared by every row (list scrolling must not decode a PNG per frame).
+@MainActor
+enum IconCache {
+    private static let cache: NSCache<NSString, CGImageBox> = {
+        let c = NSCache<NSString, CGImageBox>()
+        c.countLimit = 256
+        return c
+    }()
+
+    final class CGImageBox { let image: CGImage?; init(_ image: CGImage?) { self.image = image } }
+
+    static func image(_ base64: String) -> CGImage? {
+        let key = base64 as NSString
+        if let hit = cache.object(forKey: key) { return hit.image }
+        var image: CGImage?
+        if let data = Data(base64Encoded: base64), let source = CGImageSourceCreateWithData(data as CFData, nil) {
+            image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        }
+        cache.setObject(CGImageBox(image), forKey: key)
+        return image
+    }
+}
+
+/// The tile in front of an item's title: its icon when it has one (ADR 0026), else the coloured type
+/// glyph. It scales with Dynamic Type; the glyph is white on the light-mode tints and navy on the
+/// dark-mode ones, so it keeps 3:1 or more in both appearances (`ThemeContrastTests`). The tile is
+/// hidden from accessibility unless an `identifier` is given (UI tests and the editor preview).
 struct TypeTile: View {
     let kind: ItemKind
+    let iconPNG: String?
+    let identifier: String?
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
 
-    init(kind: ItemKind, size: CGFloat = 32) {
+    init(kind: ItemKind, size: CGFloat = 32, iconPNG: String? = nil, identifier: String? = nil) {
         self.kind = kind
+        self.iconPNG = iconPNG
+        self.identifier = identifier
         _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
     }
 
     var body: some View {
-        Image(systemName: kind.icon)
-            .font(.system(size: size * 0.5))
-            .foregroundStyle(Theme.typeGlyph)
+        tile
             .frame(width: size, height: size)
-            .background(kind.tint, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .accessibilityHidden(true)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .modifier(TileAccessibility(identifier: identifier, hasIcon: icon != nil))
+    }
+
+    private var icon: CGImage? { iconPNG.flatMap { IconCache.image($0) } }
+
+    @ViewBuilder private var tile: some View {
+        if let icon {
+            Image(decorative: icon, scale: 1)
+                .resizable().interpolation(.high).scaledToFit()
+                .padding(size * 0.08)
+                .frame(width: size, height: size)
+                .background(Theme.iconBackdrop)
+                .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.iconStroke, lineWidth: 0.5))
+        } else {
+            Image(systemName: kind.icon)
+                .font(.system(size: size * 0.5))
+                .foregroundStyle(Theme.typeGlyph)
+                .frame(width: size, height: size)
+                .background(kind.tint)
+        }
+    }
+}
+
+private struct TileAccessibility: ViewModifier {
+    let identifier: String?
+    let hasIcon: Bool
+
+    func body(content: Content) -> some View {
+        if let identifier, hasIcon {
+            content.accessibilityElement().accessibilityLabel("Site icon").accessibilityIdentifier(identifier)
+        } else {
+            content.accessibilityHidden(true)
+        }
     }
 }
 

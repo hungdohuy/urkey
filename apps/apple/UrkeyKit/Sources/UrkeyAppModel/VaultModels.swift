@@ -471,6 +471,8 @@ public final class ItemEditorModel {
         guard case .object(let icon)? = document["icon"], let text = icon["png"]?.stringValue else { return nil }
         return Data(base64Encoded: text)
     }
+    /// The icon as base64, for display.
+    public var iconBase64: String? { document["icon"]?["png"]?.stringValue }
     /// Whether the icon was fetched from a site or chosen by the user.
     public var iconSource: String? { document["icon"]?["source"]?.stringValue }
     /// "Fetch icon" needs a website that can be fetched.

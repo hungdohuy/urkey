@@ -202,6 +202,21 @@ automated suites use a fake biometric; these need the real sensor:
 - [ ] Settings › export / new Recovery Key in a Face ID session with wrong passwords in the "Master password needed"
       sheet: the same wait and countdown appear there.
 
+## 11. Item icons (V1.1, ADR 0026; proposed)
+
+- [ ] Mac: new login, website `https://github.com`, press "Fetch icon": a spinner, then the site's icon in the
+      preview; Save: the icon shows in the detail header, the list row, search results and the menu bar popover.
+- [ ] A site without an icon (or a made-up address such as `https://no-such-site.invalid`): "No icon found for this
+      website." / "Couldn't reach the website."; the previous icon is kept.
+- [ ] Nothing is fetched by typing or saving a website: watch with Little Snitch or `nettop` that UrKey makes a request
+      only after pressing "Fetch icon" (plus its own sync to your API).
+- [ ] "Choose image…" with a large photo, a transparent PNG, a GIF and a text file: the image becomes a small square
+      icon; the text file is refused with the plain message. "Remove" clears it.
+- [ ] Edit the item and change the website: the icon stays until you press Fetch icon again.
+- [ ] Sync: the icon appears on the other device (iPhone or the web app, which keeps it unchanged) after a sync; edit
+      the item on the web app and the icon is still there.
+- [ ] Dark appearance and large Dynamic Type: icons sit on a white tile with a thin border and are not clipped.
+
 ## Fake demo account (Mac and iOS apps)
 
 A populated test vault without typing anything in: 7 logins (with and without URLs, notes, tags,

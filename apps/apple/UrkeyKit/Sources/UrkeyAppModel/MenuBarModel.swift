@@ -51,6 +51,8 @@ public struct MenuBarRow: Identifiable, Equatable, Sendable {
     public let hasTotp: Bool
     /// The summary has a host, so "Open Website" is worth offering (the URL itself is read on demand).
     public let hasWebsite: Bool
+    /// Base64 PNG of the item's icon, if it has one (ADR 0026).
+    public var iconPng: String?
 }
 
 public enum MenuBarState: Equatable, Sendable {
@@ -241,7 +243,7 @@ public final class MenuBarModel {
     private static func row(_ item: ItemSummary) -> MenuBarRow {
         MenuBarRow(
             id: item.id, title: item.title, detail: item.subtitle.isEmpty ? item.host : item.subtitle,
-            hasTotp: item.hasTotp, hasWebsite: !item.host.isEmpty)
+            hasTotp: item.hasTotp, hasWebsite: !item.host.isEmpty, iconPng: item.iconPng)
     }
 
     public func moveSelection(by step: Int) {

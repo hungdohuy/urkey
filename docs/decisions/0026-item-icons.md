@@ -21,7 +21,8 @@ without UrKey contacting any site on its own and without a third-party favicon s
   redirects that must stay https and must not reach loopback/private/link-local addresses unless the
   original host was one, body caps (256 KB HTML, 512 KB image).
 - **Normalisation.** Images are decoded with ImageIO (single frame, at most 2048 px, SVG skipped),
-  scaled into a 64×64 transparent canvas and re-encoded as PNG (this strips metadata); if over
+  scaled into a 64×64 transparent canvas and re-encoded as PNG (this strips metadata; a multi-image
+  `.ico` uses its largest image, animated formats are refused); if over
   24 KiB, 48 then 32 px.
 - **Custom and remove.** The user can pick their own image (same normaliser) or remove the icon.
 - **Validation** in the Rust core: invalid base64, non-PNG or oversize icons are dropped on save;

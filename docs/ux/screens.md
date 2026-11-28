@@ -126,7 +126,9 @@ title menu of the Vault tab, not a sidebar.
   no-results text ([`brand.md`](brand.md) §5).
 
 ### 3.8 Vault — item detail (R-ITEM-4, R-ITEM-5)
-- Header: tile, title, favourite star, overflow menu (Duplicate, Delete).
+- Header: tile, title, favourite star, overflow menu (Duplicate, Delete). The tile shows the item's
+  icon (ADR 0026) when it has one, else the type glyph; list rows, search results and the menu bar
+  popover do the same.
 - Field rows: label, value, inline actions (Copy; Reveal for concealed; Open for URLs).
   Clicking a value copies it (same as the Copy button).
 - TOTP row: current code grouped `123 456`, countdown ring, copy; turns amber in the last 5 s.
@@ -151,6 +153,14 @@ title menu of the Vault tab, not a sidebar.
   never saved or sent. Once added, the row shows the live code (so it can be checked before saving), the
   issuer and account, an Advanced disclosure (algorithm, digits, period) and Remove. Invalid input gives
   one plain message that never repeats the input.
+- **Icon** section of a login, right under the Login section (ADR 0026, native apps): a 44 pt
+  preview (the icon, or the type glyph), **Fetch icon** (progress while it runs; contacts the website
+  entered, directly, and only when pressed; footer: "Contacts the website you entered, directly, to
+  get its icon. UrKey sends nothing else."), **Choose image…** (Mac open panel, iPhone/iPad Photos) and
+  **Remove** (only with an icon). Failures show one plain line under the buttons ("No icon found for
+  this website.", "Couldn't reach the website.", "That website's icon is too large.", "Enter a website
+  address first.", "That file isn't an image UrKey can use.") and keep the current icon. Changing the
+  website never refetches. The icon is stored in the encrypted item and syncs to every device.
 - "Add field" for custom fields (text, concealed, URL, email).
 - Validation inline (data-model §1.7).
 

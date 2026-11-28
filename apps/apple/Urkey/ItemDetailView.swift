@@ -64,7 +64,7 @@ struct ItemDetailView: View {
 
     private func header(_ item: ItemDetail) -> some View {
         HStack(spacing: Theme.space3) {
-            TypeTile(kind: ItemKind(item.type), size: 44)
+            TypeTile(kind: ItemKind(item.type), size: 44, iconPNG: item.iconPng, identifier: "detail.icon")
             VStack(alignment: .leading) {
                 Text(item.title).font(.title2.weight(.semibold)).accessibilityIdentifier("detail.title")
                 Text(ItemKind(item.type).name).font(.subheadline).foregroundStyle(.secondary)

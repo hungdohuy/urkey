@@ -361,7 +361,7 @@ struct ItemRow: View {
 
     var body: some View {
         HStack(spacing: Theme.space3) {
-            TypeTile(kind: ItemKind(item.type))
+            TypeTile(kind: ItemKind(item.type), iconPNG: item.iconPng)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.body.weight(.medium)).lineLimit(2)
                 if !item.subtitle.isEmpty {

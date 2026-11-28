@@ -65,6 +65,10 @@ enum Theme {
     static let danger = Color.adaptive(ThemeHex.danger)
     static let dangerBackground = Color.adaptive(ThemeHex.dangerBackground)
     static let typeGlyph = Color.adaptive(ThemeHex.typeGlyph)
+    /// Behind an item icon (ADR 0026): white in both appearances, because site icons are drawn for light
+    /// backgrounds and many are transparent.
+    static let iconBackdrop = Color.white
+    static let iconStroke = Color.adaptive(ThemeHex.border)
 
     // Brand (docs/ux/brand.md §3): the logo's gradient and navy. Decoration only, never text.
     static let brandInk = Color(rgb: 0x070B22)
