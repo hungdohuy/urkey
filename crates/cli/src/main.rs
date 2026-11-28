@@ -158,7 +158,7 @@ enum ItemCmd {
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Copy one field to the clipboard; it is cleared after 90 s if unchanged (R-ITEM-7).
+    /// Copy one field to the clipboard; it is cleared after 30 s if unchanged (R-ITEM-7).
     Copy {
         /// Short id or search text that matches exactly one item.
         query: String,

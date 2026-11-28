@@ -180,7 +180,7 @@ private func makeAutoLock(
     let service = ClipboardService(pasteboard: board, clock: clock)
     let receipt = service.copy("test-only-secret")
     await settle()
-    #expect(receipt == CopyReceipt(clearsIn: .seconds(90)))
+    #expect(receipt == CopyReceipt(clearsIn: .seconds(30)))
     #expect(board.contents == "test-only-secret" && board.isConcealed)
 
     clock.advance(by: .seconds(89))
@@ -197,7 +197,7 @@ private func makeAutoLock(
     service.copy("test-only-secret")
     await settle()
     board.foreignCopy("something the user copied later")
-    clock.advance(by: .seconds(90))
+    clock.advance(by: .seconds(30))
     await settle()
     #expect(board.contents == "something the user copied later")
 }
@@ -207,14 +207,14 @@ private func makeAutoLock(
     let service = ClipboardService(pasteboard: board, clock: clock)
     service.copy("first")
     await settle()
-    clock.advance(by: .seconds(60))
+    clock.advance(by: .seconds(20))
     await settle()
     service.copy("second")
     await settle()
-    clock.advance(by: .seconds(30))   // 90 s after the first copy: it must not clear the second
+    clock.advance(by: .seconds(10))   // 30 s after the first copy: it must not clear the second
     await settle()
     #expect(board.contents == "second")
-    clock.advance(by: .seconds(60))   // 90 s after the second
+    clock.advance(by: .seconds(20))   // 30 s after the second
     await settle()
     #expect(board.contents == nil)
 }
@@ -287,7 +287,7 @@ import AppKit
 
     service.copy("test-only-secret")
     await settle()
-    clock.advance(by: .seconds(90))
+    clock.advance(by: .seconds(30))
     await settle()
     #expect(native.string(forType: .string) == nil)
 
@@ -295,7 +295,7 @@ import AppKit
     await settle()
     native.clearContents()
     native.setString("copied by another app", forType: .string)
-    clock.advance(by: .seconds(90))
+    clock.advance(by: .seconds(30))
     await settle()
     #expect(native.string(forType: .string) == "copied by another app")
 }

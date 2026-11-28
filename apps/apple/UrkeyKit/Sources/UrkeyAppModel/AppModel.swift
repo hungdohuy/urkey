@@ -363,7 +363,7 @@ public final class AppModel {
     }
 
     /// Copies a value the user can already see (a generated password, a one-time code) to the
-    /// clipboard: concealed, cleared after 90 s if unchanged.
+    /// clipboard: concealed, cleared after 30 s if unchanged.
     @discardableResult
     public func copyToClipboard(_ value: String) -> CopyReceipt { clipboard.copy(value) }
 

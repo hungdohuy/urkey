@@ -94,7 +94,7 @@ of the title) for logins. **No favicons are fetched** — that would leak which 
 
 | Situation | Pattern |
 |-----------|---------|
-| Copy | Toast "Password copied" (no value) + check icon on the button for 1.5 s; web shows once: "Your browser can't clear the clipboard automatically." Native: "Clears in 90 s". |
+| Copy | Toast "Password copied" (no value) + check icon on the button for 1.5 s; web shows once: "Your browser can't clear the clipboard automatically." Native: "Clears in 30 s". |
 | Save | Detail pane leaves edit mode; inline "Saved" with sync dot (pending → synced) |
 | Delete | Confirm dialog for the first delete of a session, then toast with **Undo** (10 s) |
 | Errors | Inline next to the field when the user can fix it; toast + "Details" for system errors. Errors never include secret values. |

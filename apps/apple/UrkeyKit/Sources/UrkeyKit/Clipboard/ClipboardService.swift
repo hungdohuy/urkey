@@ -18,20 +18,24 @@ public struct CopyReceipt: Sendable, Equatable {
 
 /// Copies a secret to the clipboard and clears it again (R-MAC-5, R-ITEM-7).
 ///
-/// - After `clearAfter` (90 s) the clipboard is cleared only if nothing else has written to it
+/// - After `clearAfter` (`clearDelay`, 30 s) the clipboard is cleared only if nothing else has written to it
 ///   since: a copy from another app is left alone.
 /// - The value is never kept here and the pasteboard is never read, which also avoids macOS's
 ///   paste-privacy prompt. Only the `changeCount` of our own write is remembered.
 /// - A newer copy replaces the pending clear; `clearIfOwned()` clears at once (lock, quit).
 @MainActor
 public final class ClipboardService {
+    /// R-ITEM-7: a copied secret is cleared after 30 s (owner decision 2026-11-28). A fixed value,
+    /// not a setting; every native clipboard path reads this one constant.
+    public static let clearDelay: Duration = .seconds(30)
+
     private let pasteboard: any SystemPasteboard
     private let clock: any Clock<Duration>
     private let clearAfter: Duration
     private var ownedChangeCount: Int?
     private var pending: Task<Void, Never>?
 
-    public init(pasteboard: any SystemPasteboard, clock: any Clock<Duration>, clearAfter: Duration = .seconds(90)) {
+    public init(pasteboard: any SystemPasteboard, clock: any Clock<Duration>, clearAfter: Duration = ClipboardService.clearDelay) {
         self.pasteboard = pasteboard
         self.clock = clock
         self.clearAfter = clearAfter

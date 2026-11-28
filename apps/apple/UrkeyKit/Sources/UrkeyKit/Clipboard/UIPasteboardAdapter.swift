@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 /// so. `changeCount` does not read the contents, so there is no paste prompt.
 @MainActor
 public struct UIPasteboardAdapter: SystemPasteboard {
-    /// The same 90 s as `ClipboardService`.
-    public static let lifetime: TimeInterval = 90
+    /// The same 30 s as `ClipboardService.clearDelay`.
+    public static let lifetime: TimeInterval = TimeInterval(ClipboardService.clearDelay.components.seconds)
 
     private let pasteboard: UIPasteboard
     private let now: @Sendable () -> Date

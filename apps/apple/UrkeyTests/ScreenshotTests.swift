@@ -181,7 +181,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
     await vaultApp.completeSignIn(session: StubSession())
     let toast = ToastCenter()
-    toast.show("Password copied · Clears in 90 s", for: .seconds(600))
+    toast.show("Password copied · Clears in 30 s", for: .seconds(600))
     let big = NSSize(width: 1000, height: 640)
     let vault = try #require(vaultApp.vault)
     // The menu bar popover (docs/ux/menu-bar-quick-access.md), unlocked with a feedback line.

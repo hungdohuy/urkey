@@ -21,7 +21,7 @@ password or one-time code, or jump to it in the main window. It never shows a se
 | Row | Click or Return: **Copy Password**. The ⋯ menu: Copy Username, Copy Password, Copy One-Time Code (only with a TOTP), Open in UrKey, Open Website (only if the login has a host). |
 | Footer | Lock Now (⌘L), Open UrKey, Settings… , Quit UrKey. Unavailable states (no account yet) show "Open UrKey to continue". |
 | Keyboard | ↑ ↓ move the highlight, Return copies the password of the highlighted row, Esc closes. |
-| Feedback | A line in the popover ("Password copied · clears in 90 s", for 3 s, announced to VoiceOver). It never contains a value. |
+| Feedback | A line in the popover ("Password copied · clears in 30 s", for 3 s, announced to VoiceOver). It never contains a value. |
 | Main window | Closing it does not quit while the menu bar item is shown (`applicationShouldTerminateAfterLastWindowClosed` is false); quit with Quit UrKey. With the item off the usual rule applies. Sessions, sheets and auto-lock are unchanged. |
 | Open in UrKey | Resets the category to All Items, opens the item through the vault's single open-item slot (`VaultModel.select`), reopens the window if it was closed and activates the app. |
 | Open Website | Reads the item's first stored URL on demand and opens it with `NSWorkspace` only if it is `http` or `https` with a host. Anything else says "No website to open." |
@@ -31,7 +31,7 @@ password or one-time code, or jump to it in the main window. It never shows a se
 1. Rows are `MenuBarRow` values built from `ItemSummary` (id, title, username/host, flags). No password, TOTP
    secret or note ever enters the model or the view state.
 2. Copy reveals on demand (`VaultData.reveal` / `totp`), passes the value to `ClipboardService.copy` (concealed type,
-   auto-clear after 90 s) in the same call and drops it. The feedback text has no value.
+   auto-clear after 30 s) in the same call and drops it. The feedback text has no value.
 3. Nothing works while locked: `refresh()` and every action check the phase first, and after the `await` again, so a
    lock that arrives mid-reveal wins and nothing is copied after the clipboard was cleared for the lock.
 4. Lock, auto-lock, sign-out and revocation call `MenuBarModel.discard()` (from `AppModel.discardUnlockedState`):
@@ -70,7 +70,7 @@ tests: `menubar.search`, `menubar.row.<i>`, `menubar.copyPassword.<i>`, `menubar
 
 ## 6. Tests
 
-- `MenuBarModelTests` (25): states, summaries only, no retained secret, copy through the fake clipboard and its 90 s
+- `MenuBarModelTests` (25): states, summaries only, no retained secret, copy through the fake clipboard and its 30 s
   clear, lock and auto-lock clear everything, 30 s idle clear, Open in UrKey slot, URL schemes, locked popover and
   biometrics, settings persisted, shortcut register/unregister through a fake registrar (no real hotkey), taken
   shortcut, login item failure.

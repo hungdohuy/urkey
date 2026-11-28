@@ -77,7 +77,7 @@ public final class MenuBarModel {
     public private(set) var rows: [MenuBarRow] = []
     /// The highlighted row (Return acts on it), or `nil`.
     public private(set) var selectedIndex: Int?
-    /// A short confirmation or failure message, never a value ("Password copied · clears in 90 s").
+    /// A short confirmation or failure message, never a value ("Password copied · clears in 30 s").
     public private(set) var feedback: String?
     public private(set) var isEnabled: Bool
     public private(set) var hotkey: QuickAccessHotkey?

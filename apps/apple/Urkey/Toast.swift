@@ -6,7 +6,7 @@ import AppKit
 import UIKit
 #endif
 
-/// A short message that confirms an action ("Password copied · Clears in 90 s"). Never shows a
+/// A short message that confirms an action ("Password copied · Clears in 30 s"). Never shows a
 /// value, only what happened. Every action has visible feedback (design-principles §3.5). It stays
 /// 3 s, or 6 s while VoiceOver runs, and is also announced (native-ui-refresh.md §6.5, Q-U9).
 @MainActor

@@ -52,7 +52,7 @@ No third-party Swift packages (R-REL-3); `Package.resolved` must stay empty.
 | `AccountService` | actor | Flows without an existing local account: create, sign in, recovery. Returns a `VaultSession`. |
 | `VaultSession` | actor | One configured account: unlock/lock, sync, items, key changes, devices, export, sign-out. Publishes `AsyncStream<VaultEvent>`. |
 | `AutoLock` | `@MainActor final class` | Idle timer + lock triggers (§4.12). |
-| `ClipboardService` | `@MainActor final class` | Concealed copy, 90 s clear if unchanged (§4.13). |
+| `ClipboardService` | `@MainActor final class` | Concealed copy, 30 s clear if unchanged (§4.13). |
 | `Environment` | struct, `Sendable` | Injected dependencies: secret store, vault store, transport, `any Clock<Duration>`, wall clock `() -> Date`, API origin, client version, `fastKDF` (DEBUG only). |
 
 Errors that reach the UI are one enum, `UrkeyError` (`locked`, `couldNotUnlock`, `secretKeyMissing`,
@@ -439,8 +439,8 @@ all of the above is unit-tested with fakes.
 ### 4.13 Clipboard (R-MAC-5, R-ITEM-7)
 ```swift
 @MainActor public final class ClipboardService {
-    public init(pasteboard: any Pasteboard, clock: any Clock<Duration>, clearAfter: Duration = .seconds(90))
-    public func copy(_ value: String) -> CopyReceipt   // receipt: clearsIn: 90 s
+    public init(pasteboard: any Pasteboard, clock: any Clock<Duration>, clearAfter: Duration = .seconds(30))
+    public func copy(_ value: String) -> CopyReceipt   // receipt: clearsIn: 30 s
     public func clearIfOwned()                          // lock / quit
 }
 public protocol Pasteboard { var changeCount: Int { get }; func writeConcealed(_ s: String) -> Int; func clear() }
@@ -449,10 +449,10 @@ public protocol Pasteboard { var changeCount: Int { get }; func writeConcealed(_
   `setString`, `setData(Data(), forType: concealed)` with
   `concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")`. Records the new
   `changeCount`.
-- After 90 s (a `Task` sleeping on the injected clock): clear only if `changeCount` is still the
+- After 30 s (a `Task` sleeping on the injected clock): clear only if `changeCount` is still the
   recorded one. The value is not kept; nothing reads the pasteboard contents (also avoids macOS's
   paste-privacy prompt). A newer copy replaces the pending clear.
-- Toast: "Password copied · Clears in 90 s" (design-principles §3.5), never the value.
+- Toast: "Password copied · Clears in 30 s" (design-principles §3.5), never the value.
 
 ---
 
@@ -538,7 +538,7 @@ Real Rust Core with `fastKDF`; fakes for everything else: `InMemorySecretStore`,
 | `SyncEngine` | pull pages until `done`; 410 → `begin_resync` then from 0; push loop; `keyset_changed` → pending_account + locked; epoch change mid-cycle stops; offline → counts |
 | `keyChange` | 4xx refusal; 5xx + account shows change → applied; unreachable → `unconfirmed` and `discard_change` |
 | `AutoLock` | idle threshold with `ManualClock`; each `LockEvent` locks with its reason |
-| `ClipboardService` | concealed type written; clears at 90 s if unchanged; does not clear if another app copied; second copy resets; `clearIfOwned` |
+| `ClipboardService` | concealed type written; clears at 30 s if unchanged; does not clear if another app copied; second copy resets; `clearIfOwned` |
 | Log hygiene | `scripts/apple.sh lint` fails on `print(`, `debugPrint(`, `dump(`, `NSLog(` in `Sources/` and on `Logger` interpolation without `privacy: .public` of a code |
 
 ### 6.2 UrkeyAppModel tests
@@ -603,7 +603,7 @@ results; no secrets in test output (test data only, fast KDF, `test-only` labels
 | macOS data-protection keychain needs a provisioning profile (team id); ad-hoc builds cannot use the access group | DEBUG legacy fallback (CLI-equivalent), Release never; iOS-simulator attribute test in CI; owner-run app-hosted test (Q1) |
 | Swift `String` secrets (SecureField, revealed values, editor) and UniFFI return buffers are not wiped | §1.4: bytes in, shortest lifetimes, view models dropped on lock; documented like the web's limits |
 | `com.apple.screenIsLocked` is an undocumented notification | Also lock on `screensDidSleep`; idle lock still bounds exposure; manual check each macOS release |
-| Universal Clipboard may forward a concealed copy to the user's other Apple devices; macOS has no public opt-out | Concealed + 90 s clear on this Mac; document in the copy toast help; iOS uses `.localOnly` (N3) |
+| Universal Clipboard may forward a concealed copy to the user's other Apple devices; macOS has no public opt-out | Concealed + 30 s clear on this Mac; document in the copy toast help; iOS uses `.localOnly` (N3) |
 | Hand-written `project.pbxproj` breaks easily | Folder-synchronized groups keep it tiny and stable; `xcodebuild -list` in `apple.sh` as a smoke check |
 | XCUITest + `cf dev` on GitHub macOS runners (accessibility permission, Node) | CI is on demand; local `scripts/apple.sh uitest` is the gate, like `dev.sh check` |
 | Two Argon2id runs at sign-in (~2–4 s) | Progress text; later a Core call that returns the derived unlock in one pass |

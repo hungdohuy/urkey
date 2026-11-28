@@ -8,7 +8,7 @@
 //!
 //! Development and tests: `URKEY_CLIPBOARD_COPY` / `URKEY_CLIPBOARD_PASTE` name programs to
 //! use instead (stdin = value / stdout = current value), and `URKEY_CLIPBOARD_CLEAR_SECS`
-//! shortens the 90 s delay.
+//! shortens the 30 s delay.
 
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
@@ -19,8 +19,8 @@ use zeroize::Zeroizing;
 
 use crate::error::{CliError, Result};
 
-/// R-ITEM-7: clear after 90 seconds.
-pub const CLEAR_AFTER_SECS: u64 = 90;
+/// R-ITEM-7: clear after 30 seconds (owner decision 2026-11-28; was 90 s).
+pub const CLEAR_AFTER_SECS: u64 = 30;
 
 struct Tools {
     copy: Vec<String>,

@@ -63,7 +63,7 @@ Use a second browser or a private window as "device 2".
 ```
 
 - [ ] `item list` shows what the web app created (Rust ↔ WASM interop) **(auto)**
-- [ ] `./scripts/dev.sh cli item copy "<title>"` → paste works; after 90 s the clipboard is empty
+- [ ] `./scripts/dev.sh cli item copy "<title>"` → paste works; after 30 s the clipboard is empty
       (and if you copy something else meanwhile, it is left alone) (R-ITEM-7)
 - [ ] macOS: the first run asks for Keychain access for `dev.urkey`; after you allow it, no
       Secret Key file exists in the profile directory (ADR 0006)
@@ -89,7 +89,7 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 (`scripts/apple.sh test`, `e2e`, `uitest`); these are the checks that need a person or a team-signed build:
 - [ ] Look at every screen in light and dark mode (System Settings › Appearance, or Settings › General in
       the app): text is readable, nothing is cut off at the smallest window size.
-- [ ] Copy a password; paste it elsewhere; after 90 s paste again: the clipboard is empty. Copy something
+- [ ] Copy a password; paste it elsewhere; after 30 s paste again: the clipboard is empty. Copy something
       else in between: the clipboard is left alone (R-MAC-5).
 - [ ] With a clipboard manager running, a copied password is not recorded (it honours
       `org.nspasteboard.ConcealedType`).
@@ -119,8 +119,8 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 - [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
 - [ ] **Menu bar** (`docs/ux/menu-bar-quick-access.md`): a UrKey glyph is in the menu bar. Check it in a light and a
       dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: unlocked, the
-      search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 90 s", paste it
-      once, it is gone after 90 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
+      search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 30 s", paste it
+      once, it is gone after 30 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
       Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, the
       button unlocks; otherwise Unlock UrKey… brings the window forward.
 - [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays); Open UrKey reopens the

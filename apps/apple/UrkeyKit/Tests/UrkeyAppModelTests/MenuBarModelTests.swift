@@ -148,11 +148,11 @@ private func login(
     let bar = await unlockedBar()
     await bar.model.copyPassword("1")
     #expect(bar.h.board.contents == secretPassword)
-    #expect(bar.model.feedback == "Password copied · clears in 90 s")
+    #expect(bar.model.feedback == "Password copied · clears in 30 s")
     await settle()
     bar.h.clock.advance(by: .seconds(90))
     await settle()
-    #expect(bar.h.board.contents == nil, "cleared after 90 s")
+    #expect(bar.h.board.contents == nil, "cleared after 30 s")
     #expect(bar.model.feedback == nil, "and the message is gone")
 }
 
@@ -160,10 +160,10 @@ private func login(
     let bar = await unlockedBar()
     await bar.model.copyUsername("1")
     #expect(bar.h.board.contents == "alice")
-    #expect(bar.model.feedback == "Username copied · clears in 90 s")
+    #expect(bar.model.feedback == "Username copied · clears in 30 s")
     await bar.model.copyOneTimeCode("2")
     #expect(bar.h.board.contents == secretCode)
-    #expect(bar.model.feedback == "One-time code copied · clears in 90 s")
+    #expect(bar.model.feedback == "One-time code copied · clears in 30 s")
 }
 
 @Test @MainActor func returnCopiesThePasswordOfTheHighlightedRow() async {
