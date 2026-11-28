@@ -53,4 +53,9 @@ public enum JSONValue: Codable, Sendable, Equatable {
         if case .string(let s) = self { return s }
         return nil
     }
+
+    public var intValue: Int? {
+        if case .number(let n) = self, n.isFinite, abs(n) < 1e9 { return Int(n) }
+        return nil
+    }
 }

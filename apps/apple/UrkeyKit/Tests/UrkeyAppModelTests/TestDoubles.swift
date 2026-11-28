@@ -33,6 +33,7 @@ final class FakeData: VaultData, @unchecked Sendable {
         var totpCode = "123456"
         var identities: [CredentialIdentity] = []
         var itemFields: [String: JSONValue] = [:]
+        var editDocuments: [String: JSONValue] = [:]
     }
 
     var items: [ItemSummary] {
@@ -49,6 +50,11 @@ final class FakeData: VaultData, @unchecked Sendable {
         get { lock.withLock { state.conflicts } }
         set { lock.withLock { state.conflicts = newValue } }
     }
+    /// A whole document `itemForEdit` returns for an id (default: a small login).
+    var editDocuments: [String: JSONValue] {
+        get { lock.withLock { state.editDocuments } }
+        set { lock.withLock { state.editDocuments = newValue } }
+    }
     var saved: [(id: String?, item: EditableItem)] { lock.withLock { state.saved } }
     var deleted: [String] { lock.withLock { state.deleted } }
     var resolved: [(String, ConflictChoice)] { lock.withLock { state.resolved } }
@@ -64,6 +70,7 @@ final class FakeData: VaultData, @unchecked Sendable {
     }
     func itemForEdit(_ id: String) async throws -> EditableItem {
         guard let found = items.first(where: { $0.id == id }) else { throw UrkeyError.invalid("invalid: unknown item") }
+        if let document = lock.withLock({ state.editDocuments[id] }) { return EditableItem(document: document) }
         return EditableItem(document: .object([
             "schema": .number(1), "type": .string(found.type), "title": .string(found.title),
             "fields": .object(["username": .string("alice"), "password": .string("old-secret")]),
@@ -394,8 +401,33 @@ struct FakeTools: VaultTools {
     var validKey = "UK1-VALID-KEY"
     func generatePassword(_ options: PasswordOptions) throws -> GeneratedSecret { GeneratedSecret(value: "generated-pw-\(options.length)", bits: 120) }
     func generatePassphrase(_ options: PassphraseOptions) throws -> GeneratedSecret { GeneratedSecret(value: "correct-horse-\(options.words)", bits: 77) }
-    func totpPreview(configJSON: String, at date: Date) throws -> TotpCode { TotpCode(code: "000000", secondsRemaining: 1, period: 30) }
-    func parseOtpauth(_ uri: String) throws -> JSONValue { .object(["secret": .string("S")]) }
+    /// Echoes the period and digit count of the configuration, so tests can see what the editor sent.
+    func totpPreview(configJSON: String, at date: Date) throws -> TotpCode {
+        let config = try JSONDecoder().decode(JSONValue.self, from: Data(configJSON.utf8))
+        guard config["secret"]?.stringValue?.isEmpty == false else { throw UrkeyError.invalid("invalid: totp") }
+        let period = config["period"]?.intValue ?? 30
+        return TotpCode(code: String(repeating: "7", count: config["digits"]?.intValue ?? 6), secondsRemaining: 1, period: period)
+    }
+    /// A small stand-in for the core's parser: `otpauth://totp/<label>?secret=…` with the usual options.
+    func parseOtpauth(_ uri: String) throws -> JSONValue {
+        guard uri.hasPrefix("otpauth://totp/"), let parts = URLComponents(string: uri),
+            let secret = parts.queryItems?.first(where: { $0.name == "secret" })?.value, !secret.isEmpty
+        else { throw UrkeyError.invalid("invalid: otpauth") }
+        func query(_ name: String) -> String? { parts.queryItems?.first { $0.name == name }?.value }
+        var config: [String: JSONValue] = [
+            "secret": .string(secret.uppercased()), "algorithm": .string(query("algorithm")?.uppercased() ?? "SHA1"),
+            "digits": .number(Double(query("digits") ?? "6") ?? 6), "period": .number(Double(query("period") ?? "30") ?? 30),
+        ]
+        let label = String(parts.path.dropFirst())
+        if let colon = label.firstIndex(of: ":") {
+            config["issuer"] = .string(String(label[..<colon]))
+            config["account"] = .string(String(label[label.index(after: colon)...]))
+        } else if !label.isEmpty {
+            config["account"] = .string(label)
+        }
+        if let issuer = query("issuer") { config["issuer"] = .string(issuer) }
+        return .object(config)
+    }
     func importSSH(pem: SecretBytes, passphrase: SecretBytes) throws -> JSONValue {
         guard text(pem).contains("PRIVATE KEY") else { throw UrkeyError.invalid("invalid: ssh key") }
         return .object(["key_type": .string("ed25519"), "private_key": .string("imported")])

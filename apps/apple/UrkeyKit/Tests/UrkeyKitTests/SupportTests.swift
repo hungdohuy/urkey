@@ -102,3 +102,40 @@ private final class Flag: @unchecked Sendable {
     func set() { lock.withLock { flag = true } }
     var value: Bool { lock.withLock { flag } }
 }
+
+// MARK: QR decoding (screens.md §3.9)
+
+import CoreImage
+import CoreImage.CIFilterBuiltins
+
+/// A QR code image for `text`, scaled up so the detector sees plain modules (test data only).
+private func qrImage(_ text: String) -> CGImage? {
+    let filter = CIFilter.qrCodeGenerator()
+    filter.message = Data(text.utf8)
+    filter.correctionLevel = "M"
+    guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
+    return CIContext().createCGImage(output, from: output.extent)
+}
+
+@Test func aQrCodeIsDecodedBackToItsText() throws {
+    let uri = "otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example"
+    let image = try #require(qrImage(uri))
+    #expect(QRDecoder.decode(cgImage: image) == [uri])
+}
+
+@Test func anImageWithoutAQrCodeDecodesToNothing() throws {
+    let blank = CIImage(color: CIColor.white).cropped(to: CGRect(x: 0, y: 0, width: 200, height: 200))
+    let image = try #require(CIContext().createCGImage(blank, from: blank.extent))
+    #expect(QRDecoder.decode(cgImage: image).isEmpty)
+    #expect(QRDecoder.decode(imageData: Data("not an image".utf8)).isEmpty)
+}
+
+@Test func encodedImageDataIsDecodedToo() throws {
+    let uri = "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP"
+    let image = try #require(qrImage(uri))
+    let data = NSMutableData()
+    let destination = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, image, nil)
+    #expect(CGImageDestinationFinalize(destination))
+    #expect(QRDecoder.decode(imageData: data as Data) == [uri])
+}

@@ -332,6 +332,125 @@ public final class ItemEditorModel {
             setFieldValue("urls", trimmed.isEmpty ? .array([]) : .array([.object(["url": .string(trimmed), "label": .string("website")])]))
         }
     }
+    // MARK: one-time password (screens.md §3.9, R-ITEM-5)
+
+    /// The one message shown for any one-time password input that cannot be used. It never contains
+    /// the input, and it does not say which part was wrong.
+    public static let totpInvalidMessage = "That isn't a valid one-time password link or secret."
+    public static let totpAlgorithms = ["SHA1", "SHA256", "SHA512"]
+
+    /// The current code of the configuration being edited, so the user can check it before saving.
+    /// Refreshed by `refreshTotpPreview(at:)` (the view calls it every second).
+    public private(set) var totpPreview: TotpCode?
+    /// Set when the last attempt to add a one-time password failed; cleared by the next attempt.
+    public private(set) var totpMessage: String?
+
+    private var totpConfig: [String: JSONValue]? {
+        if case .object(let config)? = document["fields"]?["totp"] { return config }
+        return nil
+    }
+    public var hasTotp: Bool { totpConfig != nil }
+    /// The base32 secret (concealed in the detail view; the editor needs it only for the preview).
+    public var totpSecret: String { totpConfig?["secret"]?.stringValue ?? "" }
+    public var totpAlgorithm: String {
+        get { totpConfig?["algorithm"]?.stringValue ?? "SHA1" }
+        set { if Self.totpAlgorithms.contains(newValue) { setTotpValue("algorithm", .string(newValue)) } }
+    }
+    public var totpDigits: Int {
+        get { totpConfig?["digits"]?.intValue ?? 6 }
+        set { setTotpValue("digits", .number(Double(min(max(newValue, 6), 8)))) }
+    }
+    public var totpPeriod: Int {
+        get { totpConfig?["period"]?.intValue ?? 30 }
+        set { setTotpValue("period", .number(Double(min(max(newValue, 15), 120)))) }
+    }
+    public var totpIssuer: String {
+        get { totpConfig?["issuer"]?.stringValue ?? "" }
+        set { setTotpValue("issuer", newValue.isEmpty ? nil : .string(newValue)) }
+    }
+    public var totpAccount: String {
+        get { totpConfig?["account"]?.stringValue ?? "" }
+        set { setTotpValue("account", newValue.isEmpty ? nil : .string(newValue)) }
+    }
+
+    /// Adds a one-time password from text that is either an `otpauth://` link or a base32 secret.
+    @discardableResult
+    public func setTotp(from input: String) -> Bool {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.lowercased().hasPrefix("otpauth://") ? setTotp(fromUri: trimmed) : setTotp(secretText: trimmed)
+    }
+
+    /// Adds a one-time password from an `otpauth://totp/` link (the core parses and validates it).
+    @discardableResult
+    public func setTotp(fromUri uri: String) -> Bool {
+        let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = try? app.tools.parseOtpauth(trimmed), case .object(var config) = parsed,
+            config["secret"]?.stringValue?.isEmpty == false
+        else { return failTotp() }
+        config = config.filter { $0.value != .null }
+        return adopt(config)
+    }
+
+    /// Adds a one-time password from a typed secret: spaces, dashes and case do not matter.
+    @discardableResult
+    public func setTotp(secretText: String) -> Bool {
+        var secret = String(secretText.uppercased().filter { !$0.isWhitespace && $0 != "-" })
+        while secret.hasSuffix("=") { secret.removeLast() }
+        let alphabet = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+        guard secret.count >= 8, secret.allSatisfy({ alphabet.contains($0) }) else { return failTotp() }
+        return adopt([
+            "secret": .string(secret), "algorithm": .string("SHA1"), "digits": .number(6), "period": .number(30),
+        ])
+    }
+
+    /// Takes decoded QR codes: the first one that is a usable otpauth link wins.
+    @discardableResult
+    public func setTotp(fromScanned codes: [String]) -> Bool {
+        for code in codes where code.lowercased().hasPrefix("otpauth://") {
+            if setTotp(fromUri: code) { return true }
+        }
+        return failTotp()
+    }
+
+    public func removeTotp() {
+        guard case .object(var doc) = document, case .object(var fields)? = doc["fields"] else { return }
+        fields["totp"] = nil
+        doc["fields"] = .object(fields)
+        document = .object(doc)
+        totpPreview = nil
+        totpMessage = nil
+    }
+
+    /// Recomputes the code shown while editing; `nil` when the settings are not usable.
+    public func refreshTotpPreview(at date: Date = Date()) {
+        guard let config = totpConfig, let text = try? JSONValue.object(config).jsonText() else {
+            totpPreview = nil
+            return
+        }
+        totpPreview = try? app.tools.totpPreview(configJSON: text, at: date)
+    }
+
+    private func adopt(_ config: [String: JSONValue]) -> Bool {
+        guard let text = try? JSONValue.object(config).jsonText(), (try? app.tools.totpPreview(configJSON: text, at: Date())) != nil
+        else { return failTotp() }
+        setFieldValue("totp", .object(config))
+        totpMessage = nil
+        refreshTotpPreview()
+        return true
+    }
+
+    private func failTotp() -> Bool {
+        totpMessage = Self.totpInvalidMessage
+        return false
+    }
+
+    private func setTotpValue(_ key: String, _ value: JSONValue?) {
+        guard var config = totpConfig else { return }
+        config[key] = value
+        setFieldValue("totp", .object(config))
+        refreshTotpPreview()
+    }
+
     public var isSSHKey: Bool { type == "ssh_key" }
     /// Read-only details of an imported SSH key, for the editor.
     public var sshDetails: (keyType: String, fingerprint: String)? {
@@ -370,7 +489,11 @@ public final class ItemEditorModel {
         }
     }
 
-    func discard() { document = .null }
+    func discard() {
+        document = .null
+        totpPreview = nil
+        totpMessage = nil
+    }
 
     // MARK: document helpers
 

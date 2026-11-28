@@ -485,3 +485,123 @@ import Testing
     await h.app.vault?.select("1")
     #expect(h.app.vault?.detail?.id == "1", "after it was closed it opens again")
 }
+
+// MARK: one-time password in the editor (screens.md §3.9)
+
+@Test @MainActor func aSetupLinkFillsTheOneTimePasswordWithItsOptions() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(!editor.hasTotp && editor.totpPreview == nil)
+    let uri = "otpauth://totp/Example:demo@example.test?secret=jbswy3dpehpk3pxp&issuer=Example&algorithm=SHA256&digits=8&period=60"
+    #expect(editor.setTotp(from: uri))
+    #expect(editor.hasTotp && editor.totpSecret == "JBSWY3DPEHPK3PXP")
+    #expect(editor.totpAlgorithm == "SHA256" && editor.totpDigits == 8 && editor.totpPeriod == 60)
+    #expect(editor.totpIssuer == "Example" && editor.totpAccount == "demo@example.test")
+    #expect(editor.totpPreview?.code == "77777777" && editor.totpPreview?.period == 60)
+    #expect(editor.totpMessage == nil)
+}
+
+@Test @MainActor func aBadSetupLinkGivesOnePlainMessageWithoutTheInput() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(!editor.setTotp(fromUri: "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP"))
+    #expect(!editor.setTotp(fromUri: "https://example.test/?secret=JBSWY3DPEHPK3PXP"))
+    #expect(editor.totpMessage == ItemEditorModel.totpInvalidMessage)
+    #expect(!editor.totpMessage!.contains("JBSW") && !editor.hasTotp)
+    // A later success clears the message.
+    #expect(editor.setTotp(from: "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP"))
+    #expect(editor.totpMessage == nil)
+}
+
+@Test @MainActor func aTypedSecretIsNormalisedAndValidated() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(editor.setTotp(from: "  jbsw y3dp-ehpk 3pxp  "))
+    #expect(editor.totpSecret == "JBSWY3DPEHPK3PXP")
+    #expect(editor.totpAlgorithm == "SHA1" && editor.totpDigits == 6 && editor.totpPeriod == 30)
+    #expect(editor.setTotp(secretText: "JBSWY3DPEHPK3PXP===="))
+    #expect(editor.totpSecret == "JBSWY3DPEHPK3PXP")
+
+    editor.removeTotp()
+    for bad in ["", "short", "JBSWY3DPEHPK3PX1", "not a secret!!", "JBSWY3DP$HPK3PXP"] {
+        #expect(!editor.setTotp(from: bad), "\(bad.count)")
+        #expect(!editor.hasTotp && editor.totpMessage == ItemEditorModel.totpInvalidMessage)
+    }
+}
+
+@Test @MainActor func theAdvancedSettingsAreClampedAndRefreshThePreview() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(editor.setTotp(secretText: "JBSWY3DPEHPK3PXP"))
+    editor.totpDigits = 9
+    editor.totpPeriod = 5
+    #expect(editor.totpDigits == 8 && editor.totpPeriod == 15)
+    #expect(editor.totpPreview?.code == "77777777" && editor.totpPreview?.period == 15)
+    editor.totpAlgorithm = "MD5"
+    #expect(editor.totpAlgorithm == "SHA1")
+    editor.totpAlgorithm = "SHA512"
+    editor.totpIssuer = "Example"
+    #expect(editor.document["fields"]?["totp"]?["algorithm"]?.stringValue == "SHA512")
+    editor.totpIssuer = ""
+    #expect(editor.document["fields"]?["totp"]?["issuer"] == nil)
+}
+
+@Test @MainActor func removingTheOneTimePasswordDropsItFromTheSavedItem() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    editor.title = "Mail"
+    #expect(editor.setTotp(secretText: "JBSWY3DPEHPK3PXP"))
+    editor.removeTotp()
+    #expect(!editor.hasTotp && editor.totpPreview == nil)
+    await editor.save()
+    #expect(h.data.saved.first?.item.document["fields"]?["totp"] == nil)
+}
+
+@Test @MainActor func aSavedItemKeepsItsOneTimePasswordThroughAnEdit() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let first = try #require(h.app.vault?.editor)
+    first.title = "Mail"
+    #expect(first.setTotp(from: "otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example&digits=7"))
+    await first.save()
+    let saved = try #require(h.data.saved.first?.item.document)
+    #expect(saved["fields"]?["totp"]?["secret"]?.stringValue == "JBSWY3DPEHPK3PXP" && saved["fields"]?["totp"]?["digits"]?.intValue == 7)
+
+    // Editing an item that already has one: the document the core returns carries it, and saving keeps it.
+    h.data.editDocuments["7"] = saved
+    h.data.items = [summary("7", "Mail")]
+    await h.app.vault?.reload()
+    await h.app.vault?.edit("7")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(editor.hasTotp && editor.totpDigits == 7 && editor.totpIssuer == "Example")
+    editor.refreshTotpPreview()
+    #expect(editor.totpPreview?.code == "7777777")
+    editor.title = "Mail 2"
+    await editor.save()
+    let again = try #require(h.data.saved.last?.item.document)
+    #expect(again["fields"]?["totp"] == saved["fields"]?["totp"] && again["title"]?.stringValue == "Mail 2")
+}
+
+@Test @MainActor func scannedCodesUseTheFirstUsableLink() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(!editor.setTotp(fromScanned: []))
+    #expect(!editor.setTotp(fromScanned: ["https://example.test", "hello"]))
+    #expect(editor.setTotp(fromScanned: ["hello", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP"]))
+    #expect(editor.totpSecret == "JBSWY3DPEHPK3PXP")
+}
+
+@Test @MainActor func lockingDropsTheOneTimePasswordFromTheEditor() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(editor.setTotp(secretText: "JBSWY3DPEHPK3PXP"))
+    h.app.vault?.closeEditor()
+    #expect(editor.document == .null && editor.totpPreview == nil && editor.totpSecret.isEmpty)
+}
