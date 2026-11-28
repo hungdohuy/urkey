@@ -127,9 +127,13 @@ struct AutoFillView: View {
             if !showAll && list.isEmpty {
                 let site = model.requestedHost.isEmpty ? "this site" : model.requestedHost
                 Section {
-                    Text("No saved login for \(site). Open UrKey to sync.")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("autofill.noMatches")
+                    VStack(spacing: Theme.space2) {
+                        Illustration(.autofillEmpty, size: 128)
+                        Text("No saved login for \(site). Open UrKey to sync.")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .accessibilityIdentifier("autofill.noMatches")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
             Section {

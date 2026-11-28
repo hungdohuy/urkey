@@ -11,8 +11,11 @@ struct ThrottleNotice: View {
     var body: some View {
         Group {
             if let text = countdown.message {
-                Banner(kind: .warning, text: text)
-                    .accessibilityIdentifier(identifier)
+                VStack(spacing: Theme.space2) {
+                    Illustration(.wait, size: 88)
+                    Banner(kind: .warning, text: text)
+                        .accessibilityIdentifier(identifier)
+                }
             }
         }
         .onChange(of: countdown.announcementID) {

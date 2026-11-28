@@ -127,7 +127,10 @@ struct ItemEditorView: View {
                     .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                     .accessibilityIdentifier("editor.sshDetails")
             } else {
-                Text("No key imported yet.").foregroundStyle(.secondary)
+                HStack(spacing: Theme.space3) {
+                    Illustration(.noKeyImported)
+                    Text("No key imported yet.").foregroundStyle(.secondary)
+                }
             }
             Button("Import a private key…") { showSSHImport = true }
                 .accessibilityIdentifier("editor.importSSH")

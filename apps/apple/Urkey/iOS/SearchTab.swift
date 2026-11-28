@@ -50,8 +50,14 @@ struct SearchTab: View {
 
     @ViewBuilder private var placeholder: some View {
         if !model.hasQuery {
-            ContentUnavailableView("Search your vault", systemImage: "magnifyingglass",
-                description: Text("Titles, usernames and websites across every item."))
+            ContentUnavailableView {
+                VStack(spacing: Theme.space3) {
+                    Illustration(.searchStart)
+                    Text("Search your vault").font(.title2.bold())
+                }
+            } description: {
+                Text("Titles, usernames and websites across every item.")
+            }
         } else if model.results.isEmpty {
             ContentUnavailableView {
                 VStack(spacing: Theme.space3) {

@@ -1,6 +1,11 @@
 # UrKey illustration brief (for the illustrator)
 
-Status: draft for the owner to send to an artist or an AI image tool (written 2026-11-28).
+Status: **delivered 2026-11-28.** The owner supplied `docs/ux/assets/UrKey Illustration States Catalog.png`: all ten
+full-screen and nine spot illustrations, cut and wired (see `brand.md` §5 for the inventory). Mapping notes: the brief's
+`no-ssh-keys` (Settings › SSH and the SSH key editor) became two cells, `No SSH keys...` (Settings › SSH) and `No key
+imported yet` (SSH key editor); `type-login/note/ssh` are the three item-type cells; `no-events` is the "No security
+events" cell. Not in the catalog: nothing missing from the tables; the catalog's "Everything is up to date" cell is the
+all-clear picture. Original draft (written 2026-11-28 for an artist or AI image tool) follows.
 Style reference: `docs/ux/assets/illustration-sheet.png` (the six illustrations already in use).
 Brand rules: `docs/ux/brand.md`. In the apps the name is always written **UrKey** (capital U and K).
 

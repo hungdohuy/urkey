@@ -39,8 +39,11 @@ struct AttentionView: View {
         VStack(alignment: .leading, spacing: Theme.space4) {
             if let error = model.error { Banner(kind: .error, text: error.message) }
             if model.conflicts.isEmpty {
-                Text("Nothing needs attention.").foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: Theme.space2) {
+                    Illustration(.allClear)
+                    Text("Nothing needs attention.").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(alignment: .top, spacing: Theme.space4) {
                     conflictList.frame(minWidth: 180, idealWidth: 210, maxWidth: 260)
@@ -53,7 +56,14 @@ struct AttentionView: View {
         Form {
             if let error = model.error { Section { Banner(kind: .error, text: error.message) }.listRowBackground(Color.clear) }
             if model.conflicts.isEmpty {
-                Section { Text("Nothing needs attention.").foregroundStyle(.secondary) }
+                Section {
+                    VStack(spacing: Theme.space2) {
+                        Illustration(.allClear)
+                        Text("Nothing needs attention.").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.clear)
             } else {
                 Section {
                     ForEach(model.conflicts, id: \.id) { conflict in
@@ -133,6 +143,7 @@ struct ConflictView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
+            Illustration(.conflict, size: 96).frame(maxWidth: .infinity)
             // Side by side while they fit, stacked at large text sizes.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: Theme.space4) {

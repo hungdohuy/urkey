@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates the UrKey illustrations from the owner's illustration sheet (docs/ux/brand.md §5):
 # one Illustration* image set per picture in the macOS/iOS asset catalog (transparent PNG, 512 px).
-# Usage: scripts/brand/illustrations.sh [illustration-sheet.png]   (macOS: needs swift)
+# Usage: scripts/brand/illustrations.sh [illustration-sheet.png [states-catalog.png]]   (macOS: needs swift)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 sheet="${1:-$root/docs/ux/assets/illustration-sheet.png}"
@@ -26,4 +26,26 @@ for name in EmptyVault NoResults Welcome Sync Locked Generate Import; do
 }
 JSON
 done
+
+# The owner's catalog (2026-11-28): ten full-screen (512 px) and nine spot (256 px) pictures.
+catalog="${2:-$root/docs/ux/assets/UrKey Illustration States Catalog.png}"
+if [ -f "$catalog" ]; then
+  cwork="$(mktemp -d)"
+  swift "$root/scripts/brand/illustrations.swift" "$catalog" "$cwork" --catalog
+  for f in "$cwork"/Illustration*.png; do
+    name="$(basename "$f" .png)"
+    set_dir="$assets/$name.imageset"
+    mkdir -p "$set_dir"
+    cp "$f" "$set_dir/illustration.png"
+    cat > "$set_dir/Contents.json" <<'JSON'
+{
+  "images" : [
+    { "filename" : "illustration.png", "idiom" : "universal", "scale" : "2x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+JSON
+  done
+  rm -rf "$cwork"
+fi
 echo "illustrations written"

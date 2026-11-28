@@ -10,13 +10,11 @@ struct RevokedView: View {
     @State private var password = ""
     @State private var message: String?
     @State private var exported = false
-    @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 44
 
     var body: some View {
         ScrollView {
         VStack(spacing: Theme.space4) {
-            Image(systemName: "xmark.shield.fill").font(.system(size: symbolSize)).foregroundStyle(Theme.danger)
-                .accessibilityHidden(true)
+            Illustration(.deviceRemoved)
             Text("This \(DeviceWord.name) was removed from your account").font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("revoked.title")

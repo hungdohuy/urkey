@@ -98,4 +98,41 @@ accessibility sizes. One illustration per screen, only on empty, welcome and set
 toolbars or dialogs, and never together with the brand-mark header on the same screen (the welcome and
 sign-in steps replace it). The title and text beside it carry the meaning.
 
-A brief for commissioning the remaining illustrations (screens, texts, specs, file names) is in `illustration-brief.md`.
+### 5.1 State illustrations (catalog, 2026-11-28)
+
+The owner's `docs/ux/assets/UrKey Illustration States Catalog.png` (1536 x 1024, ten full-screen and nine spot
+pictures on a near-white background, each with a baked-in caption) is cut by `scripts/brand/illustrations.sh`
+(`illustrations.swift --catalog`; the 19 crop boxes are constants found by analysing the image and stop above
+the captions, so no caption text is in an asset). The source is only about 300 px per full-screen cell: full-screen
+art is exported at 512 px, spot art at 256 px (single `2x` entry, high-quality interpolation).
+
+Matte: alpha is a soft ramp of the distance from white (0.02 to 0.35), colour un-matted against white. Saturated
+blue, red and green stay opaque; the pale base and glow become semi-transparent pale blue; card and window faces
+become see-through, so on navy they read as dark glass with pale-blue lines. A second variant (flood-filling the
+background so enclosed faces stay opaque, `--matte=fill`) left ragged glow patches on navy and was rejected. On white the
+result equals the original; no tile behind the art is needed in dark appearance. The AutoFill extension has its own
+asset catalog: it carries copies of `IllustrationAutofillEmpty` and `IllustrationWait` (`Illustration.swift` lives in
+`Shared/` for it).
+
+| Asset set | Catalog cell | Where it is used | Size |
+|-----------|--------------|------------------|------|
+| `IllustrationOffline` | You're offline | popover of the sync indicator (tap it when offline) | 120 pt |
+| `IllustrationUpdate` | Update UrKey to keep syncing | same popover, update-required state | 120 pt |
+| `IllustrationDeviceRemoved` | This device was removed | `RevokedView`, Mac and iOS | 168 pt |
+| `IllustrationKit` | Keep these two keys somewhere safe | Emergency Kit (Mac 112 pt, iOS 80 pt) | 112 / 80 pt |
+| `IllustrationAllClear` | Everything is up to date | Needs attention, nothing to review (Mac, iOS) | 168 pt |
+| `IllustrationConflict` | Two versions, choose which to keep | header of the conflict comparison | 96 pt |
+| `IllustrationWait` | Try again in a moment | throttle notice (lock screen, AutoFill sheet, password sheet); replaces the brand mark on the lock screen while waiting | 88 pt |
+| `IllustrationSearchStart` | Type to search | iOS Search tab before a query | 168 pt |
+| `IllustrationAutofillEmpty` | No login for this site yet | AutoFill sheet, no saved login | 128 pt |
+| `IllustrationSelectItem` | Pick an item to see it | Mac empty detail pane | 160 pt |
+| `IllustrationNoEvents` | No security events yet | Settings › Activity | 72 pt |
+| `IllustrationNoSSHKeys` | No SSH keys... | Settings › SSH (Mac), empty key list | 72 pt |
+| `IllustrationNoKeyImported` | No key imported yet | SSH key editor, before an import | 72 pt |
+| `IllustrationMenubarEmpty` | No logins yet (menu bar popover) | menu bar popover with no logins | 72 pt |
+| `IllustrationSingleDevice` | This is your only device | Settings › Devices, above the list when only one device is active | 72 pt |
+| `IllustrationTypeLogin` / `TypeNote` / `TypeSSH` | No logins / secure notes / SSH keys yet | empty list of the Logins, Secure Notes, SSH Keys categories | 96 pt |
+| `IllustrationBiometricOn` | Biometric set up | Settings › Security, beside the status line when Face ID / Touch ID is on | 48 pt |
+
+Spot pictures default to 72 pt in `Illustration`; at accessibility Dynamic Type sizes every picture is capped at 88 pt
+or its own base size, whichever is smaller. The brief for the commissioning is `illustration-brief.md` (delivered).

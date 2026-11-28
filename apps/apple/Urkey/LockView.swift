@@ -16,7 +16,8 @@ struct LockView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.space4) {
-                BrandHeader(markSize: 64)
+                // While the password field waits, the throttle notice carries the picture instead.
+                if !model.throttle.isThrottled { BrandHeader(markSize: 64) }
                 Text("UrKey is locked").font(.title2.weight(.semibold)).accessibilityIdentifier("lock.title")
                 if let reason = model.reason {
                     Text(reason.message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)

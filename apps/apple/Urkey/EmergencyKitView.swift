@@ -32,6 +32,7 @@ struct EmergencyKitView: View {
         MacColumn(width: 440) {
             VStack(alignment: .leading, spacing: Theme.space4) {
                 VStack(spacing: Theme.space2) {
+                    Illustration(.kit, size: 112)
                     Text("Your Emergency Kit").font(.title2.weight(.semibold)).accessibilityIdentifier("kit.title")
                     Text("Save these two keys somewhere safe, offline. UrKey can't recover them for you, and anyone who has them can open your vault.")
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -91,11 +92,14 @@ struct EmergencyKitView: View {
     private var iosBody: some View {
         Form {
             Section {
-                VStack(alignment: .leading, spacing: Theme.space2) {
+                VStack(spacing: Theme.space2) {
+                    Illustration(.kit, size: 80)
                     Text("Your Emergency Kit").font(.title2.weight(.semibold)).accessibilityIdentifier("kit.title")
                     Text("Save these two keys somewhere safe, offline. UrKey can't recover them for you, and anyone who has them can open your vault.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
             }
             .listRowBackground(Color.clear)
 

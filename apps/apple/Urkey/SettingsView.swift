@@ -336,6 +336,14 @@ struct SecurityTab: View {
                         .accessibilityIdentifier("settings.biometric")
                     Text("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
                         .font(.caption).foregroundStyle(.secondary)
+                    if model.biometricStatus.isOn {
+                        HStack(spacing: Theme.space3) {
+                            Illustration(.biometricOn, size: 48)
+                            Text("\(biometricName(model)) is on for this \(DeviceWord.name).").font(.callout)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("settings.biometric.on")
+                    }
                     if let reason = unavailableReason(model.biometricStatus), !model.biometricStatus.isOn {
                         Text(reason).font(.caption).foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.biometric.status")
@@ -517,8 +525,11 @@ struct SSHTab: View {
                     }
                     Section("Keys") {
                         if model.keys.isEmpty {
-                            Text("No SSH keys with “Offer to the SSH agent” on. Add one to your vault first.")
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: Theme.space3) {
+                                Illustration(.noSSHKeys)
+                                Text("No SSH keys with “Offer to the SSH agent” on. Add one to your vault first.")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         ForEach(Array(model.keys.enumerated()), id: \.element.id) { index, key in
                             keyRow(model, key, index)
@@ -578,6 +589,17 @@ struct DevicesTab: View {
                 if let error = model.error { Banner(kind: .error, text: error.message) }
                 if model.offerVaultKeyChange {
                     Banner(kind: .warning, text: "Device removed. To keep it from reading anything saved from now on, also change your vault key (Security tab).")
+                }
+                if model.devices.filter({ !$0.isRevoked }).count == 1 {
+                    HStack(spacing: Theme.space3) {
+                        Illustration(.singleDevice)
+                        VStack(alignment: .leading) {
+                            Text("This is your only device").font(.headline)
+                            Text("Sign in on another device to sync your vault there.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("devices.single")
                 }
                 List(model.devices) { device in
                     HStack {
@@ -658,7 +680,14 @@ struct ActivityTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .overlay { if events.isEmpty { Text("No security events yet.").foregroundStyle(.secondary) } }
+        .overlay {
+            if events.isEmpty {
+                VStack(spacing: Theme.space2) {
+                    Illustration(.noEvents)
+                    Text("No security events yet.").foregroundStyle(.secondary)
+                }
+            }
+        }
         .task { events = await app.vault?.securityEvents() ?? [] }
     }
 

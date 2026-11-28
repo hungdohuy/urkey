@@ -19,6 +19,18 @@ extension ItemFilter {
     }
 }
 
+extension ItemFilter {
+    /// The empty state of a type category (Logins, Secure Notes, SSH Keys): picture and title.
+    var typeEmpty: (art: Illustration.Kind, title: String)? {
+        switch self {
+        case .type("login"): (.typeLogin, "No logins yet")
+        case .type("note"): (.typeNote, "No secure notes yet")
+        case .type("ssh_key"): (.typeSSH, "No SSH keys yet")
+        default: nil
+        }
+    }
+}
+
 #if os(macOS)
 /// Menu-bar actions that need the focused window's view state (focus the search field, open Needs
 /// attention). Published with `focusedSceneValue`, read by `VaultCommands` (toolbars.md › Desktop:
@@ -147,16 +159,30 @@ struct SidebarView: View {
 #endif
 
 /// The sync state as a dot and a few words (R-UX-3): never a spinner that hides the vault.
+/// Offline and "update required" are tappable: a small popover explains them with the picture
+/// (brand.md §5); the other states stay a plain line.
 struct SyncIndicator: View {
     let state: SyncUIState
+    @State private var showDetail = false
 
     var body: some View {
+        if state.detail != nil {
+            Button { showDetail = true } label: { line }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows details")
+                .accessibilityIdentifier("sync.indicator")
+                .popover(isPresented: $showDetail) { SyncStatusDetail(state: state).presentationCompactAdaptation(.popover) }
+        } else {
+            line.accessibilityIdentifier("sync.indicator")
+        }
+    }
+
+    private var line: some View {
         HStack(spacing: Theme.space2) {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(state.message).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("sync.indicator")
     }
 
     private var color: Color {
@@ -165,6 +191,42 @@ struct SyncIndicator: View {
         case .syncing: Theme.accent
         case .offline, .needsAttention, .updateRequired, .unknownDevice: Theme.warn
         case .error: Theme.danger
+        }
+    }
+}
+
+/// What the offline and update-required states mean, with their pictures. Shown in the sync
+/// indicator's popover.
+struct SyncStatusDetail: View {
+    let state: SyncUIState
+
+    var body: some View {
+        if let detail = state.detail {
+            VStack(spacing: Theme.space2) {
+                Illustration(detail.art, size: 120)
+                Text(detail.title).font(.headline).multilineTextAlignment(.center)
+                Text(detail.text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(Theme.space4)
+            .frame(width: 280)
+            .accessibilityIdentifier("sync.detail")
+        }
+    }
+}
+
+extension SyncUIState {
+    /// The explanation for the states that have a picture; `nil` for the others.
+    var detail: (art: Illustration.Kind, title: String, text: String)? {
+        switch self {
+        case .offline(let pending):
+            (.offline, "You're offline",
+             pending == 0 ? "Changes are safe on this device and will sync later."
+                 : "Changes are safe on this device. \(pending) will sync later.")
+        case .updateRequired:
+            (.update, "Update UrKey to keep syncing",
+             "This version can't sync with your account any more. Your items stay on this device.")
+        default: nil
         }
     }
 }
@@ -252,6 +314,13 @@ struct ItemListView<Header: View>: View {
                 } actions: {
                     Button("New Login") { vault.newItem(type: "login") }
                 }
+            } else if let empty = vault.filter.typeEmpty {
+                ContentUnavailableView {
+                    VStack(spacing: Theme.space3) {
+                        Illustration(empty.art, size: 96)
+                        Text(empty.title).font(.title2.bold()).accessibilityIdentifier("list.emptyType")
+                    }
+                }
             } else {
                 ContentUnavailableView("Nothing here yet", systemImage: "tray")
             }
@@ -265,6 +334,9 @@ struct ItemListView<Header: View>: View {
                     Illustration(.emptyVault)
                     Text("Add your first login").font(.headline).accessibilityIdentifier("list.empty")
                     Text("Use + New in the toolbar, or import an SSH key.").font(.callout).foregroundStyle(.secondary)
+                } else if let empty = vault.filter.typeEmpty {
+                    Illustration(empty.art, size: 96)
+                    Text(empty.title).font(.headline).accessibilityIdentifier("list.emptyType")
                 } else {
                     Text("Nothing here yet").font(.headline)
                 }
@@ -324,7 +396,7 @@ struct DetailPane: View {
                 .id(detail.id)
         } else {
             VStack(spacing: Theme.space2) {
-                Image(systemName: "key.fill").font(.largeTitle).foregroundStyle(.tertiary)
+                Illustration(.selectItem, size: 160)
                 Text("Select an item").font(.headline).foregroundStyle(.secondary)
                 Text("Your vault is unlocked.").font(.caption).foregroundStyle(.secondary)
             }

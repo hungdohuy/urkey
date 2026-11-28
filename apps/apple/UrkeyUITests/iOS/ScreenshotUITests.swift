@@ -55,6 +55,9 @@ final class ScreenshotUITests: XCTestCase {
     }
 
     private func type(_ text: String, into element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        // A lazily built form (the Emergency Kit, now with a picture on top) may not have made the field yet.
+        var swipes = 0
+        while !element.exists && swipes < 4 { XCUIApplication().swipeUp(); swipes += 1 }
         XCTAssertTrue(element.waitForExistence(timeout: 5), "missing field \(element)", file: file, line: line)
         element.tap()
         element.typeText(text)
@@ -167,7 +170,18 @@ final class ScreenshotUITests: XCTestCase {
         shot("vault-list")
         // The category menu in the title.
         let titleMenu = app.buttons["All Items"].firstMatch
-        if titleMenu.exists { titleMenu.tap(); shot("title-menu"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap() }
+        if titleMenu.exists {
+            titleMenu.tap(); shot("title-menu")
+            // A category with no items shows its picture (the made-up vault has no SSH key); back to all.
+            let ssh = app.buttons["SSH Keys"].firstMatch
+            if ssh.waitForExistence(timeout: 3) {
+                ssh.tap()
+                XCTAssertTrue(any(app, "list.emptyType").waitForExistence(timeout: 5))
+                shot("vault-ssh-empty")
+                app.buttons["SSH Keys"].firstMatch.tap()
+                app.buttons["All Items"].firstMatch.tap()
+            } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap() }
+        }
         // Generator tab.
         openTab(app, "Generator")
         XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))

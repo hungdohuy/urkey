@@ -16,7 +16,8 @@ private let outputDirectory = ProcessInfo.processInfo.environment["URKEY_SCREENS
 /// Enough of a session for the models to be built; the screens under test never call it.
 private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     let stubData: any VaultData
-    init(data: any VaultData = StubData()) { stubData = data }
+    private let onlyDevice: Bool
+    init(data: any VaultData = StubData(), onlyDevice: Bool = false) { stubData = data; self.onlyDevice = onlyDevice }
     var data: any VaultData { stubData }
     var profile: Profile { get async { Profile(accountId: "A", email: "alice@example.test", deviceId: "D", deviceName: "Mac", apiOrigin: "http://localhost:8787") } }
     var isUnlocked: Bool { get async { false } }
@@ -42,7 +43,10 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     func replaceRecoveryKey() async throws -> (result: KeyChangeResult, recoveryKeyText: String) { (.applied, "") }
     func rotateVaultKey(password: SecretBytes) async throws -> (result: KeyChangeResult, recoveryKeyText: String) { (.applied, "") }
     func devices() async throws -> [DeviceRecord] {
-        [DeviceRecord(deviceId: "D", name: "Alice's MacBook", platform: "macos-app", clientVersion: "0.1.0", createdAt: 1_700_000_000_000, lastSeenAt: 1_795_000_000_000, revokedAt: nil),
+        if onlyDevice {
+            return [DeviceRecord(deviceId: "D", name: "Alice's MacBook", platform: "macos-app", clientVersion: "0.1.0", createdAt: 1_700_000_000_000, lastSeenAt: 1_795_000_000_000, revokedAt: nil)]
+        }
+        return [DeviceRecord(deviceId: "D", name: "Alice's MacBook", platform: "macos-app", clientVersion: "0.1.0", createdAt: 1_700_000_000_000, lastSeenAt: 1_795_000_000_000, revokedAt: nil),
          DeviceRecord(deviceId: "W", name: "Chrome on Windows", platform: "web", clientVersion: "0.1.0", createdAt: 1_700_000_000_000, lastSeenAt: 1_790_000_000_000, revokedAt: nil),
          DeviceRecord(deviceId: "O", name: "Old iPad", platform: "web", clientVersion: "0.1.0", createdAt: 1_690_000_000_000, lastSeenAt: 1_700_000_000_000, revokedAt: 1_710_000_000_000)]
     }
@@ -57,8 +61,9 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
 /// A small made-up vault for the screenshots.
 private final class StubData: VaultData, @unchecked Sendable {
     private let isEmpty: Bool
-    init(empty: Bool = false) { isEmpty = empty }
-    private var items: [ItemSummary] { isEmpty ? [] : Self.items }
+    private let loginsOnly: Bool
+    init(empty: Bool = false, loginsOnly: Bool = false) { isEmpty = empty; self.loginsOnly = loginsOnly }
+    private var items: [ItemSummary] { isEmpty ? [] : loginsOnly ? Self.items.filter { $0.type == "login" } : Self.items }
     private static let items: [ItemSummary] = [
         ItemSummary(id: "1", type: "login", title: "Bank of Example", subtitle: "alice", favorite: true, tags: ["finance"], pending: false, conflict: false, editable: true, hasTotp: false, host: "bank.example.com", updatedAt: "2026-11-20T10:00:00Z"),
         ItemSummary(id: "2", type: "login", title: "GitHub", subtitle: "alice@example.test", favorite: false, tags: ["work"], pending: true, conflict: false, editable: true, hasTotp: true, host: "github.com", updatedAt: "2026-11-21T10:00:00Z"),
@@ -95,7 +100,7 @@ private final class StubData: VaultData, @unchecked Sendable {
     func delete(_ id: String) async throws {}
     func totp(_ id: String, at date: Date) async throws -> TotpCode { TotpCode(code: "492039", secondsRemaining: 22, period: 30) }
     func status() async throws -> SyncCounts { SyncCounts(pending: 1, conflicts: 1, quarantined: 0, failed: 0, rollback: false, unreadEvents: 0) }
-    func conflicts() async throws -> [ConflictSummary] { [ConflictSummary(id: "5", reason: "edited_elsewhere")] }
+    func conflicts() async throws -> [ConflictSummary] { isEmpty ? [] : [ConflictSummary(id: "5", reason: "edited_elsewhere")] }
     func openConflict(_ id: String) async throws -> ConflictDetail {
         ConflictDetail(
             server: .object(["title": .string("Old forum"), "fields": .object(["username": .string("alice"), "has_password": .bool(true), "urls": .array([.object(["url": .string("https://forum.example.org")])])])]),
@@ -104,7 +109,8 @@ private final class StubData: VaultData, @unchecked Sendable {
     }
     func resolveConflict(_ id: String, _ choice: ConflictChoice) async throws {}
     func events() async throws -> [SecurityEvent] {
-        [SecurityEvent(seq: 3, event: .init(kind: "password_changed", deviceId: nil, createdAt: 1_795_000_000_000), acknowledged: false),
+        if isEmpty { return [] }
+        return [SecurityEvent(seq: 3, event: .init(kind: "password_changed", deviceId: nil, createdAt: 1_795_000_000_000), acknowledged: false),
          SecurityEvent(seq: 2, event: .init(kind: "device_enrolled", deviceId: nil, createdAt: 1_790_000_000_000), acknowledged: true)]
     }
     func acknowledgeEvent(_ seq: UInt64) async throws {}
@@ -231,7 +237,37 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(ItemListView(vault: vault, selection: .constant(nil), initialQuery: "zzq").environment(vaultApp), named: "24-no-results", appearance: appearance, size: NSSize(width: 360, height: 520), into: directory)
         try? await vault.search("")
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4 + 4)
+    // More states with a picture (brand.md §5): offline / update popovers, all clear, throttled lock, select an item,
+    // an empty type category, a single device, the empty menu bar, no security events.
+    let loginsApp = AppModel(
+        accounts: LiveAccounts(environment: environment),
+        clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    await loginsApp.completeSignIn(session: StubSession(data: StubData(loginsOnly: true)))
+    let loginsVault = try #require(loginsApp.vault)
+    loginsVault.filter = .type("ssh_key")
+    let singleApp = AppModel(
+        accounts: LiveAccounts(environment: environment),
+        clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    await singleApp.completeSignIn(session: StubSession(onlyDevice: true))
+    let emptyMenuBar = MenuBarModel(app: emptyApp, opener: WorkspaceURLOpener(), registrar: CarbonHotkeyRegistrar(), loginItem: InMemoryLoginItem())
+    emptyApp.menuBar = emptyMenuBar
+    await emptyMenuBar.popoverDidOpen()
+    let allClear = emptyVault.conflictModel()
+    await allClear.load()
+    let throttled = LockModel(app: app)
+    throttled.throttle.start(seconds: 150)
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        try render(SyncStatusDetail(state: .offline(pending: 2)), named: "25-sync-offline", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
+        try render(SyncStatusDetail(state: .updateRequired), named: "26-sync-update", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
+        try render(AttentionView(model: allClear, items: []), named: "27-all-clear", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
+        try render(LockView(model: throttled), named: "28-lock-throttled", appearance: appearance, into: directory)
+        try render(DetailPane(vault: emptyVault), named: "29-select-item", appearance: appearance, size: NSSize(width: 560, height: 420), into: directory)
+        try render(ItemListView(vault: loginsVault, selection: .constant(nil)).environment(loginsApp), named: "30-type-empty", appearance: appearance, size: NSSize(width: 360, height: 420), into: directory)
+        try render(DevicesTab().environment(singleApp), named: "31-devices-single", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
+        try render(MenuBarPopover(model: emptyMenuBar, actions: MenuBarActions()).environment(emptyApp), named: "32-menubar-empty", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
+        try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4 + 4 + 18)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
 #endif

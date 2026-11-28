@@ -160,10 +160,13 @@ struct MenuBarPopover: View {
             .onChange(of: model.query) { _, _ in Task { await model.refresh() } }
             Divider()
             if model.rows.isEmpty {
-                Text(model.query.isEmpty ? "No logins yet" : "No logins match “\(model.query)”")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .padding(Theme.space6)
-                    .accessibilityIdentifier("menubar.empty")
+                VStack(spacing: Theme.space2) {
+                    if model.query.isEmpty { Illustration(.menubarEmpty) }
+                    Text(model.query.isEmpty ? "No logins yet" : "No logins match “\(model.query)”")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("menubar.empty")
+                }
+                .padding(Theme.space6)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
