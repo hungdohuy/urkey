@@ -191,6 +191,25 @@ cmd_e2e() {
 # A FAKE demo account with a populated vault (SeedTests.swift), for signing in to the apps by hand.
 # URKEY_SEED_API=<origin> seeds an already running API (e.g. scripts/dev.sh api on :8787) and never
 # starts or stops a server; otherwise a throwaway Worker with a fresh D1 is started like for e2e.
+# Signs the macOS app in with the fake demo account (target/test-account.txt) through a UI test, so the
+# app opens on the demo vault. The API must be running (scripts/dev.sh api) and the account seeded.
+cmd_demo_signin() {
+  local f="$ROOT/target/test-account.txt"
+  [[ -f "$f" ]] || die "no demo account yet: run scripts/dev.sh seed first"
+  use_xcode
+  build_if_needed
+  step "sign the Mac app in with the demo account"
+  # The test drives the app on this Mac; the demo values reach it as TEST_RUNNER_ variables.
+  TEST_RUNNER_URKEY_DEMO_EMAIL="$(sed -n 's/^Email: *//p' "$f")" \
+  TEST_RUNNER_URKEY_DEMO_SECRET="$(sed -n 's/^Secret Key: *//p' "$f")" \
+  TEST_RUNNER_URKEY_DEMO_PASSWORD="$(sed -n 's/^Master password: *//p' "$f")" \
+    env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+    -only-testing:UrkeyUITests/DemoSignInUITests -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" 2>&1 \
+    | grep -E 'Test Case|error:|TEST (SUCCEEDED|FAILED)' ; [[ ${PIPESTATUS[0]} -eq 0 ]] || die "the sign-in did not finish"
+  ok "signed in; open it with: open $APP_DERIVED/Build/Products/Debug/Urkey.app"
+}
+
 cmd_seed() {
   local api="${URKEY_SEED_API:-}" out="$ROOT/target/test-account.txt"
   if [[ -n "$api" ]]; then
@@ -398,6 +417,7 @@ case "$cmd" in
   lint) cmd_lint ;;
   e2e) cmd_e2e ;;
   seed) cmd_seed ;;
+  demo-signin) cmd_demo_signin ;;
   app) cmd_app ;;
   ios) cmd_ios ;;
   uitest) cmd_uitest ;;
