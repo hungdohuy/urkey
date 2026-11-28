@@ -186,6 +186,33 @@ automated suites use a fake biometric; these need the real sensor:
 - [ ] Settings › export / new Recovery Key in a Face ID session with wrong passwords in the "Master password needed"
       sheet: the same wait and countdown appear there.
 
+## Fake demo account (Mac and iOS apps)
+
+A populated test vault without typing anything in: 7 logins (with and without URLs, notes, tags,
+favourites, a TOTP with a fake secret, two URLs, a very long title, a non-ASCII title), 3 secure
+notes and 3 SSH keys (throwaway keys generated at seed time). All data is fake (example.test /
+example.com, "test-only" passwords); never put real credentials in it.
+
+```bash
+./scripts/dev.sh api              # tab 1: the local API on :8787 (keep it running)
+./scripts/dev.sh seed             # tab 2: creates the account; prints only the path target/test-account.txt
+./scripts/dev.sh mac --no-server  # tab 2: builds and opens the macOS app against the running API
+```
+
+In the app choose "Sign in" and enter the server, email, master password and Secret Key from
+`target/test-account.txt` (git-ignored; mode 0600). The same file holds the Recovery Key:
+
+- **Secret Key flow**: sign in on a second device (or after "Sign out") using email, master password
+  and the Secret Key; a wrong Secret Key must give the one generic sign-in error.
+- **Recovery Key flow**: choose "Recover account", enter the email and the Recovery Key, then set a
+  new password. This signs the other devices out and issues a new Secret Key and Recovery Key, so seed
+  again for a fresh account afterwards.
+
+Each `seed` run creates a new account (`demo-<timestamp>@example.test`), and account creation is
+rate-limited (10/hour/IP). `./scripts/dev.sh api --fresh` wipes all local data. Without a running API,
+`scripts/apple.sh seed --debug` starts a throwaway Worker on :8787 (it refuses if the port is busy;
+set `URKEY_SEED_API=http://localhost:8787` to use the running one).
+
 ## When you're done
 
 Stop with Ctrl-C (or `./scripts/dev.sh stop`). Tell Claude which items failed. Passing sections

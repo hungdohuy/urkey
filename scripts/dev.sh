@@ -11,6 +11,8 @@
 #   scripts/dev.sh apple            macOS only: Swift package tests on macOS + iOS simulator (scripts/apple.sh test)
 #   scripts/dev.sh mac [--fresh] [--no-build] [--no-server]  macOS only: API on :8787, build the macOS app (debug), open it; Ctrl-C stops the API; --no-server opens the app only
 #   scripts/dev.sh api [--fresh]    the local API only (:8787), for the apps; Ctrl-C stops it
+#   scripts/dev.sh seed             macOS only: seed a FAKE demo account into the API running on :8787 (scripts/dev.sh api);
+#                                   sign-in details go to target/test-account.txt
 #   scripts/dev.sh stop             stop servers left on :8787 / :5173 / :4173
 #   scripts/dev.sh doctor           show which tools are present
 #
@@ -283,6 +285,13 @@ cmd_api() { # [--fresh]: the local API only (for the Mac or iOS app, or `mac --n
   wait
 }
 
+cmd_seed() { # a fake demo account with a populated vault, in the API already running on :8787
+  [[ "$(uname)" == Darwin ]] || die "seeding runs the Swift tests; it needs macOS"
+  curl -sf --noproxy '*' -o /dev/null -m 3 "http://localhost:$API_PORT/v1/health" \
+    || die "the API is not running on :$API_PORT; start it in another tab first: scripts/dev.sh api"
+  URKEY_SEED_API="http://localhost:$API_PORT" "$ROOT/scripts/apple.sh" seed --debug
+}
+
 cmd_mac() { # [--fresh] [--no-build] [--no-server]
   [[ "$(uname)" == Darwin ]] || die "the macOS app needs macOS"
   local fresh="" build=1 server=1 a
@@ -323,7 +332,7 @@ cmd_stop() {
   ok "nothing left listening on :$API_PORT :$WEB_PORT :$PREVIEW_PORT"
 }
 
-usage() { sed -n "2,15p" "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n "2,17p" "$0" | sed 's/^# \{0,1\}//'; }
 
 cmd=${1:-help}
 shift || true
@@ -339,6 +348,7 @@ case "$cmd" in
   cli) trap - EXIT; cmd_cli "$@" ;;
   mac) cmd_mac "$@" ;;
   api) cmd_api "$@" ;;
+  seed) cmd_seed ;;
   stop) cmd_stop ;;
   doctor) cmd_doctor ;;
   help | -h | --help) usage ;;

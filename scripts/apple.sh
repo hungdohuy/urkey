@@ -8,6 +8,9 @@
 #                                      (apps/apple/{Urkey,Shared,UrkeyAutoFill}) (CLAUDE.md)
 #   scripts/apple.sh e2e               UrkeyKit against a real local Worker (cf dev on :8787, fresh D1):
 #                                      create, sign in on a 2nd device, recovery, revocation
+#   scripts/apple.sh seed [--debug]    seed a FAKE demo account (12 items) on the local API and write its sign-in
+#                                      details to target/test-account.txt (git-ignored); URKEY_SEED_API=http://localhost:8787
+#                                      uses an API that is already running instead of starting one
 #   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed
 #   scripts/apple.sh ios [--debug]     build the iOS app for an iOS simulator (ad-hoc signed), and run the
 #                                      app-hosted tests (Keychain + App Group) on it (docs/architecture/ios-app.md)
@@ -183,6 +186,29 @@ cmd_e2e() {
   (cd "$ROOT/apps/apple/UrkeyKit" && URKEY_E2E_API="http://localhost:$E2E_PORT" swift test --filter UrkeyE2ETests) \
     || die "end-to-end tests failed"
   ok "end-to-end tests passed against the real Worker"
+}
+
+# A FAKE demo account with a populated vault (SeedTests.swift), for signing in to the apps by hand.
+# URKEY_SEED_API=<origin> seeds an already running API (e.g. scripts/dev.sh api on :8787) and never
+# starts or stops a server; otherwise a throwaway Worker with a fresh D1 is started like for e2e.
+cmd_seed() {
+  local api="${URKEY_SEED_API:-}" out="$ROOT/target/test-account.txt"
+  if [[ -n "$api" ]]; then
+    use_xcode
+    curl -sf --noproxy '*' -o /dev/null -m 3 "${api%/}/v1/health" || die "no API answers at $api (start it: scripts/dev.sh api)"
+  else
+    start_worker
+    api="http://localhost:$E2E_PORT"
+  fi
+  build_if_needed
+  mkdir -p "$ROOT/target"
+  rm -f "$out"
+  step "seeding a fake demo account on $api"
+  (cd "$ROOT/apps/apple/UrkeyKit" && URKEY_E2E_API="${api%/}" URKEY_SEED_OUT="$out" swift test --filter SeedDemoAccount >/dev/null 2>&1) \
+    || { warn "re-running to show the failure"; (cd "$ROOT/apps/apple/UrkeyKit" && URKEY_E2E_API="${api%/}" URKEY_SEED_OUT="$out" swift test --filter SeedDemoAccount 2>&1 | grep -E 'error|Issue|failed|✘' | head -20 >&2); die "seeding failed"; }
+  [[ -s "$out" ]] || die "the seed test wrote no file"
+  ok "fake demo account written to $out"
+  echo "$out"
 }
 
 APP_PROJECT="$ROOT/apps/apple/Urkey.xcodeproj"
@@ -371,10 +397,11 @@ case "$cmd" in
   build) cmd_build ;;
   lint) cmd_lint ;;
   e2e) cmd_e2e ;;
+  seed) cmd_seed ;;
   app) cmd_app ;;
   ios) cmd_ios ;;
   uitest) cmd_uitest ;;
   shots) cmd_shots ;;
   test) cmd_test ;;
-  *) sed -n '2,19p' "$0"; exit 1 ;;
+  *) sed -n '2,22p' "$0"; exit 1 ;;
 esac

@@ -160,6 +160,8 @@ cargo run -p urkey-cli -- --version   # the `urk` binary
 # Apple (macOS only, full Xcode; ADR 0019/0020)
 scripts/dev.sh mac [--fresh] [--no-build] [--no-server]  # API + build + open the macOS app for hand testing; --no-server opens the app only
 scripts/dev.sh api [--fresh]       # the local API only (:8787), e.g. for the iOS simulator app
+scripts/dev.sh seed                # FAKE demo account + 12 items in the API running on :8787; details in target/test-account.txt (git-ignored)
+scripts/apple.sh seed [--debug]    # same, starting its own throwaway Worker; URKEY_SEED_API=<origin> uses a running API instead
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
 scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit incl. UrkeyAppModel) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
