@@ -97,3 +97,5 @@ Rules: use `Illustration(.emptyVault)` (`apps/apple/Urkey/Illustration.swift`); 
 accessibility sizes. One illustration per screen, only on empty, welcome and setup states, never in lists,
 toolbars or dialogs, and never together with the brand-mark header on the same screen (the welcome and
 sign-in steps replace it). The title and text beside it carry the meaning.
+
+A brief for commissioning the remaining illustrations (screens, texts, specs, file names) is in `illustration-brief.md`.
