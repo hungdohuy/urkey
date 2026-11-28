@@ -228,7 +228,7 @@ cmd_ios() {
 
 # UI tests drive the real app through the accessibility API. macOS asks once to let the test runner
 # control the computer (System Settings › Privacy & Security › Accessibility). With --ios they run
-# on an iPhone simulator instead (UrkeyUITests/iOS); no screenshots are taken or attached either way.
+# on an iPhone simulator instead (UrkeyUITests/iOS), with the Simulator window opened so you can watch; no screenshots are taken or attached either way.
 cmd_uitest() {
   start_worker
   build_if_needed
@@ -239,6 +239,12 @@ cmd_uitest() {
     destination="id=$sim"; derived="$APP_DERIVED_IOS"; result="$ROOT/target/apple/uitest-ios.xcresult"
     only=(-only-testing:UrkeyUITests)
     step "iOS UI tests on the simulator"
+    # Show the Simulator window so you can watch the tests run (set URKEY_HEADLESS=1 to skip).
+    if [[ -z "${URKEY_HEADLESS:-}" ]]; then
+      xcrun simctl boot "$sim" >/dev/null 2>&1 || true
+      open -a Simulator --args -CurrentDeviceUDID "$sim" >/dev/null 2>&1 || true
+      xcrun simctl bootstatus "$sim" -b >/dev/null 2>&1 || true
+    fi
   else
     destination='platform=macOS'; derived="$APP_DERIVED"; result="$ROOT/target/apple/uitest.xcresult"
     step "app-hosted tests and UI tests"
