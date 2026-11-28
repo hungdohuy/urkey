@@ -136,3 +136,11 @@ asset catalog: it carries copies of `IllustrationAutofillEmpty` and `Illustratio
 
 Spot pictures default to 72 pt in `Illustration`; at accessibility Dynamic Type sizes every picture is capped at 88 pt
 or its own base size, whichever is smaller. The brief for the commissioning is `illustration-brief.md` (delivered).
+
+### 5.1 The "missing" sheet (2026-11-28)
+
+`docs/ux/assets/UrKey Illustration missing.png` adds **Create** (create-account step), **Recovery** (Recovery Key
+and new-password steps), **SSHPrompt** (the SSH signing prompt) and better **Generate** and **Import** pictures
+(these replace the first sheet's two). `scripts/brand/illustrations.sh` cuts them (`illustrations.swift --missing`).
+Wired: Create, Recovery, SSHPrompt, Generate (the iPhone Generator tab). **Import** is not wired: the apps have no
+import-passwords screen yet (only the SSH key import), so the picture waits for that feature.

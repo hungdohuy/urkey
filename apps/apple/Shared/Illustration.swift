@@ -13,6 +13,10 @@ struct Illustration: View {
         case locked = "IllustrationLocked"
         case generate = "IllustrationGenerate"
         case `import` = "IllustrationImport"
+        // From the owner's "missing" sheet (2026-11-28).
+        case create = "IllustrationCreate"
+        case recovery = "IllustrationRecovery"
+        case sshPrompt = "IllustrationSSHPrompt"
         // Full-screen pictures from the 2026-11-28 catalog.
         case offline = "IllustrationOffline"
         case deviceRemoved = "IllustrationDeviceRemoved"

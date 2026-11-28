@@ -55,13 +55,15 @@ struct WelcomeView: View {
     private func header(showsTagline: Bool) -> some View {
         VStack(spacing: Theme.space2) {
             // One picture per screen, never beside the brand mark (brand.md §5): the welcome and the
-            // sign-in ("sync your vault to this device") steps show their own illustration, the rest the welcome one.
+            // sign-in ("sync your vault to this device"), create and recovery steps each show their own.
             if showsTagline {
                 Illustration(.welcome)
             } else if model.step == .signIn {
                 Illustration(.sync, size: 112)
+            } else if model.step == .create {
+                Illustration(.create, size: 112)
             } else {
-                Illustration(.welcome, size: 112)
+                Illustration(.recovery, size: 112)   // Recovery Key and the new master password
             }
             Wordmark(size: showsTagline ? 34 : 28)
                 .accessibilityIdentifier("welcome.title")

@@ -16,7 +16,7 @@ struct GeneratorTab: View {
 
     var body: some View {
         NavigationStack {
-            GeneratorView(model: model)
+            GeneratorView(model: model, showsArt: true)
                 .navigationTitle("Generator")
                 .navigationBarTitleDisplayMode(.inline)
                 .accessibilityIdentifier("generator.tab.root")

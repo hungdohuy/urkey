@@ -104,7 +104,7 @@ struct SSHPromptView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             HStack(spacing: Theme.space3) {
-                Illustration(.typeSSH, size: 44)
+                Illustration(.sshPrompt, size: 64)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Allow SSH signing?").font(.headline).accessibilityIdentifier("ssh.prompt.title")
                     Text("A program asked UrKey to sign with “\(request.title)”.")

@@ -10,9 +10,15 @@ struct GeneratorView: View {
     @Environment(ToastCenter.self) private var toast
     @Bindable var model: GeneratorModel
     var onUse: (() -> Void)?
+    /// The picture above the form, for the standalone Generator tab (not the editor's sheet).
+    var showsArt = false
 
     var body: some View {
         Form {
+            if showsArt {
+                Section { Illustration(.generate, size: 112).frame(maxWidth: .infinity) }
+                    .listRowBackground(Color.clear)
+            }
             Section {
                 Picker("Kind", selection: $model.kind) {
                     Text("Random").tag(GeneratorModel.Kind.password)

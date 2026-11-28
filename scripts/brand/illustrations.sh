@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates the UrKey illustrations from the owner's illustration sheet (docs/ux/brand.md §5):
 # one Illustration* image set per picture in the macOS/iOS asset catalog (transparent PNG, 512 px).
-# Usage: scripts/brand/illustrations.sh [illustration-sheet.png [states-catalog.png]]   (macOS: needs swift)
+# Usage: scripts/brand/illustrations.sh [illustration-sheet.png [states-catalog.png [missing.png]]]   (macOS: needs swift)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 sheet="${1:-$root/docs/ux/assets/illustration-sheet.png}"
@@ -47,5 +47,27 @@ if [ -f "$catalog" ]; then
 JSON
   done
   rm -rf "$cwork"
+fi
+# The owner's "missing" sheet (2026-11-28): create vault, Recovery Key sign-in, SSH signing prompt, and
+# better Generate and Import pictures (these replace the first sheet's two).
+missing="${3:-$root/docs/ux/assets/UrKey Illustration missing.png}"
+if [ -f "$missing" ]; then
+  mwork="$(mktemp -d)"
+  swift "$root/scripts/brand/illustrations.swift" "$missing" "$mwork" --missing >/dev/null
+  for f in "$mwork"/Illustration*.png; do
+    name="$(basename "$f" .png)"
+    set_dir="$assets/$name.imageset"
+    mkdir -p "$set_dir"
+    cp "$f" "$set_dir/illustration.png"
+    cat > "$set_dir/Contents.json" <<'JSON'
+{
+  "images" : [
+    { "filename" : "illustration.png", "idiom" : "universal", "scale" : "2x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+JSON
+  done
+  rm -rf "$mwork"
 fi
 echo "illustrations written"

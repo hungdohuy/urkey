@@ -4,6 +4,8 @@
 //        swift illustrations.swift <catalog.png> <out-dir> --catalog [--matte=plain|fill] [--preview]
 //   --catalog cuts the owner's "Illustration States Catalog" (ten full-screen + nine spot pictures on a
 //   near-white background) instead; see the catalog section below.
+//        swift illustrations.swift <missing.png> <out-dir> --missing   (the owner's 2026-11-28 "missing" sheet:
+//   create vault, recovery-key sign-in, SSH signing, generate password, import; boxes found automatically)
 //   writes <out-dir>/<Name>.png (512 px square, RGBA); --preview also writes <Name>-on-white.png and
 //   <Name>-on-navy.png so the matte can be judged on both backgrounds.
 //
@@ -211,6 +213,35 @@ func scaled(_ data: [Float], side s: Int, over background: (Double, Double, Doub
     ctx.interpolationQuality = .high
     ctx.draw(native, in: CGRect(x: 0, y: 0, width: size, height: size))
     return ctx.makeImage()!
+}
+
+// MARK: - "Missing" sheet (2026-11-28): five pictures. Each search window sits above its caption; the
+// artwork's box is the non-white extent inside the window (distance from white > 0.06), padded by 8 px,
+// then cut with the same plain matte as the catalog.
+if args.contains("--missing") {
+    let windows: [(name: String, x0: Int, x1: Int, y0: Int, y1: Int)] = [
+        ("IllustrationCreate", 60, 500, 62, 335), ("IllustrationRecovery", 540, 1020, 40, 335),
+        ("IllustrationSSHPrompt", 1060, 1500, 40, 335), ("IllustrationGenerate", 60, 470, 530, 790),
+        ("IllustrationImport", 500, 930, 530, 790),
+    ]
+    for w in windows {
+        var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        for y in w.y0..<w.y1 { for x in w.x0..<w.x1 {
+            let p = px(x, y)
+            if max(1 - p.0, max(1 - p.1, 1 - p.2)) > 0.06 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y) }
+        } }
+        guard maxX >= 0 else { FileHandle.standardError.write(Data("empty window \(w.name)\n".utf8)); exit(1) }
+        let c = (name: w.name, spot: false, x: max(minX - 8, w.x0), y: max(minY - 8, w.y0),
+                 w: min(maxX + 9, w.x1) - max(minX - 8, w.x0), h: min(maxY + 9, w.y1) - max(minY - 8, w.y0))
+        let m = catalogMatte(c, fill: false)
+        try write(scaled(m.data, side: m.size, over: nil, to: 512), "\(c.name).png")
+        if preview {
+            try write(scaled(m.data, side: m.size, over: (1, 1, 1), to: 512), "\(c.name)-on-white.png")
+            try write(scaled(m.data, side: m.size, over: (0x07 / 255.0, 0x0B / 255.0, 0x22 / 255.0), to: 512), "\(c.name)-on-navy.png")
+        }
+        print("\(c.name): \(c.x),\(c.y) \(c.w)x\(c.h)")
+    }
+    exit(0)
 }
 
 if args.contains("--catalog") {
