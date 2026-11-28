@@ -196,6 +196,63 @@ struct SyncIndicator: View {
     }
 }
 
+/// The sync state as one coloured icon (the iPhone toolbar): green cloud with a check when synced, blue
+/// while syncing, amber when offline or something needs attention, red on an error. Tapping it opens a
+/// small popover with the words and, for offline and update-required, the picture. VoiceOver reads the
+/// state, never colour alone.
+struct SyncStatusButton: View {
+    let state: SyncUIState
+    @State private var showDetail = false
+
+    var body: some View {
+        Button { showDetail = true } label: {
+            Image(systemName: symbol)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(color)
+                .symbolEffect(.pulse, isActive: isSyncing)
+        }
+        .accessibilityLabel("Sync status")
+        .accessibilityValue(state.message)
+        .accessibilityHint("Shows details")
+        .accessibilityIdentifier("sync.indicator")
+        .popover(isPresented: $showDetail) {
+            Group {
+                if state.detail != nil {
+                    SyncStatusDetail(state: state)
+                } else {
+                    Label(state.message, systemImage: symbol)
+                        .foregroundStyle(color)
+                        .padding(Theme.space4)
+                        .accessibilityIdentifier("sync.detail")
+                }
+            }
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var isSyncing: Bool { if case .syncing = state { true } else { false } }
+
+    private var symbol: String {
+        switch state {
+        case .synced: "checkmark.icloud"
+        case .syncing: "arrow.triangle.2.circlepath.icloud"
+        case .offline: "icloud.slash"
+        case .needsAttention: "exclamationmark.icloud"
+        case .updateRequired: "arrow.down.circle"
+        case .unknownDevice, .error: "exclamationmark.icloud"
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .synced: Theme.ok
+        case .syncing: Theme.accent
+        case .offline, .needsAttention, .updateRequired, .unknownDevice: Theme.warn
+        case .error: Theme.danger
+        }
+    }
+}
+
 /// What the offline and update-required states mean, with their pictures. Shown in the sync
 /// indicator's popover.
 struct SyncStatusDetail: View {
@@ -238,14 +295,19 @@ struct ItemListView<Header: View>: View {
     @Bindable var vault: VaultModel
     @Binding var selection: String?
     private let header: Header
+    private let groupByType: Bool
     @State private var query: String
     #if os(macOS)
     @FocusState private var searchFocused: Bool
     #endif
 
     /// `initialQuery` only lets the render tests show the no-results state.
-    init(vault: VaultModel, selection: Binding<String?>, initialQuery: String = "", @ViewBuilder header: () -> Header) {
+    init(
+        vault: VaultModel, selection: Binding<String?>, initialQuery: String = "", groupByType: Bool = false,
+        @ViewBuilder header: () -> Header
+    ) {
         self.vault = vault
+        self.groupByType = groupByType
         _query = State(initialValue: initialQuery)
         _selection = selection
         self.header = header()
@@ -256,20 +318,17 @@ struct ItemListView<Header: View>: View {
             #if os(iOS)
             if Header.self != EmptyView.self { Section { header } }
             #endif
-            ForEach(vault.visibleItems) { item in
-                ItemRow(item: item)
-                    .tag(item.id)
-                    .contextMenu {
-                        Button("Edit") { Task { await vault.edit(item.id) } }
-                        Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
-                    }
-                    #if os(iOS)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
-                        Button("Edit") { Task { await vault.edit(item.id) } }.tint(Theme.accent)
-                    }
-                    #endif
+            #if os(iOS)
+            if let groups {
+                ForEach(groups, id: \.title) { group in
+                    Section(group.title) { ForEach(group.items) { row($0) } }
+                }
+            } else {
+                ForEach(vault.visibleItems) { row($0) }
             }
+            #else
+            ForEach(vault.visibleItems) { row($0) }
+            #endif
         }
         .accessibilityIdentifier("item.list")
         #if os(macOS)
@@ -298,6 +357,34 @@ struct ItemListView<Header: View>: View {
             #endif
         }
         .overlay { emptyState }
+    }
+
+    private func row(_ item: ItemSummary) -> some View {
+        ItemRow(item: item)
+            .tag(item.id)
+            .contextMenu {
+                Button("Edit") { Task { await vault.edit(item.id) } }
+                Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
+            }
+            #if os(iOS)
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
+                Button("Edit") { Task { await vault.edit(item.id) } }.tint(Theme.accent)
+            }
+            #endif
+    }
+
+    /// Items grouped by type (Logins, Secure Notes, SSH Keys) when grouping is on and more than one type
+    /// is showing; `nil` means one flat list. Order within a group is the list's own sort order.
+    private var groups: [(title: String, items: [ItemSummary])]? {
+        guard groupByType else { return nil }
+        let items = vault.visibleItems
+        let kinds: [(type: String, title: String)] = [("login", "Logins"), ("note", "Secure Notes"), ("ssh_key", "SSH Keys")]
+        let grouped = kinds.map { kind in (title: kind.title, items: items.filter { $0.type == kind.type }) }
+            .filter { !$0.items.isEmpty }
+        let others = items.filter { item in !kinds.contains { $0.type == item.type } }
+        let all = others.isEmpty ? grouped : grouped + [(title: "Other", items: others)]
+        return all.count > 1 ? all : nil
     }
 
     @ViewBuilder private var emptyState: some View {

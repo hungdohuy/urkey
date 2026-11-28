@@ -537,3 +537,12 @@ any order. U9 comes last.
 | R7 | On the Mac, toolbar Save/Cancel in the detail column may be hidden or overflow at minimum width (520 pt). | Mac uitest at the minimum size; inline fallback on macOS (Q-U11) |
 | R8 | `Form` rows with several buttons fire the wrong action without `.buttonStyle(.borderless)` (Reveal vs Copy). | The rule in §6.3; the existing UI tests tap Reveal, Hide and Copy separately and assert each |
 | R9 | `ScreenshotTests.swift` builds views directly and may break as views change. | Update it in each task; it runs only with `URKEY_SCREENSHOT_DIR` set |
+
+### iPhone Vault tab: sync icon and grouping (2026-11-28)
+
+The sync state is one coloured icon in the toolbar next to Lock (`SyncStatusButton`, id `sync.indicator`): green cloud with
+a check when synced, blue and pulsing while syncing, amber for offline, attention and update required, red for an error.
+Tapping it opens a small popover with the words (and the picture for offline and update required). The banner row and the
+navigation subtitle are gone. The list is grouped by type (Logins, Secure Notes, SSH Keys) when more than one type shows;
+Sort ▸ "Group by type" (`toolbar.groupByType`, remembered) turns it off. The type filter in the title menu still narrows to one
+type. The generated letter tiles no longer use red (it read as an error).

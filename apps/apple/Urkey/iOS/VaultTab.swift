@@ -49,17 +49,18 @@ struct VaultTab: View {
     }
 }
 
-/// The list column: sync state, Needs attention and the tag filter above the items; Lock, New and
-/// Sort in the toolbar.
+/// The list column: Needs attention and the tag filter above the items, grouped by type (Logins, Secure
+/// Notes, SSH Keys; "Group by type" in the Sort menu turns it off); Lock, the sync icon, New and Sort
+/// in the toolbar.
 private struct VaultList: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
     @Binding var selection: String?
     @Binding var showConflicts: Bool
+    @AppStorage("vault.groupByType") private var groupByType = true
 
     var body: some View {
-        ItemListView(vault: vault, selection: $selection) {
-            SyncIndicator(state: app.syncState)
+        ItemListView(vault: vault, selection: $selection, groupByType: groupByType) {
             if !vault.conflicts.isEmpty {
                 Button { showConflicts = true } label: {
                     Label("Needs attention (\(vault.conflicts.count))", systemImage: "exclamationmark.triangle.fill")
@@ -76,7 +77,6 @@ private struct VaultList: View {
             }
         }
         .navigationTitle(title)
-        .navigationSubtitle(app.syncState.message)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { categoryMenu }
         .toolbar {
@@ -85,6 +85,8 @@ private struct VaultList: View {
                     .accessibilityLabel("Lock UrKey")
                     .accessibilityIdentifier("toolbar.lock")
             }
+            ToolbarSpacer(.fixed, placement: .topBarLeading)
+            ToolbarItem(placement: .topBarLeading) { SyncStatusButton(state: app.syncState) }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Login") { vault.newItem(type: "login") }
@@ -103,6 +105,7 @@ private struct VaultList: View {
                         Text("Title").tag(SortOrder.title)
                         Text("Recently edited").tag(SortOrder.recentlyUpdated)
                     }
+                    Toggle("Group by type", isOn: $groupByType).accessibilityIdentifier("toolbar.groupByType")
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
