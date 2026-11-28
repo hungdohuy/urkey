@@ -199,12 +199,12 @@ example.com, "test-only" passwords); never put real credentials in it.
 ./scripts/dev.sh mac --no-server  # tab 2: builds and opens the macOS app against the running API
 ```
 
-In the app choose "Sign in" and enter the server, email, master password and Secret Key from
+In the app choose "Sign in on this Mac" (or iPhone) and enter the server, email, master password and Secret Key from
 `target/test-account.txt` (git-ignored; mode 0600). The same file holds the Recovery Key:
 
 - **Secret Key flow**: sign in on a second device (or after "Sign out") using email, master password
   and the Secret Key; a wrong Secret Key must give the one generic sign-in error.
-- **Recovery Key flow**: choose "Recover account", enter the email and the Recovery Key, then set a
+- **Recovery Key flow**: choose "I lost my master password", enter the email and the Recovery Key, then set a
   new password. This signs the other devices out and issues a new Secret Key and Recovery Key, so seed
   again for a fresh account afterwards.
 
