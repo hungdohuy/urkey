@@ -124,6 +124,8 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(recovery.waitForExistence(timeout: 30), "the Emergency Kit did not appear")
         shot("kit")
         let kit = try XCTUnwrap(recovery.value as? String)
+        // The kit art pushed the confirmation field below the fold; the form is lazy, so scroll to it.
+        for _ in 0..<4 where !app.textFields["kit.confirmation"].exists { app.swipeUp() }
         type(String(kit.filter { $0 != "-" }.suffix(4)), into: app.textFields["kit.confirmation"])
         dismissKeyboard(app)
         tap(app.buttons["kit.continue"])

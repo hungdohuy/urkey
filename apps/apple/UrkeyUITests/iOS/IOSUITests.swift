@@ -91,6 +91,8 @@ final class IOSUITests: XCTestCase {
         // iOS offers Print and Save to Files, and no share sheet (Q-N4-4).
         XCTAssertTrue(app.buttons["kit.print"].exists)
         XCTAssertTrue(app.buttons["kit.save"].exists)
+        // The kit art pushed the confirmation field below the fold; the form is lazy, so scroll to it.
+        for _ in 0..<4 where !app.textFields["kit.confirmation"].exists { app.swipeUp() }
         type(String(kit.filter { $0 != "-" }.suffix(4)), into: app.textFields["kit.confirmation"])
         dismissKeyboard(app)
         tap(app.buttons["kit.continue"])
