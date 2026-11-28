@@ -30,9 +30,9 @@ enum PrivacyCover {
 private struct PrivacyCoverView: View {
     var body: some View {
         ZStack {
-            Theme.surface0.ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea()
             VStack(spacing: Theme.space3) {
-                BrandMark(size: 72)
+                BrandHeader(markSize: 72)
                 Wordmark(size: 30)
             }
         }

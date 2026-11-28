@@ -7,8 +7,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UrkeyAppModel
 
-/// The Emergency Kit, shown once (screens.md §3.2). To continue, the user types the last four
-/// characters of the Recovery Key, which proves it was saved.
+/// The Emergency Kit, shown once (screens.md §3.2, native-ui-refresh.md §6.6). A grouped form: each key
+/// in its own section (monospaced, selectable), then Print and Save, then the confirmation. To continue,
+/// the user types the last four characters of the Recovery Key, which proves it was saved.
 struct EmergencyKitView: View {
     @Bindable var model: KitModel
     @State private var saved = false
@@ -17,58 +18,68 @@ struct EmergencyKitView: View {
     #endif
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.space4) {
-                Text("Your Emergency Kit").font(.title2.weight(.semibold)).accessibilityIdentifier("kit.title")
-                Text("Save these two keys somewhere safe, offline. UrKey can't recover them for you, and anyone who has them can open your vault.")
-                    .font(.callout).foregroundStyle(Theme.text2)
-
-                if !model.secretKeyText.isEmpty {
-                    keyBlock(
-                        title: "Secret Key",
-                        detail: "Needed, with your master password, to sign in on a new device.",
-                        value: model.secretKeyText, identifier: "kit.secretKey")
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: Theme.space2) {
+                    Text("Your Emergency Kit").font(.title2.weight(.semibold)).accessibilityIdentifier("kit.title")
+                    Text("Save these two keys somewhere safe, offline. UrKey can't recover them for you, and anyone who has them can open your vault.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                if !model.recoveryKeyText.isEmpty {
-                    keyBlock(
-                        title: "Recovery Key",
-                        detail: "Needed if you forget your master password.",
-                        value: model.recoveryKeyText, identifier: "kit.recoveryKey")
-                }
+            }
+            .listRowBackground(Color.clear)
 
-                HStack {
-                    #if os(macOS)
-                    Button("Save as a text file…") { saveAsText() }
-                        .accessibilityIdentifier("kit.save")
-                    #else
-                    // Print and Save to Files, no share sheet (ios-app.md Q-N4-4): the kit stays out of
-                    // messaging and cloud share targets by default.
-                    Button("Print…") { printKit() }
-                        .accessibilityIdentifier("kit.print")
-                    Button("Save to Files…") { exportingFile = true }
-                        .accessibilityIdentifier("kit.save")
-                    #endif
-                    if saved { Text("Saved").font(.callout).foregroundStyle(Theme.ok) }
-                }
+            if !model.secretKeyText.isEmpty {
+                keySection(
+                    title: "Secret Key",
+                    detail: "Needed, with your master password, to sign in on a new device.",
+                    value: model.secretKeyText, identifier: "kit.secretKey")
+            }
+            if !model.recoveryKeyText.isEmpty {
+                keySection(
+                    title: "Recovery Key",
+                    detail: "Needed if you forget your master password.",
+                    value: model.recoveryKeyText, identifier: "kit.recoveryKey")
+            }
 
-                Divider()
-                Text("Type the last 4 characters of your \(model.confirmsRecoveryKey ? "Recovery" : "Secret") Key to continue.")
-                    .font(.callout.weight(.medium))
+            Section {
+                #if os(macOS)
+                Button("Save as a text file…") { saveAsText() }
+                    .accessibilityIdentifier("kit.save")
+                #else
+                // Print and Save to Files, no share sheet (ios-app.md Q-N4-4): the kit stays out of
+                // messaging and cloud share targets by default.
+                Button { printKit() } label: { Label("Print…", systemImage: "printer") }
+                    .accessibilityIdentifier("kit.print")
+                Button { exportingFile = true } label: { Label("Save to Files…", systemImage: "folder") }
+                    .accessibilityIdentifier("kit.save")
+                #endif
+                if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
+            } header: {
+                Text("Keep a copy")
+            }
+
+            Section {
                 TextField("Last 4 characters", text: $model.confirmationInput)
-                    .textFieldStyle(.roundedBorder).frame(maxWidth: 180)
                     .plainTextEntry()
                     .accessibilityIdentifier("kit.confirmation")
                 if model.confirmationWrong { Banner(kind: .error, text: "Those aren't the last 4 characters. Check your saved kit.") }
                 if let error = model.error { Banner(kind: .error, text: error.message) }
+            } header: {
+                Text("Confirm")
+            } footer: {
+                Text("Type the last 4 characters of your \(model.confirmsRecoveryKey ? "Recovery" : "Secret") Key to continue.")
+            }
+
+            Section {
                 Button("Continue") { Task { await model.confirm() } }
                     .primaryAction()
+                    .disabled(model.confirmationInput.isEmpty)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("kit.continue")
             }
-            .padding(Theme.space8)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
         }
+        .formStyle(.grouped)
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
         .fileExporter(
@@ -89,20 +100,18 @@ struct EmergencyKitView: View {
         return lines.joined(separator: "\n")
     }
 
-    private func keyBlock(title: String, detail: String, value: String, identifier: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.space1) {
-            Text(title).font(.headline)
-            Text(detail).font(.caption).foregroundStyle(Theme.text2)
+    private func keySection(title: String, detail: String, value: String, identifier: String) -> some View {
+        Section {
             Text(value)
                 .font(.system(.body, design: .monospaced))
                 .textSelection(.enabled)
-                .padding(Theme.space3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface2, in: RoundedRectangle(cornerRadius: Theme.radiusM))
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusM).stroke(Theme.border))
                 .accessibilityLabel(title)
                 .accessibilityValue(value)
                 .accessibilityIdentifier(identifier)
+        } header: {
+            Text(title)
+        } footer: {
+            Text(detail)
         }
     }
 

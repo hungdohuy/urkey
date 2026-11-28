@@ -2,40 +2,67 @@ import SwiftUI
 import UrkeyAppModel
 import UrkeyKit
 
-/// One open item (screens.md §3.8). Concealed values stay hidden until asked for, hide again after 30
-/// seconds and on lock, and copying never shows them.
+/// One open item (screens.md §3.8, native-ui-refresh.md §6.3): a grouped form, one section per field.
+/// Concealed values stay hidden until asked for, hide again after 30 seconds and on lock, and copying
+/// never shows them. Every button in a row is `.borderless`, otherwise a tap anywhere in the row would
+/// fire the first button (Reveal next to Copy). Edit and More are in the toolbar. The item's title is
+/// in the form, never in the navigation title (§3.8).
 struct ItemDetailView: View {
     @Environment(ToastCenter.self) private var toast
     @Environment(\.openURL) private var openURL
     @Environment(\.popToList) private var popToList
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var detail: ItemDetailModel
     let vault: VaultModel
     @State private var confirmDelete = false
     @State private var confirmPrivateKey = false
 
     var body: some View {
-        ScrollView {
+        Form {
             if let item = detail.item {
-                VStack(alignment: .leading, spacing: Theme.space4) {
-                    header(item)
-                    if let error = detail.error { Banner(kind: .error, text: error.message) }
-                    if !item.editable { Banner(kind: .warning, text: "This item was made by a newer version of UrKey. Update to edit it.") }
-                    switch ItemKind(item.type) {
-                    case .login: loginFields(item)
-                    case .ssh: sshFields(item)
-                    case .note, .unknown: EmptyView()
+                Section { header(item) }.listRowBackground(Color.clear)
+                if detail.error != nil || !item.editable {
+                    Section {
+                        if let error = detail.error { Banner(kind: .error, text: error.message) }
+                        if !item.editable {
+                            Banner(kind: .warning, text: "This item was made by a newer version of UrKey. Update to edit it.")
+                        }
                     }
-                    if let notes = item.notes, !notes.isEmpty { section("Notes") { Text(notes).textSelection(.enabled) } }
-                    if let tags = item.tags, !tags.isEmpty {
-                        section("Tags") { Text(tags.joined(separator: ", ")).foregroundStyle(Theme.text2) }
-                    }
+                    .listRowBackground(Color.clear)
                 }
-                .padding(Theme.space6)
-                .frame(maxWidth: 560, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                switch ItemKind(item.type) {
+                case .login: loginFields(item)
+                case .ssh: sshFields(item)
+                case .note, .unknown: EmptyView()
+                }
+                if let notes = item.notes, !notes.isEmpty {
+                    Section("Notes") { Text(notes).textSelection(.enabled) }
+                }
+                if let tags = item.tags, !tags.isEmpty {
+                    Section("Tags") { Text(tags.joined(separator: ", ")).foregroundStyle(.secondary) }
+                }
             }
         }
+        .formStyle(.grouped)
         .accessibilityIdentifier("detail.root")
+        .toolbar {
+            if let item = detail.item {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Edit") { Task { await vault.edit(detail.id) } }
+                        .disabled(!item.editable)
+                        .accessibilityIdentifier("detail.edit")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
+                    }
+                    .accessibilityLabel("More actions")
+                    .accessibilityIdentifier("detail.more")
+                }
+            }
+        }
         .confirmationDialog("Delete this item?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await vault.delete(detail.id); popToList() } }
         } message: {
@@ -50,23 +77,8 @@ struct ItemDetailView: View {
             TypeTile(kind: ItemKind(item.type), size: 44)
             VStack(alignment: .leading) {
                 Text(item.title).font(.title2.weight(.semibold)).accessibilityIdentifier("detail.title")
-                Text(ItemKind(item.type).name).font(.caption).foregroundStyle(Theme.text2)
+                Text(ItemKind(item.type).name).font(.subheadline).foregroundStyle(.secondary)
             }
-            Spacer()
-            Button("Edit") { Task { await vault.edit(detail.id) } }
-                .touchTarget()
-                .disabled(!item.editable)
-                .accessibilityIdentifier("detail.edit")
-            Menu {
-                Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
-            } label: {
-                Image(systemName: "ellipsis.circle").touchTarget()
-            }
-            #if os(macOS)
-            .menuStyle(.borderlessButton).fixedSize()
-            #endif
-            .accessibilityLabel("More actions")
-            .accessibilityIdentifier("detail.more")
         }
     }
 
@@ -75,32 +87,34 @@ struct ItemDetailView: View {
     @ViewBuilder private func loginFields(_ item: ItemDetail) -> some View {
         let fields = item.fields
         if let username = fields?["username"]?.stringValue, !username.isEmpty {
-            row("Username") {
-                Text(username).textSelection(.enabled).accessibilityIdentifier("detail.username")
-                Spacer()
-                copyButton("Copy username", id: "detail.copy.username") { await copy(.username, noun: "Username") }
+            Section("Username") {
+                fieldRow {
+                    Text(username).textSelection(.enabled).accessibilityIdentifier("detail.username")
+                } actions: {
+                    copyButton("Copy username", id: "detail.copy.username") { await copy(.username, noun: "Username") }
+                }
             }
         }
         if fields?["has_password"] == .bool(true) {
-            row("Password") {
-                concealed(.password, noun: "Password")
-            }
+            Section("Password") { concealed(.password, noun: "Password") }
         }
         if case .array(let urls)? = fields?["urls"] {
             ForEach(Array(urls.enumerated()), id: \.offset) { _, entry in
                 if let text = entry["url"]?.stringValue, !text.isEmpty {
-                    row("Website") {
-                        Text(text).textSelection(.enabled).lineLimit(1)
-                        Spacer()
-                        if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()) {
-                            Button("Open") { openURL(url) }.linkButtonStyle().touchTarget()
+                    Section("Website") {
+                        fieldRow {
+                            Text(text).textSelection(.enabled)
+                        } actions: {
+                            if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()) {
+                                Button("Open") { openURL(url) }.touchTarget().accessibilityIdentifier("detail.open.url")
+                            }
                         }
                     }
                 }
             }
         }
         if case .object? = fields?["totp"] {
-            row("One-time code") { TotpView(detail: detail) }
+            Section("One-time code") { TotpView(detail: detail) }
         }
     }
 
@@ -108,27 +122,29 @@ struct ItemDetailView: View {
 
     @ViewBuilder private func sshFields(_ item: ItemDetail) -> some View {
         let fields = item.fields
-        if let type = fields?["key_type"]?.stringValue { row("Key type") { Text(type) } }
+        if let type = fields?["key_type"]?.stringValue { Section("Key type") { Text(type) } }
         if let fingerprint = fields?["fingerprint"]?.stringValue {
-            row("Fingerprint") { Text(fingerprint).font(.system(.callout, design: .monospaced)).textSelection(.enabled) }
+            Section("Fingerprint") { Text(fingerprint).font(.system(.callout, design: .monospaced)).textSelection(.enabled) }
         }
         if let publicKey = fields?["public_key"]?.stringValue {
-            row("Public key") {
-                Text(publicKey).font(.system(.caption, design: .monospaced)).lineLimit(2).textSelection(.enabled)
+            Section("Public key") {
+                Text(publicKey).font(.system(.caption, design: .monospaced)).lineLimit(3).textSelection(.enabled)
             }
         }
         if fields?["has_private_key"] == .bool(true) {
-            row("Private key") {
+            Section("Private key") {
                 if detail.revealed?.field == .privateKey {
                     concealed(.privateKey, noun: "Private key")
                 } else {
-                    Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.text2)
-                        .accessibilityLabel("Private key, hidden")
-                    Spacer()
-                    Button("Reveal") { confirmPrivateKey = true }
-                        .touchTarget()
-                        .accessibilityIdentifier("detail.reveal.privateKey")
-                    copyButton("Copy private key", id: "detail.copy.privateKey") { await copy(.privateKey, noun: "Private key") }
+                    fieldRow {
+                        Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+                            .accessibilityLabel("Private key, hidden")
+                    } actions: {
+                        Button("Reveal") { confirmPrivateKey = true }
+                            .touchTarget()
+                            .accessibilityIdentifier("detail.reveal.privateKey")
+                        copyButton("Copy private key", id: "detail.copy.privateKey") { await copy(.privateKey, noun: "Private key") }
+                    }
                 }
             }
             .confirmationDialog("Reveal the private key?", isPresented: $confirmPrivateKey, titleVisibility: .visible) {
@@ -141,23 +157,31 @@ struct ItemDetailView: View {
 
     // MARK: pieces
 
-    /// A concealed value: dots with Reveal and Copy, or the value with Hide.
+    /// A concealed value: dots with Reveal and Copy, or the value with Hide and Copy.
     @ViewBuilder private func concealed(_ field: ConcealedField, noun: String) -> some View {
         let key = noun.lowercased().replacingOccurrences(of: " ", with: "")
         if let shown = detail.revealed, shown.field == field {
-            Text(shown.value)
-                .font(.system(.body, design: .monospaced)).textSelection(.enabled).lineLimit(field == .privateKey ? 6 : 1)
-                .accessibilityIdentifier("detail.\(key).value")
-            Spacer()
-            Button("Hide") { detail.hide() }.touchTarget().accessibilityIdentifier("detail.hide.\(key)")
+            fieldRow {
+                Text(shown.value)
+                    .font(.system(.body, design: .monospaced)).textSelection(.enabled).lineLimit(field == .privateKey ? 6 : nil)
+                    .accessibilityIdentifier("detail.\(key).value")
+            } actions: {
+                Button("Hide") { detail.hide() }.touchTarget().accessibilityIdentifier("detail.hide.\(key)")
+                copyButton("Copy \(noun.lowercased())", id: "detail.copy.\(key)") { await copy(field, noun: noun) }
+            }
         } else {
-            Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.text2)
-                .accessibilityLabel("\(noun), hidden")
-                .accessibilityIdentifier("detail.\(key).dots")
-            Spacer()
-            Button("Reveal") { Task { await detail.reveal(field) } }.touchTarget().accessibilityIdentifier("detail.reveal.\(key)")
+            fieldRow {
+                Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+                    .accessibilityLabel("\(noun), hidden")
+                    .accessibilityIdentifier("detail.\(key).dots")
+            } actions: {
+                Button("Reveal") { Task { await detail.reveal(field) } }
+                    .touchTarget()
+                    .accessibilityLabel("Reveal \(noun.lowercased())")
+                    .accessibilityIdentifier("detail.reveal.\(key)")
+                copyButton("Copy \(noun.lowercased())", id: "detail.copy.\(key)") { await copy(field, noun: noun) }
+            }
         }
-        copyButton("Copy \(noun.lowercased())", id: "detail.copy.\(key)") { await copy(field, noun: noun) }
     }
 
     private func copy(_ field: ConcealedField, noun: String) async {
@@ -168,29 +192,30 @@ struct ItemDetailView: View {
 
     private func copyButton(_ label: String, id: String, action: @escaping () async -> Void) -> some View {
         Button { Task { await action() } } label: { Image(systemName: "doc.on.doc").touchTarget() }
-            .buttonStyle(.borderless)
             .help(label)
             .accessibilityLabel(label)
             .accessibilityIdentifier(id)
     }
 
-    private func row<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Theme.space1) {
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.text2)
-            HStack(spacing: Theme.space2) { content() }
-                .padding(Theme.space3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusM))
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusM).stroke(Theme.border))
+    /// The value and its actions. Side by side when they fit; the actions drop under the value at
+    /// accessibility sizes. `.borderless` on the whole row keeps each button's tap to itself.
+    private func fieldRow<Value: View, Actions: View>(
+        @ViewBuilder _ value: () -> Value, @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space2))
+            : AnyLayout(HStackLayout(spacing: Theme.space2))
+        return layout {
+            value()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Theme.space2) }
+            HStack(spacing: Theme.space2) { actions() }
         }
-    }
-
-    private func section<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        row(label, content: content)
+        .buttonStyle(.borderless)
     }
 }
 
-/// The current one-time code with a countdown that turns amber in the last 5 seconds (R-ITEM-5).
+/// The current one-time code with a gauge that turns amber in the last 5 seconds (R-ITEM-5). The gauge
+/// is a static element for VoiceOver (it is not announced on each tick).
 struct TotpView: View {
     @Environment(ToastCenter.self) private var toast
     let detail: ItemDetailModel
@@ -204,30 +229,38 @@ struct TotpView: View {
             }
             .task(id: Int(context.date.timeIntervalSince1970)) { await detail.refreshTotp(at: context.date) }
         }
+        .buttonStyle(.borderless)
     }
 
     @ViewBuilder private var rowContent: some View {
         if let code = detail.totp {
+            let low = code.secondsRemaining <= 5
             Text(code.code.groupedCode)
                 .font(.system(.title3, design: .monospaced).weight(.semibold)).fixedSize()
-                .foregroundStyle(code.secondsRemaining <= 5 ? Theme.warn : Theme.text1)
+                .foregroundStyle(low ? Theme.warn : Color.primary)
                 .accessibilityLabel("One-time code")
                 .accessibilityValue(code.code)
                 .accessibilityIdentifier("detail.totp.code")
-            ProgressView(value: Double(code.secondsRemaining), total: Double(max(code.period, 1)))
-                .progressViewStyle(.linear).frame(minWidth: 24, idealWidth: 60, maxWidth: 80)
-                .tint(code.secondsRemaining <= 5 ? Theme.warn : Theme.accent)
-            Text("\(code.secondsRemaining) s").font(.caption).foregroundStyle(Theme.text2)
+            Gauge(value: Double(code.secondsRemaining), in: 0...Double(max(code.period, 1))) {
+                Text("Time left")
+            } currentValueLabel: {
+                Text("\(code.secondsRemaining)").monospacedDigit()
+            }
+            .gaugeStyle(.accessoryCircularCapacity)
+            .tint(low ? Theme.warn : Theme.accent)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Time left")
+            .accessibilityValue("\(code.secondsRemaining) seconds")
         } else {
-            Text("––– –––").foregroundStyle(Theme.text3)
+            Text("––– –––").foregroundStyle(.tertiary)
         }
-        Spacer()
+        Spacer(minLength: 0)
         Button {
             if let receipt = detail.copyTotp() {
                 toast.show("One-time code copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
             }
         } label: { Image(systemName: "doc.on.doc").touchTarget() }
-            .buttonStyle(.borderless).help("Copy one-time code").accessibilityLabel("Copy one-time code")
+            .help("Copy one-time code").accessibilityLabel("Copy one-time code")
             .accessibilityIdentifier("detail.copy.totp")
     }
 }

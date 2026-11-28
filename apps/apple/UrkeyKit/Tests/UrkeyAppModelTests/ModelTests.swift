@@ -245,19 +245,6 @@ import Testing
     #expect(vault.visibleItems.count == 3)
 }
 
-@Test @MainActor func searchingAllItemsLeavesTheVaultListAlone() async throws {
-    let h = await Harness.unlocked()
-    h.data.items = [summary("1", "Bank"), summary("2", "Apple"), summary("3", "Work")]
-    await h.app.vault?.reload()
-    let vault = try #require(h.app.vault)
-    vault.filter = .favorites
-    h.data.searchIds = ["2", "1"]
-    let found = try await vault.searchAll("a")
-    #expect(found.map(\.id) == ["2", "1"], "sorted by title, whatever the filter")
-    #expect(vault.query.isEmpty, "the Vault list has no query")
-    #expect(try await vault.searchAll("  ").isEmpty)
-}
-
 @Test @MainActor func anItemDeletedElsewhereClosesItsDetailOnTheNextRefresh() async {
     let h = await Harness.unlocked()
     h.data.items = [summary("1", "Bank")]

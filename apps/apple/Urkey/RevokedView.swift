@@ -10,10 +10,13 @@ struct RevokedView: View {
     @State private var password = ""
     @State private var message: String?
     @State private var exported = false
+    @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 44
 
     var body: some View {
+        ScrollView {
         VStack(spacing: Theme.space4) {
-            Image(systemName: "xmark.shield.fill").font(.largeTitle).foregroundStyle(Theme.danger)
+            Image(systemName: "xmark.shield.fill").font(.system(size: symbolSize)).foregroundStyle(Theme.danger)
+                .accessibilityHidden(true)
             Text("This \(DeviceWord.name) was removed from your account").font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("revoked.title")
@@ -21,23 +24,27 @@ struct RevokedView: View {
                 #if os(macOS)
                 Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this \(DeviceWord.name). Save them in an encrypted file before you remove the account from this \(DeviceWord.name).")
                 SecureField("Master password", text: $password)
-                    .textFieldStyle(.roundedBorder).frame(maxWidth: 320)
+                    .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("revoked.password")
                 Button("Export unsynced changes…") { Task { await export() } }
                     .accessibilityIdentifier("revoked.export")
-                if exported { Text("Saved").font(.callout).foregroundStyle(Theme.ok) }
+                if exported { Label("Saved", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Theme.ok) }
                 #else
                 // No export on iOS (R-IOS-1, Q-N4-3): say plainly what removing the account costs.
                 Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this \(DeviceWord.name) and will be lost when you remove the account.")
                 #endif
             }
-            if let message { Banner(kind: .error, text: message).frame(maxWidth: 320) }
+            if let message { Banner(kind: .error, text: message) }
             Button("Remove from this \(DeviceWord.name)") { Task { try? await app.removeLocalAccount() } }
                 .primaryAction()
-                .frame(maxWidth: 320)
                 .accessibilityIdentifier("revoked.remove")
         }
-        .padding(Theme.space8)
+        .frame(maxWidth: 400)
+        .padding(Theme.space6)
+        .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center)
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     #if os(macOS)

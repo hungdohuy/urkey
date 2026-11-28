@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
-/// Creating or editing an item (screens.md §3.9). Save is ⌘Return, Cancel is Esc.
+/// Creating or editing an item (screens.md §3.9, native-ui-refresh.md §6.3): a grouped form. Save and
+/// Cancel are toolbar items (⌘Return and Esc), so they stay put while the form scrolls. On iOS the
+/// back button is hidden: Cancel is the way out, and it discards the editor.
 struct ItemEditorView: View {
     @Bindable var editor: ItemEditorModel
     let vault: VaultModel
@@ -14,6 +16,7 @@ struct ItemEditorView: View {
     @State private var generator: GeneratorModel
     @State private var showSSHImport = false
     @Environment(\.popToList) private var popToList
+    @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
 
     init(editor: ItemEditorModel, vault: VaultModel) {
         self.editor = editor
@@ -22,65 +25,80 @@ struct ItemEditorView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.space4) {
+        Form {
+            Section {
                 HStack(spacing: Theme.space3) {
                     TypeTile(kind: ItemKind(editor.type), size: 44)
-                    Text(editor.id == nil ? "New \(ItemKind(editor.type).name.lowercased())" : "Edit \(ItemKind(editor.type).name.lowercased())")
+                    Text(heading)
                         .font(.title2.weight(.semibold))
                         .accessibilityIdentifier("editor.heading")
                 }
-                if let error = editor.error { Banner(kind: .error, text: error.message) }
+                .accessibilityElement(children: .combine)
+            }
+            .listRowBackground(Color.clear)
 
-                field("Title") {
-                    TextField("Title", text: $editor.title).textFieldStyle(.roundedBorder)
-                        .accessibilityIdentifier("editor.title")
-                }
-                if editor.titleMissing { Text("Give it a title.").font(.caption).foregroundStyle(Theme.danger) }
+            if let error = editor.error {
+                Section { Banner(kind: .error, text: error.message) }.listRowBackground(Color.clear)
+            }
 
-                switch ItemKind(editor.type) {
-                case .login: loginFields
-                case .ssh: sshFields
-                case .note, .unknown: EmptyView()
-                }
-
-                field("Notes") {
-                    TextEditor(text: $editor.notes)
-                        .font(.body).frame(minHeight: 90)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusS).stroke(Theme.border))
-                        .accessibilityIdentifier("editor.notes")
-                }
-
-                HStack {
-                    Spacer()
-                    Button("Cancel") { vault.closeEditor(); popToList() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("editor.cancel")
-                    Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
-                        .buttonStyle(.borderedProminent).tint(Theme.accent)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(editor.isSaving)
-                        .accessibilityIdentifier("editor.save")
+            Section {
+                TextField("Title", text: $editor.title)
+                    .accessibilityIdentifier("editor.title")
+                if editor.titleMissing {
+                    Label("Give it a title.", systemImage: "exclamationmark.circle.fill")
+                        .font(.footnote).foregroundStyle(Theme.danger)
                 }
             }
-            .padding(Theme.space6)
-            .frame(maxWidth: 560, alignment: .leading)
-            .frame(maxWidth: .infinity)
+
+            switch ItemKind(editor.type) {
+            case .login: loginFields
+            case .ssh: sshFields
+            case .note, .unknown: EmptyView()
+            }
+
+            Section("Notes") {
+                TextEditor(text: $editor.notes)
+                    .font(.body).frame(minHeight: notesHeight)
+                    .accessibilityLabel("Notes")
+                    .accessibilityIdentifier("editor.notes")
+            }
         }
+        .formStyle(.grouped)
         .accessibilityIdentifier("editor.root")
+        #if os(iOS)
+        .navigationBarBackButtonHidden(true)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { vault.closeEditor(); popToList() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("editor.cancel")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(editor.isSaving)
+                    .accessibilityIdentifier("editor.save")
+            }
+        }
         .sheet(isPresented: $showSSHImport) { SshImportView(editor: editor) }
     }
 
+    /// Fixed strings only: the type name, never decrypted text.
+    private var heading: String {
+        "\(editor.id == nil ? "New" : "Edit") \(ItemKind(editor.type).name.lowercased())"
+    }
+
     @ViewBuilder private var loginFields: some View {
-        field("Username") {
-            TextField("Username or email", text: $editor.username).textFieldStyle(.roundedBorder)
+        Section {
+            TextField("Username or email", text: $editor.username)
                 .plainTextEntry(email: true).accessibilityIdentifier("editor.username")
-        }
-        field("Password") {
             HStack {
-                SecureField("Password", text: $editor.password).textFieldStyle(.roundedBorder)
+                SecureField("Password", text: $editor.password)
                     .accessibilityIdentifier("editor.password")
                 Button { openGenerator() } label: { Image(systemName: "wand.and.stars").touchTarget() }
+                    .buttonStyle(.borderless)
                     .help("Generate a password").accessibilityLabel("Generate a password")
                     .accessibilityIdentifier("editor.generate")
                     .popover(isPresented: $showGenerator, arrowEdge: .bottom) {
@@ -91,32 +109,32 @@ struct ItemEditorView: View {
                         .adaptiveSheet()
                     }
             }
-        }
-        field("Website") {
-            TextField("https://example.com", text: $editor.url).textFieldStyle(.roundedBorder)
+            TextField("Website (https://example.com)", text: $editor.url)
                 .plainTextEntry()
                 #if os(iOS)
                 .keyboardType(.URL)
                 #endif
                 .accessibilityIdentifier("editor.url")
+        } header: {
+            Text("Login")
         }
     }
 
     @ViewBuilder private var sshFields: some View {
-        field("SSH key") {
-            VStack(alignment: .leading, spacing: Theme.space2) {
-                if let details = editor.sshDetails, !details.keyType.isEmpty {
-                    Text("\(details.keyType) · \(details.fingerprint)")
-                        .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                        .accessibilityIdentifier("editor.sshDetails")
-                } else {
-                    Text("No key imported yet.").foregroundStyle(Theme.text2)
-                }
-                Button("Import a private key…") { showSSHImport = true }
-                    .accessibilityIdentifier("editor.importSSH")
-                Text(Self.sshNote)
-                    .font(.caption).foregroundStyle(Theme.text3)
+        Section {
+            if let details = editor.sshDetails, !details.keyType.isEmpty {
+                Text("\(details.keyType) · \(details.fingerprint)")
+                    .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                    .accessibilityIdentifier("editor.sshDetails")
+            } else {
+                Text("No key imported yet.").foregroundStyle(.secondary)
             }
+            Button("Import a private key…") { showSSHImport = true }
+                .accessibilityIdentifier("editor.importSSH")
+        } header: {
+            Text("SSH key")
+        } footer: {
+            Text(Self.sshNote)
         }
     }
 
@@ -129,87 +147,6 @@ struct ItemEditorView: View {
     private func openGenerator() {
         generator.generate()
         showGenerator = true
-    }
-
-    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Theme.space1) {
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(Theme.text2)
-            content()
-        }
-    }
-}
-
-/// The password generator (screens.md §3.11): Random or Passphrase, with a live preview.
-struct GeneratorView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(ToastCenter.self) private var toast
-    @Bindable var model: GeneratorModel
-    var onUse: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.space3) {
-            Picker("Kind", selection: $model.kind) {
-                Text("Random").tag(GeneratorModel.Kind.password)
-                Text("Passphrase").tag(GeneratorModel.Kind.passphrase)
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .accessibilityIdentifier("generator.kind")
-            .onChange(of: model.kind) { _, _ in model.generate() }
-
-            if model.kind == .password {
-                // No fixed label width: at accessibility sizes the label stacks above the slider.
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space1))
-                    : AnyLayout(HStackLayout(spacing: Theme.space3))
-                layout {
-                    Text("Length \(model.passwordOptions.length)").font(.callout).monospacedDigit().fixedSize()
-                    Slider(value: lengthBinding, in: 8...64, step: 1).accessibilityLabel("Length")
-                        .accessibilityIdentifier("generator.length")
-                }
-                Toggle("Digits", isOn: $model.passwordOptions.digits)
-                Toggle("Symbols", isOn: $model.passwordOptions.symbols)
-                Toggle("Avoid look-alike characters", isOn: $model.passwordOptions.avoidLookalikes)
-            } else {
-                Stepper("Words: \(model.passphraseOptions.words)", value: $model.passphraseOptions.words, in: 4...10)
-                Toggle("Capitalize", isOn: $model.passphraseOptions.capitalize)
-            }
-
-            if let value = model.value {
-                Text(value)
-                    .font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    .padding(Theme.space3).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.surface0, in: RoundedRectangle(cornerRadius: Theme.radiusS))
-                    .accessibilityIdentifier("generator.value")
-                if let bits = model.bits { Text("About \(bits.bitsText) of strength").font(.caption).foregroundStyle(Theme.text2) }
-            }
-            if let error = model.error { Banner(kind: .error, text: error.message) }
-
-            HStack {
-                Button("Regenerate") { model.generate() }.accessibilityIdentifier("generator.regenerate")
-                Button("Copy") {
-                    if let value = model.value {
-                        let receipt = app.copyToClipboard(value)
-                        toast.show("Password copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
-                    }
-                }
-                .accessibilityIdentifier("generator.copy")
-                Spacer()
-                if let onUse {
-                    Button("Use") { onUse() }.buttonStyle(.borderedProminent).tint(Theme.accent)
-                        .accessibilityIdentifier("generator.use")
-                }
-            }
-        }
-        .padding(Theme.space4)
-        .dialogWidth(320)
-        .onChange(of: model.passwordOptions) { _, _ in model.generate() }
-        .onChange(of: model.passphraseOptions) { _, _ in model.generate() }
-        .onAppear { if model.value == nil { model.generate() } }
-    }
-
-    private var lengthBinding: Binding<Double> {
-        Binding(get: { Double(model.passwordOptions.length) }, set: { model.passwordOptions.length = Int($0) })
     }
 }
 

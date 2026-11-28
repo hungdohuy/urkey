@@ -34,6 +34,7 @@ public final class VaultModel {
     private var matching: Set<String>?
     private unowned let app: AppModel
     private let data: any VaultData
+    private var cachedSearchModel: SearchModel?
 
     init(app: AppModel, session: any VaultSessionProviding) {
         self.app = app
@@ -80,16 +81,6 @@ public final class VaultModel {
     public func search(_ text: String) async throws {
         query = text
         matching = text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : Set(try await data.search(text))
-    }
-
-    /// Items matching `text` across the whole vault, by title. Unlike `search(_:)` it keeps no state:
-    /// the Search tab (iOS) holds its own query, so the Vault tab's list is not filtered by it and no
-    /// query is stored anywhere (native-ui-refresh.md §5.3).
-    public func searchAll(_ text: String) async throws -> [ItemSummary] {
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        let ids = Set(try await data.search(text))
-        return items.filter { ids.contains($0.id) }
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
     // MARK: opening items
@@ -165,6 +156,15 @@ public final class VaultModel {
 
     public func generatorModel() -> GeneratorModel { GeneratorModel(tools: app.tools) }
 
+    /// The model of the Search tab (iOS): one per unlocked session, so a view that is rebuilt finds
+    /// the same query. The vault drops it when it locks.
+    public func searchModel() -> SearchModel {
+        if let cachedSearchModel { return cachedSearchModel }
+        let model = SearchModel(vault: self, data: data)
+        cachedSearchModel = model
+        return model
+    }
+
     /// Drops everything that could hold decrypted content (called when the app locks).
     func discard() {
         detail?.discard()
@@ -175,6 +175,8 @@ public final class VaultModel {
         conflicts = []
         matching = nil
         query = ""
+        cachedSearchModel?.discard()
+        cachedSearchModel = nil
     }
 }
 
@@ -425,6 +427,36 @@ public final class GeneratorModel {
         } catch {
             self.error = .invalid("unexpected")
         }
+    }
+
+    /// A word for `bits`, shown next to the meter (never by colour alone).
+    public enum Strength: Sendable, Equatable, CaseIterable {
+        case weak, fair, strong, excellent
+
+        public var label: String {
+            switch self {
+            case .weak: "Weak"
+            case .fair: "Fair"
+            case .strong: "Strong"
+            case .excellent: "Excellent"
+            }
+        }
+    }
+
+    public var strength: Strength? {
+        guard let bits else { return nil }
+        switch bits {
+        case ..<40: return .weak
+        case ..<60: return .fair
+        case ..<90: return .strong
+        default: return .excellent
+        }
+    }
+
+    /// Forgets the value (the Generator tab was left).
+    public func clear() {
+        value = nil
+        bits = nil
     }
 
     /// Hands the generated value over once and forgets it.
