@@ -321,6 +321,30 @@ public final class ItemEditorModel {
         get { document["notes"]?.stringValue ?? "" }
         set { set("notes", .string(newValue)) }
     }
+    /// The item's tags (plain strings, vault-core: at most 20 of 1 to 50 characters).
+    public var tags: [String] {
+        if case .array(let list)? = document["tags"] { return list.compactMap(\.stringValue) }
+        return []
+    }
+    public static let maxTags = 20
+    public static let maxTagLength = 50
+
+    /// Adds a tag: trimmed, not empty, not a duplicate (case-insensitive), within the limits. Returns
+    /// whether it was added.
+    @discardableResult
+    public func addTag(_ raw: String) -> Bool {
+        let tag = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = tags
+        guard !tag.isEmpty, tag.count <= Self.maxTagLength, current.count < Self.maxTags,
+              !current.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) else { return false }
+        set("tags", .array((current + [tag]).map(JSONValue.string)))
+        return true
+    }
+
+    public func removeTag(_ tag: String) {
+        set("tags", .array(tags.filter { $0 != tag }.map(JSONValue.string)))
+    }
+
     /// The first website of a login; saving writes it as the only one.
     public var url: String {
         get {

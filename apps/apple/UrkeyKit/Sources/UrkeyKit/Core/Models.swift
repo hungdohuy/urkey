@@ -34,6 +34,9 @@ public struct ItemDetail: Codable, Sendable, Equatable, Identifiable {
     public var fields: JSONValue?
     /// Base64 PNG of the item's icon, when it has one (ADR 0026).
     public var iconPng: String?
+    /// RFC 3339 timestamps of the item (plain, non-secret metadata), for the "Last edited" footer.
+    public var createdAt: String?
+    public var updatedAt: String?
 }
 
 /// One item with every value, for the edit form. Kept as the whole document so keys this client

@@ -969,3 +969,34 @@ private func fetched(_ side: Int = 64) -> Result<FetchedIcon, IconFetchError> {
     model.setAutoFetchIcons(false)
     #expect(!model.autoFetchIcons && !h.settings.autoFetchIcons)
 }
+
+// MARK: item view and editor chrome (tags, strength estimate, timestamps)
+
+@Test @MainActor func theEditorAddsAndRemovesTagsWithinTheCoreLimits() async {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try! #require(h.app.vault?.editor)
+    #expect(editor.addTag("  work "))
+    #expect(!editor.addTag("WORK"), "a duplicate is refused")
+    #expect(!editor.addTag("   "), "an empty tag is refused")
+    #expect(!editor.addTag(String(repeating: "x", count: 51)), "a tag over 50 characters is refused")
+    #expect(editor.tags == ["work"])
+    for index in 0..<30 { editor.addTag("t\(index)") }
+    #expect(editor.tags.count == ItemEditorModel.maxTags)
+    editor.removeTag("work")
+    #expect(!editor.tags.contains("work"))
+}
+
+@Test func theStrengthEstimateGrowsWithLengthAndVariety() {
+    #expect(PasswordStrength.strength(of: "") == nil)
+    #expect(PasswordStrength.strength(of: "abc123") == .weak)
+    #expect(PasswordStrength.strength(of: "correcthorse9") == .fair)
+    #expect(PasswordStrength.strength(of: "Tr0ub4dor&3-Xk9!vQ2") == .excellent)
+    #expect(PasswordStrength.fraction(of: "a") < PasswordStrength.fraction(of: "a much longer Passw0rd!"))
+}
+
+@Test func itemTimestampsParseWithAndWithoutFractionalSeconds() {
+    #expect(ItemTimestamp.date("2026-11-20T10:00:00Z") != nil)
+    #expect(ItemTimestamp.date("2026-11-20T10:00:00.123Z") != nil)
+    #expect(ItemTimestamp.date("yesterday") == nil && ItemTimestamp.date(nil) == nil)
+}
