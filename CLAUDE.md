@@ -200,5 +200,11 @@ current task.
   Code, identifiers, package/binary/file names, storage keys and event names keep `urkey`/`Urkey`/`urk`.
 - Brand and visual design: follow `docs/ux/brand.md` (logo, icons, palette, gradient) and
   `docs/ux/design-principles.md`; colours come from the tokens (web `tokens.css`, macOS `Theme.swift`).
+- UI verification: you may take screenshots of the app so the owner can review the look without opening it, but
+  only the safe kinds: iOS simulator screenshots and the offscreen render of the app's own views (macOS), with test
+  data only, written to `target/ui-shots/` (git-ignored). Never capture the Mac desktop or a window (`screencapture`,
+  `XCUIElement.screenshot()` on macOS) and never record video: a window capture once caught another app's content.
+  Design work follows Apple's HIG (iOS 26 / macOS 26 Liquid Glass; reference copy of the owner's chosen
+  `dickwu/apple-design-skill` guidance, MIT, in the notes of `docs/ux/native-ui-refresh.md`).
 - UI: original design system (no third-party product assets, names or copy); sensitive values masked by
   default; every action has visible feedback; keyboard accessible.

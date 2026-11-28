@@ -325,7 +325,7 @@ Where `prepareOneTimeCodeCredentialList` is called (iOS 18+), the list holds mat
 TOTP; the pick returns `ASOneTimeCodeCredential(code:)` from `CoreActor.totp(id, at: now)`. The
 TOTP secret never leaves Rust. Quick fill does not register one-time-code identities (Q-N4-1).
 
-## 7. Testing (no screen capture: no screenshots, recordings or rendered images)
+## 7. Testing (assertions on elements and models; screenshots only of the safe kinds, see CLAUDE.md "UI verification")
 
 1. **Rust**: `domain.rs` against the PSL project's own test cases (`test_psl.txt`, checked in next
    to the list), IP literals, trailing dots, upper case, `www.` vs apex, wildcard and exception
