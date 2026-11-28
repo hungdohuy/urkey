@@ -158,7 +158,8 @@ pnpm --filter api migrate:local  # cf d1 migrations apply <local id> --local
 cargo run -p urkey-cli -- --version   # the `urk` binary
 
 # Apple (macOS only, full Xcode; ADR 0019/0020)
-scripts/dev.sh mac [--fresh]       # start the local API, build the macOS app (debug) and open it, for hand testing
+scripts/dev.sh mac [--fresh] [--no-build] [--no-server]  # API + build + open the macOS app for hand testing; --no-server opens the app only
+scripts/dev.sh api [--fresh]       # the local API only (:8787), e.g. for the iOS simulator app
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
 scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit incl. UrkeyAppModel) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
