@@ -28,13 +28,17 @@ struct ItemEditorView: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: Theme.space3) {
-                    TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64)
-                    Text(heading)
-                        .font(.title2.weight(.semibold))
-                        .accessibilityIdentifier("editor.heading")
+                if ItemKind(editor.type) == .login {
+                    IconEditorHeader(editor: editor, heading: heading)
+                } else {
+                    HStack(spacing: Theme.space3) {
+                        TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64)
+                        Text(heading)
+                            .font(.title2.weight(.semibold))
+                            .accessibilityIdentifier("editor.heading")
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
             }
             .listRowBackground(Color.clear)
 
@@ -54,7 +58,6 @@ struct ItemEditorView: View {
             switch ItemKind(editor.type) {
             case .login:
                 loginFields
-                IconEditorSection(editor: editor)
                 TotpEditorSection(editor: editor, adding: $showTotpAdd)
             case .ssh: sshFields
             case .note, .unknown: EmptyView()

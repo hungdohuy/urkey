@@ -39,6 +39,7 @@ struct SettingsView: View {
 
 struct GeneralTab: View {
     @Environment(AppModel.self) private var app
+    @State private var autoIcons = true
 
     #if os(macOS)
     private static let autoLockTitle = "Lock after"
@@ -70,6 +71,12 @@ struct GeneralTab: View {
                 }
                 .accessibilityIdentifier("settings.autolock")
                 Text(Self.autoLockNote)
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Fetch site icons automatically", isOn: $autoIcons)
+                    .onChange(of: autoIcons) { _, on in model.setAutoFetchIcons(on) }
+                    .onAppear { autoIcons = model.autoFetchIcons }
+                    .accessibilityIdentifier("settings.icons.auto")
+                Text("When you save a new login that has a website and no icon, UrKey asks that website, directly, for its icon once. You can always fetch or refresh an icon yourself from the icon menu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             #if os(macOS)

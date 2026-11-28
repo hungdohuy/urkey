@@ -22,6 +22,18 @@ const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 /// [`ICON_MAX_BYTES`] bytes starting with the PNG signature (ADR 0026). Never reports content.
 pub fn icon_is_valid(icon: &Value) -> bool {
     use base64ct::{Base64, Encoding};
+    // Optional built-in icon id: at most 40 characters of [a-z0-9.-].
+    if let Some(id) = icon.get("id") {
+        let ok = id.as_str().is_some_and(|id| {
+            id.len() <= 40
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+        });
+        if !ok {
+            return false;
+        }
+    }
     let Some(png) = icon.get("png").and_then(Value::as_str) else {
         return false;
     };
@@ -537,11 +549,28 @@ mod tests {
     }
 
     #[test]
+    fn builtin_icon_and_unknown_sources_are_accepted() {
+        let b =
+            body_with_icon(r#"{"png":"iVBORw0KGgo=","source":"builtin","id":"building.columns"}"#);
+        assert_eq!(
+            Item::from_json(&b).unwrap().icon_png(),
+            Some("iVBORw0KGgo=")
+        );
+        let b = body_with_icon(r#"{"png":"iVBORw0KGgo=","source":"future-kind"}"#);
+        assert_eq!(
+            Item::from_json(&b).unwrap().icon_png(),
+            Some("iVBORw0KGgo=")
+        );
+    }
+
+    #[test]
     fn invalid_icons_are_dropped_not_fatal() {
         for icon in [
             r#"{"png":"not base64!!"}"#,
             r#"{"png":"AAAAAAAAAAA="}"#, // not a PNG
             r#"{"source":"custom"}"#,
+            r#"{"png":"iVBORw0KGgo=","id":"Bad Id"}"#,
+            r#"{"png":"iVBORw0KGgo=","id":7}"#,
             r#"7"#,
         ] {
             let item = Item::from_json(&body_with_icon(icon)).unwrap();

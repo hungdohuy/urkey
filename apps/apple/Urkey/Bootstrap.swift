@@ -29,6 +29,12 @@ final class UserDefaultsSettings: SettingsStore {
         set { defaults.set(newValue, forKey: Self.menuBarKey) }
     }
 
+    /// Fetch a new login's site icon once at creation (ADR 0026): on unless turned off.
+    var autoFetchIcons: Bool {
+        get { defaults.object(forKey: "autoFetchIcons") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "autoFetchIcons") }
+    }
+
     /// The Quick Access shortcut preset (raw value), or `nil` = off, the default.
     var quickAccessHotkey: String? {
         get { defaults.string(forKey: "quickAccessHotkey") }
@@ -146,6 +152,7 @@ enum AppBootstrap {
             clipboard: ClipboardService(pasteboard: Self.makePasteboard(), clock: ContinuousClock()),
             tools: CoreTools(), clock: ContinuousClock(), settings: UserDefaultsSettings(),
             identityStore: identityStore)
+        app.builtinIconRenderer = SymbolIconRenderer()
         #if os(macOS)
         // The SSH agent (ADR 0023): the prompt, Touch ID and process lookup are the app's part.
         if let sshSocket {

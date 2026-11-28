@@ -18,6 +18,16 @@ final class LocalIconServer: @unchecked Sendable {
     var requested: [String] { lock.withLock { paths } }
     var requestMethods: [String] { lock.withLock { methods } }
 
+    /// Waits until `path` was requested.
+    func waitForRequest(_ path: String, timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if requested.contains(path) { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return requested.contains(path)
+    }
+
     init() throws {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback

@@ -204,17 +204,22 @@ automated suites use a fake biometric; these need the real sensor:
 
 ## 11. Item icons (V1.1, ADR 0026; proposed)
 
-- [ ] Mac: new login, website `https://github.com`, press "Fetch icon": a spinner, then the site's icon in the
-      preview; Save: the icon shows in the detail header, the list row, search results and the menu bar popover.
-- [ ] A site without an icon (or a made-up address such as `https://no-such-site.invalid`): "No icon found for this
-      website." / "Couldn't reach the website."; the previous icon is kept.
-- [ ] Nothing is fetched by typing or saving a website: watch with Little Snitch or `nettop` that UrKey makes a request
-      only after pressing "Fetch icon" (plus its own sync to your API).
-- [ ] "Choose image…" with a large photo, a transparent PNG, a GIF and a text file: the image becomes a small square
-      icon; the text file is refused with the plain message. "Remove" clears it.
-- [ ] Edit the item and change the website: the icon stays until you press Fetch icon again.
-- [ ] Sync: the icon appears on the other device (iPhone or the web app, which keeps it unchanged) after a sync; edit
-      the item on the web app and the icon is still there.
+- [ ] Mac: new login, website `https://github.com`, Save with no other action: the detail opens at once and a
+      moment later the site's icon appears (header, list row, search results, menu bar popover). It is fetched
+      once; editing and saving the login later does not fetch again.
+- [ ] Settings › General › "Fetch site icons automatically" off: a new login with a website gets no icon by itself.
+      Hover the tile in the editor (Mac): dim and pencil; iPhone: pencil badge. Menu › "Fetch from website" still
+      works with the switch off; after a fetch the item says "Refresh from website" and re-fetching replaces it.
+- [ ] A site without an icon or an unreachable address (`https://no-such-site.invalid`): menu fetch shows "No icon
+      found for this website." / "Couldn't reach the website." and keeps the current icon; the automatic fetch fails
+      silently (no icon, no message) and does not retry.
+- [ ] Create a login, choose "Remove icon" before saving: no automatic fetch follows the save.
+- [ ] Watch with Little Snitch or `nettop`: UrKey contacts the site only after a save of a new login (automatic) or a
+      menu fetch; typing a website, editing, syncing and unlocking contact nothing.
+- [ ] "Choose from collection…": pick several; each becomes the tile and survives Save and a sync. "Choose image…"
+      with a large photo, a transparent PNG, a GIF and a text file: the text file is refused with the plain message.
+- [ ] Sync: the icon appears on the other device (iPhone or web, which keeps it unchanged); edit the item on the
+      web app and the icon is still there.
 - [ ] Dark appearance and large Dynamic Type: icons sit on a white tile with a thin border and are not clipped.
 
 ## Fake demo account (Mac and iOS apps)

@@ -27,6 +27,13 @@ extension AppPhase: Equatable {
     }
 }
 
+/// Draws a built-in icon (ADR 0026) as PNG, once, when the user picks it. The app implements it with
+/// SwiftUI; tests use a fake.
+public protocol BuiltinIconRendering {
+    /// PNG data for the built-in icon `id`, or `nil` if there is no such icon.
+    @MainActor func png(forIcon id: String) -> Data?
+}
+
 /// The sync indicator of the sidebar footer (R-UX-3).
 public enum SyncUIState: Sendable, Equatable {
     case synced
@@ -45,6 +52,8 @@ public protocol SettingsStore: AnyObject {
     var autoFillQuickFill: Bool { get set }
     /// macOS menu bar item (menu-bar-quick-access.md §6): on unless the user turned it off.
     var menuBarEnabled: Bool { get set }
+    /// Fetch a new login's site icon once, when it is first saved (ADR 0026): on unless turned off.
+    var autoFetchIcons: Bool { get set }
     /// The raw value of the chosen `QuickAccessHotkey`, or `nil` = off (the default).
     var quickAccessHotkey: String? { get set }
 }
@@ -53,6 +62,7 @@ public final class InMemorySettings: SettingsStore {
     public var autoLockMinutes = SettingsModel.defaultAutoLockMinutes
     public var autoFillQuickFill = false
     public var menuBarEnabled = true
+    public var autoFetchIcons = true
     public var quickAccessHotkey: String?
     public init() {}
 }
@@ -88,6 +98,8 @@ public final class AppModel {
     let settings: any SettingsStore
     /// Fetches a site's icon, only when the user asks in the login editor (ADR 0026).
     let iconFetcher: any IconFetching
+    /// Renders a built-in icon (ADR 0026); supplied by the app, `nil` where there is none.
+    public var builtinIconRenderer: (any BuiltinIconRendering)?
     /// Quick fill's writer to the system identity store; `nil` where there is none (macOS).
     public private(set) var quickFill: QuickFillCoordinator?
     private(set) var session: (any VaultSessionProviding)?

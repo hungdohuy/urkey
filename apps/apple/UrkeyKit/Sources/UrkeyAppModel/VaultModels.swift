@@ -149,6 +149,34 @@ public final class VaultModel {
         }
     }
 
+    /// The one automatic icon fetch of a new login (ADR 0026). The save has already happened and never
+    /// waits for the site: this runs in the background, makes a single attempt, and on success writes the
+    /// icon through the normal save path (one extra revision), unless the item has an icon by then or
+    /// is open in the editor. Any failure is silent.
+    public private(set) var autoIconTask: Task<Void, Never>?
+
+    func autoFetchIcon(id: String, website: String) {
+        let fetcher = app.iconFetcher
+        autoIconTask = Task { [weak self] in
+            guard let icon = try? await fetcher.fetchIcon(forWebsite: website) else { return }
+            await self?.storeAutoIcon(id: id, icon: icon)
+        }
+    }
+
+    private func storeAutoIcon(id: String, icon: FetchedIcon) async {
+        guard editor?.id != id else { return }
+        do {
+            guard case .object(var doc) = try await data.itemForEdit(id).document, doc["icon"] == nil else { return }
+            doc["icon"] = .object([
+                "png": .string(icon.png.base64EncodedString()), "source": .string("fetched"), "fetched_from": .string(icon.origin),
+            ])
+            _ = try await data.save(id: id, item: EditableItem(document: .object(doc)), now: Date())
+            await reload()
+            app.localEditHappened()
+            if detail?.id == id { try? await detail?.load() }
+        } catch {}
+    }
+
     private func itemSaved(_ id: String) async {
         closeEditor()
         await reload()
@@ -513,13 +541,41 @@ public final class ItemEditorModel {
         doc["icon"] = nil
         document = .object(doc)
         iconState = .idle
+        iconRemoved = true
     }
 
-    private func setIcon(png: Data, source: String, from origin: String?) {
+    private func setIcon(png: Data, source: String, from origin: String?, id: String? = nil) {
         var icon: [String: JSONValue] = ["png": .string(png.base64EncodedString()), "source": .string(source)]
         if let origin { icon["fetched_from"] = .string(origin) }
+        if let id { icon["id"] = .string(id) }
         set("icon", .object(icon))
+        iconRemoved = false
     }
+
+    /// Whether `id` is a well-formed built-in icon id (at most 40 characters of a-z, 0-9, `.` and `-`).
+    public nonisolated static func isValidBuiltinIconId(_ id: String) -> Bool {
+        !id.isEmpty && id.utf8.count <= 40 && id.utf8.allSatisfy { ($0 >= 97 && $0 <= 122) || ($0 >= 48 && $0 <= 57) || $0 == 46 || $0 == 45 }
+    }
+
+    /// Uses a built-in icon: drawn once on this device, normalised like any image, stored with
+    /// `source = "builtin"` and its id. No network.
+    @discardableResult
+    public func setBuiltinIcon(id: String) -> Bool {
+        guard Self.isValidBuiltinIconId(id), let drawn = app.builtinIconRenderer?.png(forIcon: id),
+            let png = IconNormalizer.normalize(drawn)
+        else {
+            iconState = .failed(Self.iconNotAnImageMessage)
+            return false
+        }
+        setIcon(png: png, source: "builtin", from: nil, id: id)
+        iconState = .idle
+        return true
+    }
+
+    /// The icon was fetched before, so the menu says "Refresh from website".
+    public var iconWasFetched: Bool { iconSource == "fetched" }
+    /// True once the user removed the icon in this editing session (no automatic fetch then).
+    public private(set) var iconRemoved = false
 
     private static func message(for error: IconFetchError) -> String {
         switch error {
@@ -557,10 +613,18 @@ public final class ItemEditorModel {
         guard !titleMissing else { return }
         isSaving = true
         defer { isSaving = false }
+        // A new login with a website and no icon gets one fetch attempt after it is saved (ADR 0026).
+        let autoWebsite: String? = {
+            guard id == nil, type == "login", iconBase64 == nil, !iconRemoved, app.settings.autoFetchIcons,
+                IconFetcher.websiteURL(from: url) != nil
+            else { return nil }
+            return url
+        }()
         do {
             let saved = try await data.save(id: id, item: EditableItem(document: document), now: Date())
             error = nil
             await onSaved(saved)
+            if let autoWebsite { app.vault?.autoFetchIcon(id: saved, website: autoWebsite) }
         } catch let failure as UrkeyError {
             error = failure
         } catch {

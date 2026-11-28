@@ -153,14 +153,17 @@ title menu of the Vault tab, not a sidebar.
   never saved or sent. Once added, the row shows the live code (so it can be checked before saving), the
   issuer and account, an Advanced disclosure (algorithm, digits, period) and Remove. Invalid input gives
   one plain message that never repeats the input.
-- **Icon** section of a login, right under the Login section (ADR 0026, native apps): a 44 pt
-  preview (the icon, or the type glyph), **Fetch icon** (progress while it runs; contacts the website
-  entered, directly, and only when pressed; footer: "Contacts the website you entered, directly, to
-  get its icon. UrKey sends nothing else."), **Choose image…** (Mac open panel, iPhone/iPad Photos) and
-  **Remove** (only with an icon). Failures show one plain line under the buttons ("No icon found for
-  this website.", "Couldn't reach the website.", "That website's icon is too large.", "Enter a website
-  address first.", "That file isn't an image UrKey can use.") and keep the current icon. Changing the
-  website never refetches. The icon is stored in the encrypted item and syncs to every device.
+- **Icon** (login, native apps, ADR 0026): the 44 pt tile in the editor's title header is the control, when
+  creating and when editing. Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil
+  badge is always on it. It opens a menu: "Fetch from website" (disabled without a valid website;
+  "Refresh from website" once the icon was fetched), "Choose from collection…" (a sheet with a grid of 24
+  built-in icons), "Choose image…" (Mac open panel, Photos on iOS), "Remove icon" (only with an icon).
+  Under the header: "Fetching contacts the website you entered, directly. UrKey sends nothing else."
+  and, after a failure, one plain line ("No icon found for this website.", "Couldn't reach the website.",
+  "That website's icon is too large.", "Enter a website address first.", "That file isn't an image UrKey
+  can use."); the current icon is kept. A new login with a website and no icon also gets one automatic
+  fetch right after it is first saved (Settings › General › "Fetch site icons automatically", on by
+  default); the save does not wait for it. The icon is stored in the encrypted item and syncs.
 - "Add field" for custom fields (text, concealed, URL, email).
 - Validation inline (data-model §1.7).
 

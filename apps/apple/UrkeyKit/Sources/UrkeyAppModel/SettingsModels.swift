@@ -45,6 +45,10 @@ public final class SettingsModel {
 
     public var autoLockMinutes: Int { app.settings.autoLockMinutes }
 
+    /// Whether a new login's site icon is fetched once when it is first saved (ADR 0026).
+    public var autoFetchIcons: Bool { app.settings.autoFetchIcons }
+    public func setAutoFetchIcons(_ on: Bool) { app.settings.autoFetchIcons = on }
+
     public func setAutoLockMinutes(_ minutes: Int) {
         guard Self.autoLockChoices.contains(minutes) else { return }
         app.setAutoLockMinutes(minutes)

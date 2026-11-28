@@ -220,8 +220,8 @@ final class IOSUITests: XCTestCase {
         XCTAssertEqual((code.value as? String)?.count, 6)
     }
 
-    /// Item icon (ADR 0026): the website is a tiny local server; nothing is fetched until "Fetch icon".
-    func testFetchAnIconForALoginSeeItInThePreviewAndTheDetail() throws {
+    /// Item icon (ADR 0026): the website is a tiny local server; nothing is fetched until "Fetch from website".
+    func testFetchAnIconFromTheTileMenuSeeItInThePreviewAndTheDetail() throws {
         let server = try LocalIconServer()
         try server.start()
         defer { server.stop() }
@@ -233,15 +233,37 @@ final class IOSUITests: XCTestCase {
         type(server.pageURL, into: app.textFields["editor.url"])
         dismissKeyboard(app)
         XCTAssertTrue(server.requested.isEmpty, "typing a website contacts nothing")
-        let fetch = app.buttons["editor.icon.fetch"]
-        for _ in 0..<4 where !fetch.isHittable { app.swipeUp() }
-        tap(fetch)
-        let preview = any(app, "editor.icon.preview")
-        for _ in 0..<4 where !preview.exists { app.swipeDown() }
-        XCTAssertTrue(preview.waitForExistence(timeout: 15), "the fetched icon is shown")
-        XCTAssertTrue(server.requested.contains("/icon.png"))
+        for _ in 0..<4 where !app.buttons["editor.icon.button"].isHittable { app.swipeDown() }
+        tap(app.buttons["editor.icon.button"])
+        tap(any(app, "editor.icon.fetch"))
+        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 15), "the icon was requested")
         tap(app.buttons["editor.save"])
         XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10), "the saved item shows its icon")
+    }
+
+    func testANewLoginGetsItsIconAutomaticallyAndTheCollectionAppliesAnIcon() throws {
+        let server = try LocalIconServer()
+        try server.start()
+        defer { server.stop() }
+        let app = try launch()
+        try reachTheVault(app)
+        tap(any(app, "toolbar.new"))
+        tap(app.buttons["Login"].firstMatch)
+        type("Auto site", into: app.textFields["editor.title"])
+        type(server.pageURL, into: app.textFields["editor.url"])
+        dismissKeyboard(app)
+        tap(app.buttons["editor.save"])
+        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 20), "the icon was fetched automatically")
+        XCTAssertEqual(server.requested.filter { $0 == "/page" }.count, 1)
+
+        // The collection: edit, replace the icon with a built-in one.
+        tap(app.buttons["detail.edit"])
+        tap(app.buttons["editor.icon.button"])
+        tap(any(app, "editor.icon.collection"))
+        tap(any(app, "editor.icon.builtin.globe"))
+        XCTAssertFalse(any(app, "editor.icon.collection.sheet").waitForExistence(timeout: 2), "the sheet closed")
+        tap(app.buttons["editor.save"])
+        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10))
     }
 
     func testAddLoginWithGeneratorThenRevealCopySearchEditAndDelete() throws {

@@ -8,14 +8,32 @@
 List rows show a generic glyph per item type. The owner wants a login to carry a recognisable icon,
 without UrKey contacting any site on its own and without a third-party favicon service.
 
+## Update 2026-11-28 (owner decisions, still Proposed)
+- **Fetch policy.** Supersedes "only on button". The icon is fetched **automatically once** when a *new*
+  login with a valid website is first saved and has no icon yet: never for edits, never over an icon the
+  user chose, never after the user removed the icon in that editing session, and one attempt only (no
+  retry loop). The save never waits for the site: the item is saved first, then the fetch runs in the
+  background and, on success, writes the icon through the normal save path (one extra revision). If the
+  item got an icon meanwhile, or is open in the editor, the late result is dropped. A failure is silent.
+  Settings › General › "Fetch site icons automatically" (on by default) turns the automatic fetch off.
+- **Menu.** The editor's icon tile is the control: "Fetch from website" / "Refresh from website" (same
+  action; a failed refresh keeps the old icon and shows the message, a success replaces it), "Choose from
+  collection…", "Choose image…", "Remove icon". The manual fetch always works, whatever the setting.
+- **Built-in collection.** 24 symbols on brand-palette tints, drawn once on the device to a 64 px PNG
+  and stored like a custom icon with `source = "builtin"` and `id` (optional, at most 40 characters of
+  `[a-z0-9.-]`, validated in `vault-core`). Unknown `source` strings stay accepted. No network.
+- **Privacy note.** With the automatic fetch the website learns the user's IP address and the time at
+  the moment a login for that site is created, without a button press at that moment. It learns nothing
+  else. Users who do not want that turn the setting off; the manual button stays explicit.
+
 ## Decision
 - **Stored in the item.** An optional top-level `icon` object (`png` base64 ≤ 24 KiB, `source`
   `fetched|custom`, optional `fetched_from` origin) inside the encrypted body (data-model §1.7). It
   syncs to every device with the item. Unknown-key preservation means older clients keep it; the
   item schema version does not change.
-- **One-button fetch.** Only when the user presses "Fetch icon" in the login editor, the app does
+- **Fetch on request** (see the update above for the automatic first fetch). When the user chooses it "Fetch icon" in the login editor, the app does
   plain GETs against the website the user entered: the page (to read `<link rel=icon>` tags), then
-  `/favicon.ico` as a fallback. Nothing is fetched automatically (not on save, sync, or URL change).
+  `/favicon.ico` as a fallback. Nothing is fetched on sync, on unlock, or when the website changes.
 - **Hardened fetcher** (`UrkeyKit/IconFetcher`): http(s) only (http only for local test hosts),
   ephemeral session, no cookies, credentials or referrer, User-Agent `UrKey`, 8 s timeout, at most 3
   redirects that must stay https and must not reach loopback/private/link-local addresses unless the

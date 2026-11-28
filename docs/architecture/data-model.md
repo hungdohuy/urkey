@@ -115,8 +115,9 @@ Clients append the previous password when it changes; keep the newest 10. Concea
 ```jsonc
 "icon": {
   "png": "<standard base64 of a PNG, ≤ 24 KiB decoded>",
-  "source": "fetched",                 // "fetched" | "custom"
-  "fetched_from": "https://example.com" // origin the icon came from; optional, fetched only
+  "source": "fetched",                 // "fetched" | "custom" | "builtin"; unknown strings are accepted
+  "fetched_from": "https://example.com", // origin the icon came from; optional, fetched only
+  "id": "building.columns"             // optional, built-in icons only: ≤ 40 chars of [a-z0-9.-]
 }
 ```
 - Optional top-level key, any item type (the apps offer it for logins). It travels as an
@@ -128,8 +129,11 @@ Clients append the previous password when it changes; keep the newest 10. Concea
   signature. An invalid icon does not stop the item opening; it is dropped (not written back) on
   the next save. `client-core` list summaries and item detail expose it as `icon_png` (base64 or
   `null`).
-- The app contacts a site only when the user presses "Fetch icon" in the editor; nothing is
-  fetched automatically.
+- `source: "builtin"` icons are rendered on the device from a built-in collection (`id` names the
+  symbol); they involve no network.
+- The app contacts a site when the user chooses "Fetch from website" / "Refresh from website" in the
+  editor's icon menu, and once automatically when a new login with a website is first saved without an
+  icon (a Settings switch turns that off; ADR 0026).
 
 ### 1.8 Validation
 

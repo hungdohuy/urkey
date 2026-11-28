@@ -74,12 +74,16 @@ struct TypeTile: View {
     let kind: ItemKind
     let iconPNG: String?
     let identifier: String?
+    let decorative: Bool
+    let accessibilityText: String
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
 
-    init(kind: ItemKind, size: CGFloat = 32, iconPNG: String? = nil, identifier: String? = nil) {
+    init(kind: ItemKind, size: CGFloat = 32, iconPNG: String? = nil, identifier: String? = nil, decorative: Bool = true, accessibilityText: String = "Site icon") {
         self.kind = kind
         self.iconPNG = iconPNG
         self.identifier = identifier
+        self.decorative = decorative
+        self.accessibilityText = accessibilityText
         _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
     }
 
@@ -87,7 +91,7 @@ struct TypeTile: View {
         tile
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
-            .modifier(TileAccessibility(identifier: identifier, hasIcon: icon != nil))
+            .modifier(TileAccessibility(identifier: identifier, hasIcon: icon != nil, decorative: decorative, text: accessibilityText))
     }
 
     private var icon: CGImage? { iconPNG.flatMap { IconCache.image($0) } }
@@ -113,10 +117,14 @@ struct TypeTile: View {
 private struct TileAccessibility: ViewModifier {
     let identifier: String?
     let hasIcon: Bool
+    let decorative: Bool
+    let text: String
 
     func body(content: Content) -> some View {
-        if let identifier, hasIcon {
-            content.accessibilityElement().accessibilityLabel("Site icon").accessibilityIdentifier(identifier)
+        if !decorative && !hasIcon {
+            content.accessibilityLabel(text)
+        } else if let identifier, hasIcon {
+            content.accessibilityElement().accessibilityLabel(text).accessibilityIdentifier(identifier)
         } else {
             content.accessibilityHidden(true)
         }

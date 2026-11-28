@@ -6,70 +6,110 @@ import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
-/// The editor's "Icon" section for a login (screens.md §3.9, ADR 0026): a preview, "Fetch icon"
-/// (the only thing in the app that contacts a website, and only when pressed), "Choose image…" and
-/// "Remove". Changing the website never fetches by itself.
-struct IconEditorSection: View {
+/// The editor's header for a login (screens.md §3.9, ADR 0026): the 44 pt icon tile is the control.
+/// Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil badge is always there.
+/// Clicking opens a menu: fetch (or refresh) from the website, choose from the built-in collection,
+/// choose an image, remove. Fetching is the only thing here that contacts a site, and only when chosen
+/// (plus the one automatic attempt when a new login is first saved, ADR 0026).
+struct IconEditorHeader: View {
     @Bindable var editor: ItemEditorModel
+    let heading: String
+    @State private var showCollection = false
+    @State private var hovering = false
     #if os(macOS)
     @State private var choosingImage = false
     #else
+    @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
     #endif
 
     private var isFetching: Bool { editor.iconState == .fetching }
 
     var body: some View {
-        Section {
+        VStack(alignment: .leading, spacing: Theme.space2) {
             HStack(spacing: Theme.space3) {
-                TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, identifier: "editor.icon.preview")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(editor.iconPNG == nil ? "No icon" : (editor.iconSource == "custom" ? "Your image" : "From the website"))
-                        .font(.body)
-                    if isFetching {
-                        HStack(spacing: Theme.space2) {
-                            ProgressView().controlSize(.small)
-                            Text("Fetching…").font(.subheadline).foregroundStyle(.secondary)
-                        }
+                menu
+                Text(heading)
+                    .font(.title2.weight(.semibold))
+                    .accessibilityIdentifier("editor.heading")
+                if isFetching {
+                    ProgressView().controlSize(.small)
                         .accessibilityIdentifier("editor.icon.progress")
-                    }
+                        .accessibilityLabel("Fetching icon")
                 }
-                Spacer(minLength: 0)
-            }
-            Button { Task { await editor.fetchIcon() } } label: { Label("Fetch icon", systemImage: "arrow.down.circle") }
-                .buttonStyle(.borderless)
-                .disabled(!editor.canFetchIcon)
-                .accessibilityIdentifier("editor.icon.fetch")
-            chooseButton
-            if editor.iconPNG != nil {
-                Button(role: .destructive) { editor.removeIcon() } label: { Label("Remove", systemImage: "trash") }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("editor.icon.remove")
             }
             if case .failed(let message) = editor.iconState {
                 Label(message, systemImage: "exclamationmark.circle.fill")
                     .font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("editor.icon.message")
             }
-        } header: {
-            Text("Icon")
-        } footer: {
-            Text("Contacts the website you entered, directly, to get its icon. UrKey sends nothing else.")
+            Text("Fetching contacts the website you entered, directly. UrKey sends nothing else.")
+                .font(.caption).foregroundStyle(.secondary)
+                .accessibilityIdentifier("editor.icon.caption")
         }
+        .sheet(isPresented: $showCollection) { BuiltinIconPicker(editor: editor, isPresented: $showCollection) }
         #if os(macOS)
         .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in importFile(result) }
         #else
+        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in if let item { Task { await load(item) } } }
         #endif
     }
 
-    @ViewBuilder private var chooseButton: some View {
+    private var menu: some View {
+        Menu {
+            Button(editor.iconWasFetched ? "Refresh from website" : "Fetch from website") { Task { await editor.fetchIcon() } }
+                .disabled(!editor.canFetchIcon)
+                .help("Contacts the website you entered, directly. UrKey sends nothing else.")
+                .accessibilityIdentifier("editor.icon.fetch")
+            Button("Choose from collection…") { showCollection = true }
+                .accessibilityIdentifier("editor.icon.collection")
+            Button("Choose image…") {
+                #if os(macOS)
+                choosingImage = true
+                #else
+                choosingPhoto = true
+                #endif
+            }
+            .accessibilityIdentifier("editor.icon.choose")
+            if editor.iconPNG != nil {
+                Button("Remove icon", role: .destructive) { editor.removeIcon() }
+                    .accessibilityIdentifier("editor.icon.remove")
+            }
+        } label: {
+            TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, identifier: "editor.icon.preview", decorative: false, accessibilityText: "Change icon")
+                .overlay { affordance }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
         #if os(macOS)
-        Button { choosingImage = true } label: { Label("Choose image…", systemImage: "photo") }
-            .buttonStyle(.borderless).accessibilityIdentifier("editor.icon.choose")
+        .onHover { hovering = $0 }
+        #endif
+        .accessibilityLabel("Change icon")
+        .accessibilityIdentifier("editor.icon.button")
+    }
+
+    /// Mac: a dim and a pencil on hover. iOS: a small pencil badge at all times.
+    @ViewBuilder private var affordance: some View {
+        #if os(macOS)
+        if hovering {
+            ZStack {
+                RoundedRectangle(cornerRadius: 44 * 0.28, style: .continuous).fill(.black.opacity(0.45))
+                Image(systemName: "pencil").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+            }
+            .frame(width: 44, height: 44)
+            .allowsHitTesting(false)
+        }
         #else
-        PhotosPicker(selection: $photo, matching: .images) { Label("Choose image…", systemImage: "photo") }
-            .buttonStyle(.borderless).accessibilityIdentifier("editor.icon.choose")
+        Image(systemName: "pencil.circle.fill")
+            .font(.system(size: 18))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, Theme.accent)
+            .background(Circle().fill(.white).padding(2))
+            .offset(x: 16, y: 16)
+            .allowsHitTesting(false)
         #endif
     }
 
@@ -79,9 +119,7 @@ struct IconEditorSection: View {
         guard case .success(let url) = result else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        if let data = try? Data(contentsOf: url) { editor.setCustomIcon(imageData: data) } else {
-            editor.setCustomIcon(imageData: Data())
-        }
+        editor.setCustomIcon(imageData: (try? Data(contentsOf: url)) ?? Data())
     }
     #else
     private func load(_ item: PhotosPickerItem) async {
@@ -89,4 +127,50 @@ struct IconEditorSection: View {
         editor.setCustomIcon(imageData: (try? await item.loadTransferable(type: Data.self)) ?? Data())
     }
     #endif
+}
+
+/// "Choose from collection…": a grid of the built-in icons (ADR 0026). Picking one applies it and closes.
+struct BuiltinIconPicker: View {
+    let editor: ItemEditorModel
+    @Binding var isPresented: Bool
+    private let columns = [GridItem(.adaptive(minimum: 72), spacing: Theme.space3)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: Theme.space3) {
+                    ForEach(BuiltinIcon.all) { icon in
+                        Button {
+                            if editor.setBuiltinIcon(id: icon.id) { isPresented = false }
+                        } label: {
+                            VStack(spacing: Theme.space1) {
+                                BuiltinIconTile(icon: icon, size: 48)
+                                Text(icon.label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Theme.space1)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(icon.label)
+                        .accessibilityIdentifier("editor.icon.builtin.\(icon.id)")
+                    }
+                }
+                .padding(Theme.space4)
+            }
+            .navigationTitle("Choose an icon")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { isPresented = false }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("editor.icon.collection.cancel")
+                }
+            }
+        }
+        .frame(minWidth: 360, minHeight: 380)
+        .accessibilityIdentifier("editor.icon.collection.sheet")
+    }
 }

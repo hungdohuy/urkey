@@ -732,3 +732,138 @@ private func pngSize(_ data: Data) -> (Int, Int)? {
     await second.save()
     #expect(h.data.saved.last?.item.document["icon"] == nil)
 }
+
+
+@Test @MainActor func aBuiltinIconIsRenderedNormalisedAndStoredWithItsId() async throws {
+    let h = await Harness.unlocked()
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(editor.setBuiltinIcon(id: "building.columns"))
+    let png = try #require(editor.iconPNG)
+    #expect(png.count <= 24 * 1024 && pngSize(png)! == (64, 64))
+    #expect(editor.iconSource == "builtin" && editor.document["icon"]?["id"]?.stringValue == "building.columns")
+    #expect(editor.document["icon"]?["fetched_from"] == nil)
+    // Unknown or malformed ids change nothing.
+    for bad in ["nope", "", "Has Caps", String(repeating: "a", count: 41), "a/b"] {
+        #expect(!editor.setBuiltinIcon(id: bad))
+    }
+    #expect(editor.iconPNG == png && editor.iconState == .failed(ItemEditorModel.iconNotAnImageMessage))
+    editor.title = "Bank"
+    await editor.save()
+    #expect(h.data.saved.last?.item.document["icon"]?["source"]?.stringValue == "builtin")
+    #expect(h.icons.asked.isEmpty, "a built-in icon needs no network")
+}
+
+@Test @MainActor func refreshReplacesAFetchedIconAndAFailedRefreshKeepsIt() async throws {
+    let h = await Harness.unlocked()
+    let first = testSquarePNG(side: 20), second = testSquarePNG(side: 40)
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    editor.url = "https://example.test"
+    h.icons.result = .success(FetchedIcon(png: first, origin: "https://example.test"))
+    await editor.fetchIcon()
+    #expect(editor.iconWasFetched)
+    let before = editor.iconPNG
+    h.icons.result = .failure(.unreachable)
+    await editor.fetchIcon()
+    #expect(editor.iconPNG == before && editor.iconState == .failed(ItemEditorModel.iconUnreachableMessage))
+    h.icons.result = .success(FetchedIcon(png: second, origin: "https://example.test"))
+    await editor.fetchIcon()
+    #expect(editor.iconPNG == second && editor.iconState == .idle)
+}
+
+// MARK: automatic fetch once at creation (ADR 0026)
+
+@MainActor private func saveNewLogin(_ h: Harness, url: String, prepare: (ItemEditorModel) -> Void = { _ in }) async throws {
+    h.app.vault?.newItem(type: "login")
+    let editor = try #require(h.app.vault?.editor)
+    editor.title = "Site"
+    editor.url = url
+    prepare(editor)
+    await editor.save()
+    await h.app.vault?.autoIconTask?.value
+}
+
+@Test @MainActor func aNewLoginWithAWebsiteGetsOneAutomaticFetchAfterTheSave() async throws {
+    let h = await Harness.unlocked()
+    let png = testSquarePNG(side: 64)
+    h.icons.result = .success(FetchedIcon(png: png, origin: "https://example.test"))
+    try await saveNewLogin(h, url: "https://example.test/login")
+    #expect(h.icons.asked == ["https://example.test/login"])
+    #expect(h.data.saved.count == 2, "the first save does not wait for the fetch; the icon is one extra revision")
+    #expect(h.data.saved[0].item.document["icon"] == nil)
+    let second = try #require(h.data.saved.last)
+    #expect(second.id != nil && second.item.document["icon"]?["png"]?.stringValue == png.base64EncodedString())
+    #expect(second.item.document["icon"]?["source"]?.stringValue == "fetched")
+}
+
+@Test @MainActor func theAutomaticFetchNeverRunsWhenItShouldNot() async throws {
+    // Setting off.
+    let off = await Harness.unlocked()
+    off.settings.autoFetchIcons = false
+    off.icons.result = .success(FetchedIcon(png: testSquarePNG(side: 64), origin: "https://example.test"))
+    try await saveNewLogin(off, url: "https://example.test")
+    #expect(off.icons.asked.isEmpty && off.data.saved.count == 1)
+
+    // No website, or one that cannot be fetched.
+    let none = await Harness.unlocked()
+    try await saveNewLogin(none, url: "")
+    try await saveNewLogin(none, url: "ftp://example.test")
+    #expect(none.icons.asked.isEmpty)
+
+    // The user already chose an icon, or removed it during this session.
+    let chosen = await Harness.unlocked()
+    try await saveNewLogin(chosen, url: "https://example.test") { _ = $0.setBuiltinIcon(id: "globe") }
+    #expect(chosen.icons.asked.isEmpty && chosen.data.saved.count == 1)
+    let removed = await Harness.unlocked()
+    removed.icons.result = .success(FetchedIcon(png: testSquarePNG(side: 64), origin: "https://example.test"))
+    try await saveNewLogin(removed, url: "https://example.test") { $0.setBuiltinIcon(id: "globe"); $0.removeIcon() }
+    #expect(removed.icons.asked.isEmpty && removed.data.saved.count == 1)
+
+    // A note has no website.
+    let note = await Harness.unlocked()
+    note.app.vault?.newItem(type: "note")
+    let editor = try #require(note.app.vault?.editor)
+    editor.title = "N"
+    await editor.save()
+    #expect(note.icons.asked.isEmpty)
+}
+
+@Test @MainActor func editingNeverFetchesAndAFailureIsOneSilentAttempt() async throws {
+    let h = await Harness.unlocked()
+    h.icons.result = .failure(.noIconFound)
+    try await saveNewLogin(h, url: "https://example.test")
+    #expect(h.icons.asked.count == 1 && h.data.saved.count == 1, "one attempt, no retry loop, nothing saved")
+
+    let saved = try #require(h.data.saved.first?.item.document)  // an existing login without an icon, edited again
+    h.data.editDocuments["7"] = saved
+    h.data.items = [summary("7", "Site")]
+    await h.app.vault?.reload()
+    await h.app.vault?.edit("7")
+    let editor = try #require(h.app.vault?.editor)
+    editor.title = "Site 2"
+    await editor.save()
+    await h.app.vault?.autoIconTask?.value
+    #expect(h.icons.asked.count == 1, "an edit never fetches")
+}
+
+@Test @MainActor func theAutomaticIconDoesNotOverwriteOneThatAppearedMeanwhile() async throws {
+    let h = await Harness.unlocked()
+    h.icons.result = .success(FetchedIcon(png: testSquarePNG(side: 64), origin: "https://example.test"))
+    let data = h.data
+    h.icons.onFetch = {
+        // While the site is being asked, the item gets an icon from elsewhere.
+        data.editDocuments["new-id"] = .object(["schema": .number(1), "type": .string("login"), "title": .string("Site"),
+            "icon": .object(["png": .string("iVBORw0KGgo="), "source": .string("custom")])])
+    }
+    try await saveNewLogin(h, url: "https://example.test")
+    #expect(h.icons.asked.count == 1 && h.data.saved.count == 1, "the late result is dropped")
+}
+
+@Test @MainActor func theSettingsSwitchIsStored() async throws {
+    let h = await Harness.unlocked()
+    let model = try #require(SettingsModel(app: h.app))
+    #expect(model.autoFetchIcons)
+    model.setAutoFetchIcons(false)
+    #expect(!model.autoFetchIcons && !h.settings.autoFetchIcons)
+}

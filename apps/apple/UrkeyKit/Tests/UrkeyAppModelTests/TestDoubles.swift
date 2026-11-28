@@ -69,6 +69,7 @@ final class FakeData: VaultData, @unchecked Sendable {
         return ItemDetail(id: id, type: found.type, title: found.title, editable: true, notes: nil, tags: nil, favorite: nil, fields: lock.withLock { state.itemFields[id] })
     }
     func itemForEdit(_ id: String) async throws -> EditableItem {
+        if let document = lock.withLock({ state.editDocuments[id] }) { return EditableItem(document: document) }
         guard let found = items.first(where: { $0.id == id }) else { throw UrkeyError.invalid("invalid: unknown item") }
         if let document = lock.withLock({ state.editDocuments[id] }) { return EditableItem(document: document) }
         return EditableItem(document: .object([
@@ -81,8 +82,12 @@ final class FakeData: VaultData, @unchecked Sendable {
         return value
     }
     func save(id: String?, item: EditableItem, now: Date) async throws -> String {
-        lock.withLock { state.saved.append((id, item)) }
-        return id ?? "new-id"
+        let saved = id ?? "new-id"
+        lock.withLock {
+            state.saved.append((id, item))
+            state.editDocuments[saved] = item.document
+        }
+        return saved
     }
     func delete(_ id: String) async throws {
         lock.withLock {
@@ -490,6 +495,7 @@ struct Harness {
         app = AppModel(
             accounts: accounts, clipboard: ClipboardService(pasteboard: board, clock: clock), tools: FakeTools(),
             clock: clock, settings: settings, identityStore: identityStore, iconFetcher: icons)
+        app.builtinIconRenderer = FakeIconRenderer()
     }
 
     /// Launches and unlocks a saved account, leaving the app in `.unlocked`.
@@ -592,9 +598,38 @@ final class FakeIconFetcher: IconFetching, @unchecked Sendable {
         set { lock.withLock { _result = newValue } }
     }
     var asked: [String] { lock.withLock { _asked } }
+    /// Runs while a fetch is "on the network" (to change the world under it).
+    nonisolated(unsafe) var onFetch: (@Sendable () -> Void)?
 
     func fetchIcon(forWebsite website: String) async throws -> FetchedIcon {
         lock.withLock { _asked.append(website) }
+        onFetch?()
         return try lock.withLock { _result }.get()
     }
+}
+
+
+/// Draws any known id as a plain 100 px square (test data only); unknown ids give nothing.
+struct FakeIconRenderer: BuiltinIconRendering {
+    static let known: Set<String> = ["globe", "building.columns"]
+    @MainActor func png(forIcon id: String) -> Data? {
+        guard Self.known.contains(id) else { return nil }
+        return testSquarePNG(side: 100)
+    }
+}
+
+import CoreGraphics
+import ImageIO
+
+func testSquarePNG(side: Int) -> Data {
+    let context = CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+    let out = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(out, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+    CGImageDestinationFinalize(destination)
+    return out as Data
 }
