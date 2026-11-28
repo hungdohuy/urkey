@@ -79,21 +79,26 @@ private final class StubData: VaultData, @unchecked Sendable {
         var fields: [String: JSONValue] = [:]
         if found.type == "login" {
             fields = ["username": .string(found.subtitle), "password": .null, "has_password": .bool(true),
-                      "urls": .array([.object(["url": .string("https://\(found.host)"), "label": .string("website")])])]
+                      "urls": .array([.object(["url": .string("https://\(found.host)/account/login"), "label": .string("website")])])]
             if found.hasTotp { fields["totp"] = .object(["secret": .null, "algorithm": .string("SHA1"), "digits": .number(6), "period": .number(30)]) }
         } else if found.type == "ssh_key" {
             fields = ["key_type": .string("ssh-ed25519"), "fingerprint": .string("SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4"),
                       "public_key": .string("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE0000"), "private_key": .null, "has_private_key": .bool(true)]
         }
         return ItemDetail(id: id, type: found.type, title: found.title, editable: true,
-                          notes: found.type == "note" ? "Router admin: 192.168.1.1\nGuest network changes every month." : nil,
-                          tags: found.tags, favorite: found.favorite, fields: .object(fields))
+                          notes: found.type == "note" ? "Router admin: 192.168.1.1\nGuest network changes every month." : found.id == "1" ? "Security answer is on the paper in the safe." : nil,
+                          tags: found.tags, favorite: found.favorite, fields: .object(fields),
+                          createdAt: "2026-03-02T09:30:00Z", updatedAt: found.updatedAt)
     }
     func itemForEdit(_ id: String) async throws -> EditableItem {
         let found = Self.items.first { $0.id == id }!
+        var fields: [String: JSONValue] = ["username": .string(found.subtitle), "password": .string("test-only-pw"),
+                                           "urls": .array([.object(["url": .string("https://\(found.host)"), "label": .string("website")])])]
+        if found.type != "login" { fields = [:] }
+        if found.hasTotp { fields["totp"] = .object(["secret": .string("JBSWY3DPEHPK3PXP"), "algorithm": .string("SHA1"), "digits": .number(6), "period": .number(30)]) }
         return EditableItem(document: .object(["schema": .number(1), "type": .string(found.type), "title": .string(found.title),
-            "fields": .object(["username": .string(found.subtitle), "password": .string("test-only-pw"),
-                               "urls": .array([.object(["url": .string("https://\(found.host)"), "label": .string("website")])])])]))
+            "notes": .string(found.id == "1" ? "Security answer is on the paper in the safe." : ""),
+            "tags": .array(found.tags.map(JSONValue.string)), "fields": .object(fields)]))
     }
     func reveal(_ id: String, _ field: ConcealedField) async throws -> String { "test-only-Pw-8f3k2" }
     func save(id: String?, item: EditableItem, now: Date) async throws -> String { id ?? "new" }
@@ -205,6 +210,19 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         await vault.edit("1")
         try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13-vault-editor", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
+        await vault.edit("2")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13b-vault-editor-totp", appearance: appearance, size: big, into: directory)
+        vault.closeEditor()
+        await vault.edit("3")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13c-vault-editor-note", appearance: appearance, size: big, into: directory)
+        vault.closeEditor()
+        await vault.edit("4")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13d-vault-editor-ssh", appearance: appearance, size: big, into: directory)
+        vault.closeEditor()
+        await vault.select("1")
+        await vault.detail?.reveal(.password)
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13e-vault-narrow", appearance: appearance, size: NSSize(width: 760, height: 640), into: directory)
+        vault.closeEditor()
         let generator = vault.generatorModel()
         generator.generate()
         try render(GeneratorView(model: generator, onUse: {}).environment(vaultApp).environment(toast), named: "14-generator", appearance: appearance, size: NSSize(width: 360, height: 420), into: directory)
@@ -267,7 +285,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: emptyMenuBar, actions: MenuBarActions()).environment(emptyApp), named: "32-menubar-empty", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4 + 4 + 18)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4 + 4 + 18 + 8)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
 #endif

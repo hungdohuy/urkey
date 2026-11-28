@@ -8,16 +8,25 @@ import UrkeyKit
 /// fire the first button (Reveal next to Copy). Edit and More are in the toolbar on iOS and in the header on the Mac. The item's title is
 /// in the form, never in the navigation title (§3.8).
 struct ItemDetailView: View {
-    @Environment(ToastCenter.self) private var toast
-    @Environment(\.openURL) private var openURL
+    @Environment(ToastCenter.self) fileprivate var toast
+    @Environment(\.openURL) fileprivate var openURL
     @Environment(\.popToList) private var popToList
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var detail: ItemDetailModel
     let vault: VaultModel
-    @State private var confirmDelete = false
-    @State private var confirmPrivateKey = false
+    @State fileprivate var confirmDelete = false
+    @State fileprivate var confirmPrivateKey = false
+    @State fileprivate var width: CGFloat = 1000
 
     var body: some View {
+        #if os(macOS)
+        macBody
+        #else
+        iosBody
+        #endif
+    }
+
+    private var iosBody: some View {
         Form {
             if let item = detail.item {
                 Section { header(item) }.listRowBackground(Color.clear)
@@ -53,16 +62,12 @@ struct ItemDetailView: View {
             }
         }
         #endif
-        .confirmationDialog("Delete this item?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await vault.delete(detail.id); popToList() } }
-        } message: {
-            Text("It is removed from all your devices the next time they sync.")
-        }
+        .modifier(DeleteConfirmation(isPresented: $confirmDelete) { Task { await vault.delete(detail.id); popToList() } })
     }
 
     // MARK: header
 
-    private func header(_ item: ItemDetail) -> some View {
+    fileprivate func header(_ item: ItemDetail) -> some View {
         HStack(spacing: Theme.space3) {
             TypeTile(kind: ItemKind(item.type), size: 44, iconPNG: item.iconPng, letterTitle: item.title, identifier: "detail.icon")
             VStack(alignment: .leading) {
@@ -80,13 +85,13 @@ struct ItemDetailView: View {
         }
     }
 
-    private func editButton(_ item: ItemDetail) -> some View {
+    fileprivate func editButton(_ item: ItemDetail) -> some View {
         Button("Edit") { Task { await vault.edit(detail.id) } }
             .disabled(!item.editable)
             .accessibilityIdentifier("detail.edit")
     }
 
-    private var moreMenu: some View {
+    fileprivate var moreMenu: some View {
         Menu {
             Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
         } label: {
@@ -200,7 +205,7 @@ struct ItemDetailView: View {
         }
     }
 
-    private func copy(_ field: ConcealedField, noun: String) async {
+    fileprivate func copy(_ field: ConcealedField, noun: String) async {
         if let receipt = await detail.copy(field) {
             toast.show("\(noun) copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
         }
@@ -257,6 +262,15 @@ struct TotpView: View {
                 .accessibilityLabel("One-time code")
                 .accessibilityValue(code.code)
                 .accessibilityIdentifier("detail.totp.code")
+            #if os(macOS)
+            ZStack {
+                ProgressRing(fraction: Double(code.secondsRemaining) / Double(max(code.period, 1)), tint: low ? Theme.warn : Theme.accent, size: 30, line: 3.5)
+                Text("\(code.secondsRemaining)").font(.caption2.monospacedDigit()).foregroundStyle(Theme.text2)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Time left")
+            .accessibilityValue("\(code.secondsRemaining) seconds")
+            #else
             Gauge(value: Double(code.secondsRemaining), in: 0...Double(max(code.period, 1))) {
                 Text("Time left")
             } currentValueLabel: {
@@ -267,6 +281,7 @@ struct TotpView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Time left")
             .accessibilityValue("\(code.secondsRemaining) seconds")
+            #endif
         } else {
             Text("––– –––").foregroundStyle(.tertiary)
         }
@@ -280,3 +295,286 @@ struct TotpView: View {
             .accessibilityIdentifier("detail.copy.totp")
     }
 }
+
+/// The "Delete this item?" confirmation, shared by the iPhone form and the Mac layout.
+struct DeleteConfirmation: ViewModifier {
+    @Binding var isPresented: Bool
+    let onDelete: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Delete this item?", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Delete", role: .destructive, action: onDelete)
+        } message: {
+            Text("It is removed from all your devices the next time they sync.")
+        }
+    }
+}
+
+#if os(macOS)
+// MARK: the Mac layout (native-ui-refresh.md, "Item view and editor on the Mac")
+
+extension ItemDetailView {
+    var macBody: some View {
+        ScrollView {
+            if let item = detail.item {
+                VStack(alignment: .leading, spacing: Theme.space4) {
+                    macHeader(item)
+                        .padding(.bottom, Theme.space2)
+                    if detail.error != nil || !item.editable {
+                        VStack(spacing: Theme.space2) {
+                            if let error = detail.error { Banner(kind: .error, text: error.message) }
+                            if !item.editable {
+                                Banner(kind: .warning, text: "This item was made by a newer version of UrKey. Update to edit it.")
+                            }
+                        }
+                    }
+                    switch ItemKind(item.type) {
+                    case .login: macLoginFields(item)
+                    case .ssh: macSSHFields(item)
+                    case .note, .unknown: EmptyView()
+                    }
+                    if let notes = item.notes, !notes.isEmpty {
+                        SoftCard {
+                            VStack(alignment: .leading, spacing: 2) {
+                                FieldLabel("notes")
+                                Text(notes).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
+                            .accessibilityElement(children: .combine)
+                        }
+                        .accessibilityIdentifier("detail.notes")
+                    }
+                    if let tags = item.tags, !tags.isEmpty {
+                        VStack(alignment: .leading, spacing: Theme.space2) {
+                            FieldLabel("tags")
+                            FlowLayout { ForEach(tags, id: \.self) { TagChip(tag: $0) } }
+                        }
+                        .padding(.horizontal, Theme.space1)
+                        .accessibilityIdentifier("detail.tags")
+                    }
+                    ItemDatesFooter(createdAt: item.createdAt, updatedAt: item.updatedAt)
+                        .padding(.horizontal, Theme.space1)
+                }
+                .padding(.horizontal, Theme.space6)
+                .padding(.vertical, Theme.space6)
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityIdentifier("detail.root")
+        .environment(\.compactCards, width < 420)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .modifier(DeleteConfirmation(isPresented: $confirmDelete) { Task { await vault.delete(detail.id); popToList() } })
+    }
+
+    private func macHeader(_ item: ItemDetail) -> some View {
+        let tile = TypeTile(kind: ItemKind(item.type), size: 60, iconPNG: item.iconPng, letterTitle: item.title, identifier: "detail.icon")
+        let actions = HStack(spacing: Theme.space2) {
+            editButton(item)
+            moreMenu
+        }
+        .fixedSize()
+        let titles = VStack(alignment: .leading, spacing: Theme.space1) {
+            Text(item.title).font(.title.bold()).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled).accessibilityIdentifier("detail.title")
+            Text(ItemKind(item.type).name).font(.subheadline).foregroundStyle(Theme.text2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // About the narrowest column: the actions share the icon's row so the title keeps the full width.
+        return Group {
+            if width < 420 {
+                VStack(alignment: .leading, spacing: Theme.space3) {
+                    HStack(alignment: .top) { tile; Spacer(minLength: Theme.space2); actions }
+                    titles
+                }
+            } else {
+                HStack(alignment: .top, spacing: Theme.space4) {
+                    tile
+                    titles.padding(.top, Theme.space1)
+                    actions.padding(.top, Theme.space1)
+                }
+            }
+        }
+    }
+
+    // MARK: login
+
+    @ViewBuilder private func macLoginFields(_ item: ItemDetail) -> some View {
+        let fields = item.fields
+        let username = fields?["username"]?.stringValue ?? ""
+        let hasPassword = fields?["has_password"] == .bool(true)
+        let hasTotp: Bool = { if case .object? = fields?["totp"] { return true } else { return false } }()
+        if !username.isEmpty || hasPassword || hasTotp {
+            FieldCard {
+                if !username.isEmpty {
+                    CardRow("username") {
+                        Text(username).textSelection(.enabled).accessibilityIdentifier("detail.username")
+                    } trailing: {
+                        RowIconButton(symbol: "doc.on.doc", label: "Copy username", id: "detail.copy.username", revealOnHover: true) {
+                            Task { await copy(.username, noun: "Username") }
+                        }
+                    }
+                }
+                if hasPassword { macConcealed(.password, noun: "Password") }
+                if hasTotp {
+                    CardRow("one-time code") { TotpView(detail: detail) }
+                }
+            }
+        }
+        if case .array(let urls)? = fields?["urls"] {
+            ForEach(Array(urls.enumerated()), id: \.offset) { _, entry in
+                if let text = entry["url"]?.stringValue, !text.isEmpty { websiteRow(text) }
+            }
+        }
+    }
+
+    private func websiteRow(_ text: String) -> some View {
+        let url = URL(string: text).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
+        return HStack(alignment: .firstTextBaseline, spacing: Theme.space2) {
+            VStack(alignment: .leading, spacing: 2) {
+                FieldLabel("website")
+                Text(Self.emphasisedHost(text)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(text)
+            }
+            if let url {
+                Button { openURL(url) } label: { Label("Open", systemImage: "arrow.up.right") }
+                    .buttonStyle(.borderless).foregroundStyle(Theme.accent)
+                    .help("Open \(url.host() ?? text) in your browser")
+                    .accessibilityIdentifier("detail.open.url")
+            }
+        }
+        .padding(.horizontal, Theme.space1)
+    }
+
+    /// The address with its host in the accent colour and the rest in the secondary colour.
+    static func emphasisedHost(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        out.foregroundColor = Theme.text2
+        if let host = URL(string: text)?.host(), !host.isEmpty, let range = out.range(of: host) {
+            out[range].foregroundColor = Theme.accent
+            out[range].font = .body.weight(.medium)
+        }
+        return out
+    }
+
+    // MARK: SSH key
+
+    @ViewBuilder private func macSSHFields(_ item: ItemDetail) -> some View {
+        let fields = item.fields
+        let type = fields?["key_type"]?.stringValue
+        let fingerprint = fields?["fingerprint"]?.stringValue
+        let publicKey = fields?["public_key"]?.stringValue
+        let hasPrivate = fields?["has_private_key"] == .bool(true)
+        FieldCard {
+            if let type { CardRow("key type") { Text(type) } }
+            if let fingerprint {
+                CardRow("fingerprint") {
+                    Text(fingerprint).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                }
+            }
+            if let publicKey {
+                CardRow("public key") {
+                    Text(publicKey).font(.system(.caption, design: .monospaced)).lineLimit(3).textSelection(.enabled)
+                }
+            }
+            if hasPrivate {
+                if detail.revealed?.field == .privateKey {
+                    macConcealed(.privateKey, noun: "Private key")
+                } else {
+                    CardRow("private key") {
+                        Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.text2)
+                            .accessibilityLabel("Private key, hidden")
+                    } trailing: {
+                        RowIconButton(symbol: "eye", label: "Reveal private key", id: "detail.reveal.privateKey") { confirmPrivateKey = true }
+                        RowIconButton(symbol: "doc.on.doc", label: "Copy private key", id: "detail.copy.privateKey") {
+                            Task { await copy(.privateKey, noun: "Private key") }
+                        }
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Reveal the private key?", isPresented: $confirmPrivateKey, titleVisibility: .visible) {
+            Button("Reveal") { Task { await detail.reveal(.privateKey) } }
+        } message: {
+            Text("Only reveal this if you need to copy it somewhere safe.")
+        }
+    }
+
+    // MARK: concealed values
+
+    /// A concealed value as a card row: dots or the value (mono), Reveal/Hide and Copy as icon buttons, and the
+    /// strength estimate only once the password is on screen anyway.
+    private func macConcealed(_ field: ConcealedField, noun: String) -> some View {
+        let key = noun.lowercased().replacingOccurrences(of: " ", with: "")
+        let shown = detail.revealed.flatMap { $0.field == field ? $0.value : nil }
+        return CardRow(noun.lowercased()) {
+            if let shown {
+                Text(shown).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .lineLimit(field == .privateKey ? 6 : nil)
+                    .accessibilityIdentifier("detail.\(key).value")
+            } else {
+                Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.text2)
+                    .accessibilityLabel("\(noun), hidden")
+                    .accessibilityIdentifier("detail.\(key).dots")
+            }
+        } trailing: {
+            if let shown, field == .password { StrengthBadge(password: shown).padding(.trailing, Theme.space1) }
+            if shown != nil {
+                RowIconButton(symbol: "eye.slash", label: "Hide \(noun.lowercased())", id: "detail.hide.\(key)") { detail.hide() }
+            } else {
+                RowIconButton(symbol: "eye", label: "Reveal \(noun.lowercased())", id: "detail.reveal.\(key)") {
+                    Task { await detail.reveal(field) }
+                }
+            }
+            RowIconButton(symbol: "doc.on.doc", label: "Copy \(noun.lowercased())", id: "detail.copy.\(key)") {
+                Task { await copy(field, noun: noun) }
+            }
+        }
+    }
+}
+
+/// "Last edited <date>", expanding to "Added <date>". System date style (not hard-coded).
+struct ItemDatesFooter: View {
+    let createdAt: String?
+    let updatedAt: String?
+    @State private var expanded = false
+
+    var body: some View {
+        let edited = ItemTimestamp.date(updatedAt)
+        let added = ItemTimestamp.date(createdAt)
+        if let edited, let added {
+            VStack(alignment: .leading, spacing: Theme.space2) {
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: Theme.space2) {
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12)
+                        Text("Last edited \(Self.format(edited))")
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("detail.dates.toggle")
+                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                if expanded {
+                    Text("Added \(Self.format(added))")
+                        .foregroundStyle(Theme.text3)
+                        .padding(.leading, Theme.space3)
+                        .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 2) }
+                        .padding(.leading, Theme.space1 + 2)
+                        .accessibilityIdentifier("detail.dates.added")
+                }
+            }
+            .font(.callout).foregroundStyle(Theme.text2)
+        } else if let only = edited ?? added {
+            Text("\(edited != nil ? "Last edited" : "Added") \(Self.format(only))")
+                .font(.callout).foregroundStyle(Theme.text2)
+        }
+    }
+
+    static func format(_ date: Date) -> String { date.formatted(date: .complete, time: .shortened) }
+}
+#endif

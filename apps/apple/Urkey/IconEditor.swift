@@ -23,16 +23,32 @@ struct IconEditorHeader: View {
     @State private var photo: PhotosPickerItem?
     #endif
 
+    #if os(macOS)
+    private let tileSize: CGFloat = 60
+    #else
+    private let tileSize: CGFloat = 44
+    #endif
+
     private var isFetching: Bool { editor.iconState == .fetching }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
+            #if os(macOS)
+            // Mac (native-ui-refresh.md): the 60 pt icon control and the large filled title field.
+            Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2)
+                .accessibilityIdentifier("editor.heading")
+            HStack(spacing: Theme.space3) {
+                menu
+                EditorTitleField(title: $editor.title)
+            }
+            #else
             HStack(spacing: Theme.space3) {
                 menu
                 Text(heading)
                     .font(.title2.weight(.semibold))
                     .accessibilityIdentifier("editor.heading")
             }
+            #endif
             if case .failed(let message) = editor.iconState {
                 Label(message, systemImage: "exclamationmark.circle.fill")
                     .font(.footnote).foregroundStyle(Theme.danger)
@@ -72,7 +88,7 @@ struct IconEditorHeader: View {
                     .accessibilityIdentifier("editor.icon.remove")
             }
         } label: {
-            TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, letterTitle: editor.title, identifier: "editor.icon.preview", decorative: false, accessibilityText: "Change icon")
+            TypeTile(kind: ItemKind(editor.type), size: tileSize, iconPNG: editor.iconBase64, letterTitle: editor.title, identifier: "editor.icon.preview", decorative: false, accessibilityText: "Change icon")
                 .overlay { affordance }
         }
         .menuStyle(.button)
@@ -90,20 +106,20 @@ struct IconEditorHeader: View {
     @ViewBuilder private var affordance: some View {
         if isFetching {
             ZStack {
-                RoundedRectangle(cornerRadius: 44 * 0.28, style: .continuous).fill(.black.opacity(0.35))
+                RoundedRectangle(cornerRadius: tileSize * 0.28, style: .continuous).fill(.black.opacity(0.35))
                 ProgressView().controlSize(.small).tint(.white)
             }
-            .frame(width: 44, height: 44)
+            .frame(width: tileSize, height: tileSize)
             .allowsHitTesting(false)
             .accessibilityIdentifier("editor.icon.progress")
         }
         #if os(macOS)
         if hovering && !isFetching {
             ZStack {
-                RoundedRectangle(cornerRadius: 44 * 0.28, style: .continuous).fill(.black.opacity(0.45))
-                Image(systemName: "pencil").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                RoundedRectangle(cornerRadius: tileSize * 0.28, style: .continuous).fill(.black.opacity(0.45))
+                Image(systemName: "pencil").font(.system(size: tileSize * 0.4, weight: .semibold)).foregroundStyle(.white)
             }
-            .frame(width: 44, height: 44)
+            .frame(width: tileSize, height: tileSize)
             .allowsHitTesting(false)
         }
         #else

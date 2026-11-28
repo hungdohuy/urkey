@@ -547,3 +547,29 @@ Tapping it opens a small popover with the words (and the picture for offline and
 navigation subtitle are gone. The list is grouped by type (Logins, Secure Notes, SSH Keys) when more than one type shows;
 Sort ▸ "Group by type" (`toolbar.groupByType`, remembered) turns it off. The type filter in the title menu still narrows to one
 type. The generated letter tiles no longer use red (it read as an error).
+
+### Item view and editor on the Mac (2026-11-29)
+
+The Mac item view and editor (`ItemDetailView`, `ItemEditorView`, building blocks in `Urkey/MacItemChrome.swift`, all under
+`#if os(macOS)`) are cards of labelled rows instead of a grouped Form. The structure follows common password-manager layouts; the
+colours, wording and assets are UrKey's own. The iPhone and iPad keep their grouped Form (the model, ids and behaviour are shared).
+
+**Item view.** A 60 pt tile (icon, else letter tile, else type glyph) and the title in `title.bold` (it wraps) with the type under it;
+Edit and More (`detail.edit`, `detail.more`) at the trailing end (in a narrow column, below 420 pt, they share the tile's row and the
+title takes the full width). A *field card* (surface fill, 1 pt border token, 12 pt corners, hairline dividers) holds the rows, each a
+small accent-coloured label above the value: username (Copy appears on hover or keyboard focus, always reachable for VoiceOver),
+password (dots or the value in mono; Reveal/Hide and Copy as icon buttons; once revealed, an *estimated* strength word and a small ring,
+`PasswordStrength`, never computed from a hidden value), one-time code (grouped code, countdown ring, Copy). Websites follow as a plain
+section: the host in the accent colour and the rest secondary, "Open" for http/https only. Notes sit in a soft card, tags are chips.
+The footer is a disclosure "Last edited <date>" that expands to "Added <date>", in the system date style (`createdAt`/`updatedAt` are
+plain timestamps now exposed on `ItemDetail`). SSH keys and notes get the same cards with their own fields. Copy, the 30 s clipboard
+clear and the 30 s reveal auto-hide are unchanged.
+
+**Editor.** The 60 pt icon tile is the icon menu (`editor.icon.button`) beside a large filled title field ("Enter a title",
+`editor.title`). A field card holds username and password (accent label above a plain input; the password has a show/hide eye and the
+generator wand, `editor.generate`, with the popover as before); the website is its own card (the model keeps a single address, so
+there is no "Add another website" row). "Add more" (`editor.addMore`) is a disclosure that holds the one-time password
+(`TotpEditorBlock`; `editor.totp.*` unchanged) and starts expanded when the item already has one. Notes are a soft card
+(`editor.notes`), tags a row of chips with an "Add tag" pill (`editor.tags.add`; the model validates like vault-core: at most 20 tags of
+1 to 50 characters, no duplicates). The SSH key editor shows the key card with an import row (`editor.importSSH`); the note editor makes
+notes the main card. Save and Cancel stay in the toolbar. Review shots: `scripts/apple.sh shots mac --debug`, files 08 to 13e.

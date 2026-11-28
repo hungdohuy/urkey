@@ -126,6 +126,11 @@ title menu of the Vault tab, not a sidebar.
   no-results text ([`brand.md`](brand.md) §5).
 
 ### 3.8 Vault — item detail (R-ITEM-4, R-ITEM-5)
+- **Mac layout (native, 2026-11-29, native-ui-refresh.md "Item view and editor on the Mac"):** 60 pt tile and a large title with the type
+  under it, Edit and More at the trailing end; one rounded field card (accent label above each value) for username, password (icon
+  buttons for Reveal/Hide and Copy, an estimated strength word and ring once revealed) and the one-time code; websites below with the host
+  emphasised; notes in a soft card; tags as chips; footer "Last edited <date>" expanding to "Added <date>". iPhone and iPad keep the
+  grouped form.
 - Header: tile, title, favourite star, overflow menu (Duplicate, Delete). The tile shows the item's
   icon (ADR 0026) when it has one, else (logins) a letter tile, else the type glyph; list rows, search results and the menu bar
   popover do the same.
@@ -141,6 +146,9 @@ title menu of the Vault tab, not a sidebar.
 
 ### 3.9 Create / edit item
 - **+ New** opens a type menu: Login, Secure Note, SSH Key.
+- **Mac layout (native, 2026-11-29):** the 60 pt icon tile (the icon menu) beside a large filled title field; a card with username and
+  password (show/hide eye, generator wand), a website card (one address), an "Add more" disclosure for the one-time password (expanded
+  when one exists), a notes card and a tags row with an "Add tag" pill. SSH key and note editors use the same chrome.
 - Same layout as detail, fields become inputs; **Save** (Ctrl/⌘+Enter), **Cancel** (Esc, confirms
   if there are changes).
 - Login password field has a generator button (opens §3.11 inline) and a strength hint.
@@ -153,7 +161,7 @@ title menu of the Vault tab, not a sidebar.
   never saved or sent. Once added, the row shows the live code (so it can be checked before saving), the
   issuer and account, an Advanced disclosure (algorithm, digits, period) and Remove. Invalid input gives
   one plain message that never repeats the input.
-- **Icon** (login, native apps, ADR 0026): the 44 pt tile in the editor's title header is the control, when
+- **Icon** (login, native apps, ADR 0026): the tile in the editor's title header (44 pt on iOS, 60 pt on the Mac) is the control, when
   creating and when editing. Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil
   badge is always on it. It opens a menu: "Fetch from website" (disabled without a valid website;
   "Refresh from website" once the icon was fetched), "Choose from collection…" (a sheet with a grid of 24

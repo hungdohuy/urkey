@@ -9,7 +9,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-28 (u) |
+| Last updated | 2026-11-29 (a) |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N5 built; N6 release is the owner's)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
@@ -212,6 +212,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-11-29 (a)** — Mac item view and editor restyled (owner request; `native-ui-refresh.md` "Item view and editor on the Mac"): cards of accent-labelled rows (`MacItemChrome.swift`), 60 pt tile + large title, estimated strength ring only for a revealed password (`PasswordStrength`), host-emphasised website, notes card, tag chips, "Last edited / Added" footer (`ItemDetail.createdAt/updatedAt`), editor with filled title field, password eye + wand, "Add more" disclosure for the one-time password, tags editing (`ItemEditorModel.addTag/removeTag`, vault-core limits); SSH and note types share the chrome; iPhone keeps its Form. UI test change: the TOTP editor test opens `editor.addMore` first. Owner: check the look (shots 08 to 13e).
 - **2026-11-28 (w)** — Copy countdown Live Activity for the iPhone (owner request, `docs/ux/live-activity.md`): `CopyCountdownPresenting` in UrkeyAppModel (no-op default), one copy path `AppModel.copySecret`, `ClipboardService.onFinished`, `clearCopiedNow`; iOS presenter + `UrkeyLiveActivity` WidgetKit extension (kind only, no names), `ClearCopiedIntent`; model + hosted tests; verified on an iPhone 17 simulator (compact island, lock-screen banner, Clear now); the expanded island and a real device are the owner's (manual §8).
 - **2026-11-28 (v)** — Clipboard clear time 90 s -> 30 s everywhere native (owner decision, O-27): one constant `ClipboardService.clearDelay` used by the service and the iOS pasteboard expiry, CLI `CLEAR_AFTER_SECS`, R-ITEM-7 change log, docs and tests updated.
 - **2026-11-28 (u)** — Icons, second owner follow-up: letter tile (first letter of the title on a stable palette tint, display only) for logins without an icon; the automatic fetch now runs in the editor 3 s after the website stops changing (in-memory until Save, injectable clock, stale results dropped) and the post-save background fetch is removed. ADR 0026 updated (privacy consequence stated), model/UI tests, docs.

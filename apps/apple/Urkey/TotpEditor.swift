@@ -34,8 +34,33 @@ struct TotpEditorSection: View {
     }
 }
 
+#if os(macOS)
+/// The one-time password block inside the Mac editor's "Add more" card: the add button, or the live
+/// code with Advanced settings and Remove.
+struct TotpEditorBlock: View {
+    @Bindable var editor: ItemEditorModel
+    @Binding var adding: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.space2) {
+            FieldLabel("one-time password")
+            if editor.hasTotp {
+                TotpEditRow(editor: editor)
+            } else {
+                Button { adding = true } label: {
+                    Label("Add one-time password", systemImage: "plus.circle").font(.body.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
+                .accessibilityIdentifier("editor.totp.add")
+            }
+        }
+    }
+}
+#endif
+
 /// The code of the settings being edited, with its Advanced settings and a Remove button.
-private struct TotpEditRow: View {
+struct TotpEditRow: View {
     @Bindable var editor: ItemEditorModel
     @State private var showAdvanced = false
 
@@ -87,6 +112,9 @@ private struct TotpEditRow: View {
         Spacer(minLength: 0)
         Button("Remove", role: .destructive) { editor.removeTotp() }
             .buttonStyle(.borderless)
+            #if os(macOS)
+            .foregroundStyle(Theme.danger)
+            #endif
             .accessibilityIdentifier("editor.totp.remove")
     }
 

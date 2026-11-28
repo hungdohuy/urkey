@@ -67,6 +67,8 @@ final class VaultUITests: XCTestCase {
         type("Mail", into: app.textFields["editor.title"])
 
         // A made-up secret (test data only), as the service's setup link.
+        // The Mac editor keeps optional blocks under "Add more" (collapsed for a new item).
+        any(app, "editor.addMore").click()
         app.buttons["editor.totp.add"].click()
         let field = any(app, "editor.totp.field")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
