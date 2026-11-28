@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(LocalAuthentication)
+import LocalAuthentication
+#endif
 import Testing
 import UrkeyCore
 @testable import UrkeyKit
@@ -436,4 +439,16 @@ private func expectPasswordNeeded(_ rig: Rig, _ why: String) async throws {
     #expect(throws: BiometricError.unavailable) { try env.biometricKeys.store(SecretBytes(Data([1])), accountId: "A") }
     await #expect(throws: BiometricError.unavailable) { try await env.biometricKeys.read(accountId: "A", reason: "x") }
     try env.biometricKeys.delete(accountId: "A")
+}
+
+/// A refused face, a cancel and "Use Password" are all one thing to the lock screen: still locked, nothing
+/// deleted. Never `invalidated`, which would delete the key on a wrong face.
+@Test func aRefusedOrCancelledBiometricNeverInvalidatesTheKey() {
+    #if canImport(LocalAuthentication)
+    for code: LAError.Code in [.userCancel, .userFallback, .systemCancel, .appCancel, .authenticationFailed] {
+        #expect(KeychainBiometricKeyStore.evaluateError(LAError(code)) == .cancelled)
+    }
+    #expect(KeychainBiometricKeyStore.evaluateError(LAError(.biometryLockout)) == .lockedOut)
+    #expect(KeychainBiometricKeyStore.evaluateError(LAError(.biometryNotEnrolled)) == .unavailable)
+    #endif
 }

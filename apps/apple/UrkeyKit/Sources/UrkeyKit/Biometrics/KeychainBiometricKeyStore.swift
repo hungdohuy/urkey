@@ -56,6 +56,17 @@ public final class KeychainBiometricKeyStore: BiometricKeyStore, @unchecked Send
         let context = LAContext()
         context.localizedReason = reason
         context.localizedFallbackTitle = "Use Password"
+        // Ask the system for the biometric first and hand the same, now authenticated, context to the
+        // Keychain read, so there is one prompt. The Keychain's access rule (`.biometryCurrentSet`) is
+        // still what releases the key on a device; this explicit step also makes a refused face stop
+        // here where the Keychain does not enforce the rule (the iOS Simulator). A refusal is never
+        // `invalidated`: that deletes the key, and a wrong face is not a changed enrolment.
+        do {
+            guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
+            else { throw BiometricError.cancelled }
+        } catch let e as LAError {
+            throw Self.evaluateError(e)
+        }
         query[kSecUseAuthenticationContext as String] = context
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -127,6 +138,17 @@ public final class KeychainBiometricKeyStore: BiometricKeyStore, @unchecked Send
         switch status {
         case errSecMissingEntitlement, errSecNotAvailable: .unavailable
         default: .failed(Int(status))
+        }
+    }
+
+    /// Maps a refused or failed biometric evaluation. Cancelling, "Use Password" and a face that did not match
+    /// all leave the lock screen as it is and delete nothing; only a lockout or an unavailable sensor differ.
+    static func evaluateError(_ error: LAError) -> BiometricError {
+        switch error.code {
+        case .userCancel, .userFallback, .systemCancel, .appCancel, .authenticationFailed, .notInteractive: .cancelled
+        case .biometryLockout: .lockedOut
+        case .biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet: .unavailable
+        default: .failed(error.errorCode)
         }
     }
 

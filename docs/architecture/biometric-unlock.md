@@ -292,3 +292,10 @@ owner's review of N5.1/N5.2 is a gate for M2, not for continuing N5 with test da
 | R-5 | Swift copies of `BUK` (`Data` from `SecItemCopyMatching`) | wiped right after the FFI call (`SecretBytes`), as for `ask:` today |
 | R-6 | Extension reads a wrap the app is replacing | atomic rename; a mismatch fails and asks for the password |
 | R-7 | macOS clamshell or a keyboard without Touch ID | availability check hides the button; password always works |
+
+### Update 2026-11-28: explicit biometric step before the Keychain read
+
+`KeychainBiometricKeyStore.read` now calls `LAContext.evaluatePolicy` first and passes the same authenticated context to the
+Keychain query (one prompt on a device). The Keychain access rule is still what releases the key; the explicit step also makes a
+refused face stop in the iOS Simulator, whose Keychain does not enforce the rule. A refused face, cancel or "Use Password" is
+`cancelled` (stay locked, delete nothing), never `invalidated`. Owner review item O-24 covers this change.
