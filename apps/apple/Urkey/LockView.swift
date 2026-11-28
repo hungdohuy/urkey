@@ -32,25 +32,16 @@ struct LockView: View {
                         .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
                         .accessibilityIdentifier("lock.saveSecretKey")
                 }
-                if let kind = model.biometricOption {
-                    Button {
-                        Task { await model.unlockWithBiometrics() }
-                    } label: {
-                        Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
-                    }
-                    .primaryAction()
-                    .disabled(model.isBusy)
-                    .accessibilityIdentifier("lock.biometric")
-                }
                 if let notice = model.biometricNotice {
                     Banner(kind: .warning, text: notice.text).accessibilityIdentifier("lock.biometric.notice")
                 }
-                SecureField("Master password", text: $model.password)
-                    .textFieldStyle(.roundedBorder).secretEntry()
-                    .focused($focus, equals: .password)
-                    .submitsOnReturn { if !model.isBusy { Task { await model.unlock() } } }
-                    .disabled(model.throttle.isThrottled)
-                    .accessibilityIdentifier("lock.password")
+                PasswordField(
+                    title: "Master password", text: $model.password, focus: $focus, tag: .password,
+                    biometric: model.biometricOption, isBusy: model.isBusy,
+                    onBiometric: { Task { await model.unlockWithBiometrics() } },
+                    onSubmit: { if !model.isBusy { Task { await model.unlock() } } }
+                )
+                .disabled(model.throttle.isThrottled)
                 ThrottleNotice(countdown: model.throttle, identifier: "lock.throttle.message")
                 if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("lock.error") }
                 unlockButton
@@ -83,21 +74,12 @@ struct LockView: View {
         }
     }
 
-    /// Prominent only when there is no biometric button: one prominent action per screen.
-    @ViewBuilder private var unlockButton: some View {
-        let title = model.isBusy ? "Unlocking…" : "Unlock"
-        if model.biometricOption == nil {
-            Button(title) { Task { await model.unlock() } }
-                .primaryAction()
-                .disabled(model.isBusy || model.throttle.isThrottled)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("lock.unlock")
-        } else {
-            Button(title) { Task { await model.unlock() } }
-                .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
-                .disabled(model.isBusy || model.throttle.isThrottled)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("lock.unlock")
-        }
+    /// The one prominent action; the biometric button lives inside the password field.
+    private var unlockButton: some View {
+        Button(model.isBusy ? "Unlocking…" : "Unlock") { Task { await model.unlock() } }
+            .primaryAction()
+            .disabled(model.isBusy || model.throttle.isThrottled)
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("lock.unlock")
     }
 }
