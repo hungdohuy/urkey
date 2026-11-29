@@ -161,6 +161,10 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let create = OnboardingModel(app: app, deviceName: "Alice's MacBook")
     create.go(to: .create)
     create.email = "alice@example.test"
+    // ADR 0027 §4: the create form opened from "Use a setup code" (servers have no sign-up).
+    let setupCode = OnboardingModel(app: app, deviceName: "Alice's MacBook")
+    setupCode.startCreate(withSetupCode: true)
+    setupCode.email = "alice@example.test"
     let signIn = OnboardingModel(app: app, deviceName: "Alice's MacBook")
     signIn.go(to: .signIn)
     signIn.secretKeyText = "UK1-TYPING"
@@ -174,6 +178,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
         try render(WelcomeView(model: onboarding), named: "01-welcome", appearance: appearance, into: directory)
         try render(WelcomeView(model: create), named: "02-create", appearance: appearance, into: directory)
+        try render(WelcomeView(model: setupCode), named: "02b-create-setup-code", appearance: appearance, into: directory)
         try render(WelcomeView(model: signIn), named: "03-signin", appearance: appearance, into: directory)
         try render(WelcomeView(model: recoverKey), named: "04-recover", appearance: appearance, into: directory)
         try render(EmergencyKitView(model: kit), named: "05-kit", appearance: appearance, into: directory)
@@ -285,7 +290,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: emptyMenuBar, actions: MenuBarActions()).environment(emptyApp), named: "32-menubar-empty", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 14 + 26 + 4 + 4 + 18 + 8)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 4 + 4 + 18 + 8)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
 #endif
