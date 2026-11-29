@@ -5,6 +5,7 @@ import { containerOk, DEFAULT_KDF_PARAMS, hmacSha256, Kind, kdfParamsOk, message
 import { activeDeviceCount, eventStatements, loadAccount, loadAccountByEmail, MAX_ACTIVE_DEVICES } from "../db";
 import type { Env } from "../env";
 import { ApiError, empty, json, readJson } from "../http";
+import { accountCreationMode, normalizeSetupCode, setupCodeHash } from "../setup-code";
 import { bytes, deviceInfo, normalizeEmail, obj, payloadJson, str, type DeviceInfo } from "../validate";
 
 const MINUTE = 60_000;
@@ -47,6 +48,19 @@ function insertDevice(env: Env, accountId: Uint8Array, d: DeviceInfo, via: strin
 export async function createAccount(request: Request, env: Env, now: number): Promise<Response> {
   await rateLimit(env, `create:${clientIp(request)}`, 10, 60 * MINUTE, now);
   const req = obj(await readJson(request, 64 * 1024));
+  // ADR 0027 §4: without a valid setup code nothing else is looked at (no payload parsing, no
+  // email lookup), and every refusal is the same `403 registration_closed`.
+  let invitation: { codeHash: string; email: string } | null = null;
+  if (accountCreationMode(env.ACCOUNT_CREATION) === "setup_code") {
+    const code = normalizeSetupCode(req["setup_code"]);
+    if (code === null) throw new ApiError(403, "registration_closed");
+    const codeHash = await setupCodeHash(code);
+    const row = await env.DB.prepare("SELECT email FROM invitations WHERE code_hash = ? AND used_at IS NULL AND expires_at >= ?")
+      .bind(codeHash, now)
+      .first<{ email: string }>();
+    if (row === null) throw new ApiError(403, "registration_closed");
+    invitation = { codeHash, email: row.email };
+  }
   const payloadBytes = bytes(req, "payload", undefined, 32 * 1024);
   const sigAccount = bytes(req, "sig_account", 64);
   const sigDevice = bytes(req, "sig_device", 64);
@@ -68,19 +82,41 @@ export async function createAccount(request: Request, env: Env, now: number): Pr
   if (!(await verifyEd25519(authPk, msg, sigAccount)) || !(await verifyEd25519(device.devicePk, msg, sigDevice))) {
     throw new ApiError(401, "unauthorized");
   }
+  if (invitation !== null && invitation.email !== email) throw new ApiError(403, "registration_closed");
   if ((await loadAccountByEmail(env, email)) !== null) throw new ApiError(409, "email_taken");
   if ((await loadAccount(env, accountId)) !== null) throw new ApiError(409, "conflict");
-  try {
-    await env.DB.batch([
+  const values = [accountId, email, kdfSalt, kdfParams, authPk, rauthPk, unlockEnv, recoveryEnv, vmkId, now, now];
+  const columns = "account_id, email, kdf_salt, kdf_params, auth_pk, rauth_pk, unlock_env, recovery_env, vmk_id, created_at, updated_at";
+  let stmts: D1PreparedStatement[];
+  if (invitation === null) {
+    stmts = [env.DB.prepare(`INSERT INTO accounts (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...values), insertDevice(env, accountId, device, "create", now)];
+  } else {
+    // One atomic batch: claim the invitation for this account id, then insert the account and
+    // device only if this request's claim succeeded. A second use of the code claims nothing.
+    stmts = [
+      env.DB.prepare("UPDATE invitations SET used_at = ?, account_id = ? WHERE code_hash = ? AND email = ? AND used_at IS NULL AND expires_at >= ?").bind(
+        now,
+        accountId,
+        invitation.codeHash,
+        email,
+        now,
+      ),
       env.DB.prepare(
-        `INSERT INTO accounts (account_id, email, kdf_salt, kdf_params, auth_pk, rauth_pk, unlock_env, recovery_env, vmk_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(accountId, email, kdfSalt, kdfParams, authPk, rauthPk, unlockEnv, recoveryEnv, vmkId, now, now),
-      insertDevice(env, accountId, device, "create", now),
-    ]);
+        `INSERT INTO accounts (${columns}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invitations WHERE code_hash = ? AND account_id = ?)`,
+      ).bind(...values, invitation.codeHash, accountId),
+      env.DB.prepare(
+        `INSERT INTO devices (device_id, account_id, device_pk, name, platform, client_version, enrolled_via, created_at, last_seen_at)
+         SELECT ?, ?, ?, ?, ?, ?, 'create', ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE account_id = ?)`,
+      ).bind(device.deviceId, accountId, device.devicePk, device.name, device.platform, device.clientVersion, now, now, accountId),
+    ];
+  }
+  let results: D1Result[];
+  try {
+    results = await env.DB.batch(stmts);
   } catch {
     throw new ApiError(409, "conflict");
   }
+  if (invitation !== null && (results[1]?.meta.changes ?? 0) !== 1) throw new ApiError(403, "registration_closed");
   return json(await createSession(env, accountId, device.deviceId, "full", now), 201);
 }
 

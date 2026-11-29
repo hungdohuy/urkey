@@ -26,6 +26,8 @@ impl From<ApiError> for CliError {
                 "The server refused the sign-in. Check your email, Secret Key and master password."
                     .to_owned()
             }
+            (403, "registration_closed") => "This server does not accept that setup code. Ask the server's administrator for a new one (codes work once, for one email, and expire)."
+                .to_owned(),
             (409, "email_taken") => "An account with this email already exists.".to_owned(),
             (426, _) => "This version of urk is too old. Please update.".to_owned(),
             (429, _) => "Too many attempts. Wait a minute and try again.".to_owned(),

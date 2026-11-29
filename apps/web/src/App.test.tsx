@@ -31,6 +31,38 @@ describe("onboarding", () => {
   });
 });
 
+describe("onboarding on a server with setup codes (ADR 0027 §4)", () => {
+  it("has no sign-up, only sign-in, the setup-code path and recovery", async () => {
+    render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
+    expect(await screen.findByRole("button", { name: "First time on this server? Use a setup code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in on this device" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
+  });
+
+  it("sends the setup code with the new account and reports a refused code on the first step", async () => {
+    const client = fakeClient({}, { accountCreation: "setup_code" });
+    render(<App client={client} />);
+    fireEvent.click(await screen.findByRole("button", { name: "First time on this server? Use a setup code" }));
+    expect(screen.getByRole("heading", { name: "Set up your account" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@example.test" } });
+    const cont = screen.getByRole("button", { name: "Continue" });
+    expect(cont).toBeDisabled(); // no code yet
+    fireEvent.change(screen.getByLabelText("Setup code"), { target: { value: "ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-Z" } });
+    fireEvent.click(cont);
+    fireEvent.change(screen.getByLabelText("Master password"), { target: { value: "correct horse battery" } });
+    fireEvent.change(screen.getByLabelText("Repeat master password"), { target: { value: "correct horse battery" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
+    expect(await screen.findByText(/didn't accept that setup code/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Setup code"), { target: { value: "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Master password"), { target: { value: "correct horse battery" } });
+    fireEvent.change(screen.getByLabelText("Repeat master password"), { target: { value: "correct horse battery" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
+    expect(await screen.findByRole("region", { name: "Emergency Kit" })).toBeInTheDocument();
+    expect(client.lastSetupCode()).toBe("ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z");
+  });
+});
+
 describe("lock screen", () => {
   it("shows one generic message for a wrong password", async () => {
     render(<App client={fakeClient({ phase: "locked", email: "a@example.test" })} />);

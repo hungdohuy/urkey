@@ -22,6 +22,7 @@ struct WelcomeView: View {
             }
             .defaultScrollAnchor(.center)
             .scrollBounceBehavior(.basedOnSize)
+            .task { await model.refreshServerInfo() }
         default:
             #if os(macOS)
             // A centred column, not a grouped list: real bordered fields, no card chrome.
@@ -75,14 +76,26 @@ struct WelcomeView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var choices: some View {
+    /// ADR 0027 §4: an UrKey server has no sign-up. Its administrator gives each user a one-time
+    /// setup code, so the welcome offers Sign in first and "Use a setup code" for the first device.
+    /// Only a server in open mode (local development) offers "Create an account".
+    @ViewBuilder private var choices: some View {
         VStack(spacing: Theme.space3) {
-            Button("Create an account") { model.go(to: .create) }
-                .primaryAction()
-                .accessibilityIdentifier("welcome.create")
-            Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
-                .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
-                .accessibilityIdentifier("welcome.signIn")
+            if model.accountCreation == .open {
+                Button("Create an account") { model.startCreate(withSetupCode: false) }
+                    .primaryAction()
+                    .accessibilityIdentifier("welcome.create")
+                Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
+                    .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                    .accessibilityIdentifier("welcome.signIn")
+            } else {
+                Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
+                    .primaryAction()
+                    .accessibilityIdentifier("welcome.signIn")
+                Button("First time? Use a setup code") { model.startCreate(withSetupCode: true) }
+                    .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                    .accessibilityIdentifier("welcome.setupCode")
+            }
             Button("I lost my master password") { model.go(to: .recoverKey) }
                 .linkButtonStyle()
                 .padding(.top, Theme.space2)
@@ -236,13 +249,17 @@ struct CreateAccountForm: View {
     var body: some View {
         #if os(macOS)
         MacFormPage(
-            model: model, title: "Create your account",
+            model: model, title: model.usesSetupCode ? "Set up your account" : "Create your account",
             actionTitle: model.isBusy ? "Creating your keys…" : "Create account", actionIdentifier: "create.submit",
             submit: { Task { await model.create() } }, backTitle: "Back", back: { model.go(to: .welcome) }
         ) {
             TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
                 .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
                 .focused($emailFocused).accessibilityIdentifier("create.email")
+            if model.usesSetupCode {
+                SecureField("Setup code", text: $model.setupCode, prompt: Text(verbatim: "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z"))
+                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.setupCode")
+            }
             SecureField("Master password", text: $model.password, prompt: Text("At least 10 characters"))
                 .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.password")
             SecureField("Repeat password", text: $model.confirmPassword, prompt: Text("Same password"))
@@ -250,7 +267,7 @@ struct CreateAccountForm: View {
             TextField("Device name", text: $model.deviceName)
                 .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.device")
         } notes: {
-            Text("Your email is used only to sign in. We can't reset your master password: your Recovery Key can.")
+            Text(Self.notes(model.usesSetupCode))
         }
         .onAppear { emailFocused = true }
         #else
@@ -258,6 +275,12 @@ struct CreateAccountForm: View {
             FieldRow(label: "Email") {
                 TextField("name@example.com", text: $model.email)
                     .plainTextEntry(email: true).accessibilityIdentifier("create.email")
+            }
+            if model.usesSetupCode {
+                FieldRow(label: "Setup code") {
+                    SecureField("ABCDE-FGHIJ-…", text: $model.setupCode)
+                        .secretEntry().accessibilityIdentifier("create.setupCode")
+                }
             }
             FieldRow(label: "Master password") {
                 SecureField("At least 10 characters", text: $model.password)
@@ -272,9 +295,9 @@ struct CreateAccountForm: View {
                     .accessibilityIdentifier("create.device")
             }
         } header: {
-            Text("Create your account")
+            Text(model.usesSetupCode ? "Set up your account" : "Create your account")
         } footer: {
-            Text("Your email is used only to sign in. We can't reset your master password: your Recovery Key can.")
+            Text(Self.notes(model.usesSetupCode))
         }
         AdvancedServer(model: model)
         FormErrors(problem: model.problem, error: model.error)
@@ -283,6 +306,14 @@ struct CreateAccountForm: View {
             identifier: "create.submit", submit: { Task { await model.create() } },
             backTitle: "Back", back: { model.go(to: .welcome) })
         #endif
+    }
+}
+
+extension CreateAccountForm {
+    static func notes(_ usesSetupCode: Bool) -> String {
+        usesSetupCode
+            ? "Use the email and the setup code your server's administrator gave you. The code works once. We can't reset your master password: your Recovery Key can."
+            : "Your email is used only to sign in. We can't reset your master password: your Recovery Key can."
     }
 }
 

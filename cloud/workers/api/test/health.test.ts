@@ -7,7 +7,7 @@ describe("GET /v1/health", () => {
   it("returns ok with the API version", async () => {
     const response = await exports.default.fetch(`${BASE}/v1/health`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "ok", api: "v1", min_client_version: "0.0.0" });
+    expect(await response.json()).toEqual({ status: "ok", api: "v1", min_client_version: "0.0.0", account_creation: "open" });
   });
 
   it("sends security headers and is never cached", async () => {

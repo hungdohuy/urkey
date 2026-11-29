@@ -24,9 +24,10 @@ use sync_core::vault_core::item::{Content, Item, LoginFields, LoginUrl};
 use sync_core::vault_core::ssh::{self as vssh, AgentKey};
 use sync_core::vault_core::totp::Totp;
 use sync_core::vault_core::wire::{
-    AccountResponse, LoginRequest, PreloginRequest, PreloginResponse, RevokeDevicePayload,
-    SessionResponse,
+    AccountResponse, CreateAccountRequest, LoginRequest, PreloginRequest, PreloginResponse,
+    RevokeDevicePayload, SessionResponse,
 };
+use zeroize::Zeroizing;
 
 use crate::error::{CliError, Result};
 use crate::output::say;
@@ -135,6 +136,10 @@ enum AccountCmd {
         email: String,
         #[arg(long)]
         password_stdin: bool,
+        /// One-time setup code from the server's administrator (ADR 0027 §4). Prefer the
+        /// URKEY_SETUP_CODE environment variable or the prompt, which keep it out of shell history.
+        #[arg(long)]
+        setup_code: Option<String>,
     },
 }
 
@@ -237,7 +242,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::Account(AccountCmd::Create {
             email,
             password_stdin,
-        }) => create(&email, password_stdin),
+            setup_code,
+        }) => create(&email, password_stdin, setup_code),
         Command::Login {
             email,
             password_stdin,
@@ -299,14 +305,43 @@ fn run(cli: Cli) -> Result<()> {
     }
 }
 
+/// `https://` for any host; plain `http://` only when the host is exactly a loopback name.
+/// Compares the parsed host, so `http://localhost.example.com` or `http://localhost@evil.com`
+/// are refused (2026-11-29 review).
+fn server_origin_allowed(server: &str) -> bool {
+    if let Some(rest) = server.strip_prefix("https://") {
+        return !rest.is_empty();
+    }
+    let Some(rest) = server.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return false;
+    }
+    let host = if authority.starts_with('[') {
+        authority.split_inclusive(']').next().unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    if let Some(port) = authority
+        .strip_prefix(host)
+        .and_then(|p| p.strip_prefix(':'))
+    {
+        if port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    } else if authority != host {
+        return false;
+    }
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
+}
+
 fn init(server: &str, name: &str) -> Result<()> {
     let dir = paths::data_dir()?;
     let store = store::Store::open(&dir)?;
     let server = server.trim_end_matches('/');
-    if !(server.starts_with("https://")
-        || server.starts_with("http://localhost")
-        || server.starts_with("http://127.0.0.1"))
-    {
+    if !server_origin_allowed(server) {
         return Err(CliError::new(
             "the server must use https:// (http is only allowed for localhost)",
         ));
@@ -324,8 +359,35 @@ fn init(server: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn create(email: &str, password_stdin: bool) -> Result<()> {
+/// The setup code for account creation (ADR 0027 §4): the flag, else `URKEY_SETUP_CODE`, else a
+/// hidden prompt when the server says it needs one. `None` for a server with open creation.
+fn setup_code_for(
+    p: &Profile,
+    flag: Option<String>,
+    password_stdin: bool,
+) -> Result<Option<Zeroizing<String>>> {
+    if let Some(code) = flag
+        .or_else(|| std::env::var("URKEY_SETUP_CODE").ok())
+        .filter(|c| !c.trim().is_empty())
+    {
+        return Ok(Some(Zeroizing::new(code)));
+    }
+    let health: serde_json::Value = p.api.get("/v1/health")?;
+    if health.get("account_creation").and_then(|v| v.as_str()) == Some("open") {
+        return Ok(None);
+    }
+    if password_stdin {
+        return Err(CliError::new(
+            "this server has no sign-up: pass the setup code from its administrator with --setup-code or URKEY_SETUP_CODE",
+        ));
+    }
+    say("This server has no sign-up. Enter the setup code you got from its administrator.");
+    Ok(Some(read_password(false, "Setup code: ")?))
+}
+
+fn create(email: &str, password_stdin: bool, setup_code: Option<String>) -> Result<()> {
     let mut p = Profile::open()?;
+    let setup_code = setup_code_for(&p, setup_code, password_stdin)?;
     let password = read_password(password_stdin, "Choose a master password: ")?;
     if !password_stdin {
         let again = read_password(false, "Repeat it: ")?;
@@ -342,7 +404,11 @@ fn create(email: &str, password_stdin: bool) -> Result<()> {
     let info = p.device_info(&device_key)?;
     let new = account::create_account(email, &password, &info, KdfParams::DEFAULT)?;
     let signed = account::sign_create(&new, &device_key)?;
-    let session: SessionResponse = p.api.post("/v1/accounts", &signed)?;
+    let request = CreateAccountRequest {
+        signed: &signed,
+        setup_code: setup_code.as_ref().map(|c| c.as_str()),
+    };
+    let session: SessionResponse = p.api.post("/v1/accounts", &request)?;
     p.save_session(&session)?;
     p.secrets
         .set(profile::SECRET_KEY, new.secret_key.expose_secret())?;
@@ -404,7 +470,7 @@ fn login(email: &str, password_stdin: bool) -> Result<()> {
 fn unlock_and_sync(
     p: &mut Profile,
     password_stdin: bool,
-) -> Result<(account::Unlocked, zeroize::Zeroizing<String>)> {
+) -> Result<(account::Unlocked, Zeroizing<String>)> {
     let password = read_password(password_stdin, "Master password: ")?;
     let mut unlocked = p.unlock(&password)?;
     match p.sync(&mut unlocked, &password) {
@@ -980,4 +1046,37 @@ fn forget(yes: bool) -> Result<()> {
     }
     say("Removed UrKey data from this device.");
     Ok(())
+}
+
+#[cfg(test)]
+mod server_origin_tests {
+    use super::server_origin_allowed;
+
+    #[test]
+    fn http_only_for_exact_loopback_hosts() {
+        for ok in [
+            "https://api.example.com",
+            "https://api.example.com:8443",
+            "http://localhost",
+            "http://localhost:8787",
+            "http://127.0.0.1:8787",
+            "http://[::1]:8787",
+        ] {
+            assert!(server_origin_allowed(ok), "{ok}");
+        }
+        for bad in [
+            "http://localhost.evil.com",
+            "http://localhost.evil.com:8787",
+            "http://127.0.0.1.nip.io",
+            "http://localhost@evil.com",
+            "http://evil.com",
+            "http://localhost:80x",
+            "http://localhost:",
+            "ftp://localhost",
+            "https://",
+            "localhost:8787",
+        ] {
+            assert!(!server_origin_allowed(bad), "{bad}");
+        }
+    }
 }

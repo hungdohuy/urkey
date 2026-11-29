@@ -23,6 +23,9 @@ export default defineConfig(({ mode }) => {
       triggers: [triggers.scheduled({ schedule: "17 4 * * *" })],
       env: {
         MIN_CLIENT_VERSION: bindings.text("0.0.0"),
+        // ADR 0027 §4: production servers have no sign-up; users come from `urkey-admin` setup codes.
+        // Only local development and tests allow open account creation.
+        ACCOUNT_CREATION: bindings.text(production ? "setup_code" : "open"),
         // Set per deployment (P7). Local development and tests use these values.
         API_ORIGIN: bindings.text(production ? "https://api.urkey.example" : "http://localhost:8787"),
         APP_ORIGIN: bindings.text(production ? "https://app.urkey.example" : "http://localhost:5173"),

@@ -30,7 +30,7 @@ JSON canonicalization between languages.
 |---------------|------|---------|----------|------------------------------|
 | `POST /v1/auth/prelogin` | — | `{email}` | `{account_id, kdf_salt, kdf_params}` (deterministic fake for unknown emails) | — |
 | `POST /v1/auth/challenge` | — (stepup: **full**) | `{account_id, purpose}` (`login` `recovery` `stepup` `refresh`) | `{challenge_id, nonce, expires_at}`; single use, 2 min | — |
-| `POST /v1/accounts` | — | `SignedRequest` with `CreateAccountPayload`; `sig_account` + `sig_device` | `SessionResponse` (full) | `create`: `LP(label) ‖ account_id ‖ SHA-256(payload)` |
+| `POST /v1/accounts` | — (setup code, ADR 0027 §4) | `SignedRequest` with `CreateAccountPayload`; `sig_account` + `sig_device`; plus top-level `setup_code` (not signed) unless `ACCOUNT_CREATION=open` | `SessionResponse` (full); `403 registration_closed` | `create`: `LP(label) ‖ account_id ‖ SHA-256(payload)` |
 | `POST /v1/auth/login` | — | `LoginRequest` | `SessionResponse` (full) | `login` (§7.4), signed by account key **and** device key |
 | `POST /v1/auth/refresh` | — | `RefreshRequest` | `SessionResponse` (full) | `refresh` (§7.9), device key |
 | `POST /v1/auth/recovery` | — | `RecoveryLoginRequest` | `RecoveryLoginResponse` (recovery session + recovery envelope) | `recovery` (§7.7), recovery key **and** device key |
@@ -44,7 +44,7 @@ JSON canonicalization between languages.
 | `POST /v1/devices/rename` | full | `{device_id, name}` | `AccountResponse` | — |
 | `GET /v1/sync/changes?since=&limit=` | full | — | `ChangesResponse`; `410 resync_required` if `0 < since < tombstone_horizon` | — |
 | `POST /v1/sync/push` | full | `PushRequest` (≤ 100) | `PushResponse` | — |
-| `GET /v1/health` | — | — | `{status, api, min_client_version}` | — |
+| `GET /v1/health` | — | — | `{status, api, min_client_version, account_creation}` (`setup_code` or `open`) | — |
 
 After a key change whose response was lost, clients re-read `GET /v1/account` to learn whether it
 was applied (recovery.md §4.0); the request itself is not retried.
@@ -56,8 +56,27 @@ key (proof of possession).
 ## Status codes
 
 `400 invalid_request` · `401 unauthorized` · `401 device_revoked` · `403 forbidden` ·
+`403 registration_closed` ·
 `404 not_found` · `409 conflict` / `vault_changed` / `email_taken` · `410 resync_required` ·
 `413 too_large` · `426 update_required` · `429 rate_limited` · `500 internal_error`.
+
+## Account creation (ADR 0027 §4)
+
+UrKey servers have no sign-up. `ACCOUNT_CREATION` is `setup_code` unless set to exactly `open`
+(only the local and test configuration does; production `cloudflare.config.ts` and the self-host
+server fix `setup_code`). In `setup_code` mode `POST /v1/accounts`:
+
+1. applies the creation rate limit, then reads `setup_code` (26 base32 characters; spaces, dashes
+   and case are ignored) and looks up an unused, unexpired row in `invitations` by the SHA-256 of
+   the normalized code — **before** parsing the payload or looking at the email;
+2. verifies the signatures as before, and requires the payload email to equal the invitation's;
+3. claims the invitation and inserts the account and device in one atomic batch guarded by the
+   claim, so a code works once even under concurrent use.
+
+Every refusal in steps 1–3 is `403 registration_closed`, so nobody without a code learns whether an
+email has an account (`409 email_taken` needs a valid code). Invitations come from `urkey-admin`
+(`cloud/workers/api/admin/`): `user add|reissue|cancel|list`, through the self-host server's admin
+socket or `cf d1 query` on the owner's Cloudflare D1.
 
 ## Server-side validation
 

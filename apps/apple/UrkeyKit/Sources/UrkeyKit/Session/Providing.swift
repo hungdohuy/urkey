@@ -101,8 +101,11 @@ public protocol RecoveryAttempting: Sendable {
 public protocol AccountProviding: Sendable {
     /// The account saved by a previous run, locked, or `nil`.
     func openSaved() async throws -> (any VaultSessionProviding)?
-    func createAccount(email: String, password: SecretBytes, deviceName: String, origin: String?) async throws
-        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    func createAccount(
+        email: String, password: SecretBytes, deviceName: String, origin: String?, setupCode: SecretBytes?
+    ) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    /// How the server creates accounts (ADR 0027 §4); `setupCode` when unknown.
+    func accountCreation(origin: String?) async -> AccountCreation
     func signIn(
         email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String, origin: String?
     ) async throws -> any VaultSessionProviding
@@ -119,12 +122,16 @@ public struct LiveAccounts: AccountProviding {
         try await VaultSession.open(environment: environment)
     }
 
-    public func createAccount(email: String, password: SecretBytes, deviceName: String, origin: String?) async throws
-        -> (session: any VaultSessionProviding, kit: EmergencyKit)
-    {
+    public func createAccount(
+        email: String, password: SecretBytes, deviceName: String, origin: String?, setupCode: SecretBytes?
+    ) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit) {
         let created = try await AccountService(environment: environment)
-            .createAccount(email: email, password: password, deviceName: deviceName, origin: origin)
+            .createAccount(email: email, password: password, deviceName: deviceName, origin: origin, setupCode: setupCode)
         return (created.session, created.kit)
+    }
+
+    public func accountCreation(origin: String?) async -> AccountCreation {
+        await AccountService(environment: environment).accountCreation(origin: origin)
     }
 
     public func signIn(

@@ -44,6 +44,16 @@ Separate hosts are required (R-SEC-13). The app's CSP `connect-src` allows only 
    ```
    (`cf workers secrets update --help` shows how it takes the value. Never put the value in a
    file in the repository.)
+6. **Users (no sign-up, ADR 0027 §4).** Production sets `ACCOUNT_CREATION=setup_code`, so nobody
+   can create an account from the apps. Invite each user, yourself first, from your machine:
+   ```bash
+   cd cloud/workers/api
+   pnpm admin user add you@example.com --cloudflare <database id> --dry-run   # shows the request only
+   pnpm admin user add you@example.com --cloudflare <database id>             # prints the setup code
+   ```
+   It runs `cf d1 query` with your Cloudflare login against the remote D1 (only the code's hash
+   is sent). The user chooses **Sign in → Use a setup code** in UrKey. `user list`, `reissue` and
+   `cancel` work the same way.
 
 ## Each release
 

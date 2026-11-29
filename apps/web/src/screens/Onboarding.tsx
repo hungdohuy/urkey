@@ -1,7 +1,8 @@
 /** Welcome, account creation with the Emergency Kit, sign-in and recovery (ux/screens.md §3.1–3.5). */
 import { LoaderCircle, Printer } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
+import { CoreError } from "../core/client";
 import { Actions, Banner, BrandMark, Button, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
 import s from "./screens.module.css";
 
@@ -26,8 +27,23 @@ function defaultDeviceName(): string {
 }
 
 export function Welcome() {
-  const [mode, setMode] = useState<"choose" | "create" | "signin" | "recover">("choose");
-  if (mode === "create") return <CreateAccount onBack={() => setMode("choose")} />;
+  const { call } = useApp();
+  const [mode, setMode] = useState<"choose" | "create" | "setup" | "signin" | "recover">("choose");
+  // ADR 0027 §4: an UrKey server has no sign-up; its administrator hands out setup codes.
+  // Only a server in open mode (local development) offers "Create a new vault".
+  const [creation, setCreation] = useState<"setup_code" | "open" | null>(null);
+  useEffect(() => {
+    let live = true;
+    call("serverInfo", undefined).then(
+      (info) => live && setCreation(info.accountCreation),
+      () => live && setCreation("setup_code"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [call]);
+  if (mode === "create") return <CreateAccount onBack={() => setMode("choose")} withSetupCode={false} />;
+  if (mode === "setup") return <CreateAccount onBack={() => setMode("choose")} withSetupCode />;
   if (mode === "signin") return <SignIn onBack={() => setMode("choose")} />;
   if (mode === "recover") return <Recover onBack={() => setMode("choose")} />;
   return (
@@ -35,10 +51,15 @@ export function Welcome() {
       <h1 className={s.title}>Your passwords, encrypted on your devices</h1>
       <p className={s.lead}>UrKey encrypts everything before it leaves this device. The server only stores data it can't read.</p>
       <div className={s.choices}>
-        <Button variant="primary" onClick={() => setMode("create")}>
-          Create a new vault
+        {creation === "open" && (
+          <Button variant="primary" onClick={() => setMode("create")}>
+            Create a new vault
+          </Button>
+        )}
+        <Button variant={creation === "open" ? "default" : "primary"} onClick={() => setMode("signin")}>
+          Sign in on this device
         </Button>
-        <Button onClick={() => setMode("signin")}>Sign in on this device</Button>
+        {creation === "setup_code" && <Button onClick={() => setMode("setup")}>First time on this server? Use a setup code</Button>}
         <Button variant="ghost" onClick={() => setMode("recover")}>
           Use a Recovery Key
         </Button>
@@ -136,10 +157,12 @@ export function KitStep({ email, secretKey, recoveryKey, onDone, doneLabel = "Co
   );
 }
 
-function CreateAccount({ onBack }: { onBack: () => void }) {
+function CreateAccount({ onBack, withSetupCode }: { onBack: () => void; withSetupCode: boolean }) {
   const { call, refreshItems } = useApp();
   const [step, setStep] = useState<"email" | "password" | "working" | "kit">("email");
   const [email, setEmail] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const codeOk = setupCode.replace(/[\s-]/g, "").length === 26;
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -159,12 +182,13 @@ function CreateAccount({ onBack }: { onBack: () => void }) {
     setStep("working");
     window.dispatchEvent(new CustomEvent("urkey:kit-start"));
     try {
-      setKit(await call("createAccount", { email, password, deviceName: defaultDeviceName() }));
+      setKit(await call("createAccount", { email, password, deviceName: defaultDeviceName(), ...(withSetupCode ? { setupCode } : {}) }));
+      setSetupCode(""); // not kept after use
       setStep("kit");
     } catch (err) {
       window.dispatchEvent(new CustomEvent("urkey:kit-cancel"));
       setError(errorText(err));
-      setStep("password");
+      setStep(err instanceof CoreError && err.code === "registration_closed" ? "email" : "password");
     }
   };
 
@@ -189,14 +213,34 @@ function CreateAccount({ onBack }: { onBack: () => void }) {
           className={s.stack}
           onSubmit={(e) => {
             e.preventDefault();
+            setError(null);
             setStep("password");
           }}
         >
-          <h1 className={s.title}>Create your vault</h1>
-          <TextField label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} hint="Used only to sign in. No marketing." autoFocus />
+          <h1 className={s.title}>{withSetupCode ? "Set up your account" : "Create your vault"}</h1>
+          {withSetupCode && <p className={s.lead}>Use the email and the setup code your server&apos;s administrator gave you. The code works once.</p>}
+          <TextField
+            label="Email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            hint={withSetupCode ? "The email the setup code was made for." : "Used only to sign in. No marketing."}
+            autoFocus
+          />
+          {withSetupCode && (
+            <PasswordField
+              label="Setup code"
+              value={setupCode}
+              onChange={(e) => setSetupCode(e.target.value)}
+              autoComplete="off"
+              hint="26 letters and digits, like ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z."
+            />
+          )}
+          {error !== null && <Banner tone="danger">{error}</Banner>}
           <Actions>
             <Button onClick={onBack}>Back</Button>
-            <Button variant="primary" type="submit">
+            <Button variant="primary" type="submit" disabled={withSetupCode && !codeOk}>
               Continue
             </Button>
           </Actions>
@@ -215,7 +259,14 @@ function CreateAccount({ onBack }: { onBack: () => void }) {
             </div>
           ) : (
             <Actions>
-              <Button onClick={() => setStep("email")}>Back</Button>
+              <Button
+                onClick={() => {
+                  setError(null);
+                  setStep("email");
+                }}
+              >
+                Back
+              </Button>
               <Button variant="primary" type="submit">
                 Create vault
               </Button>

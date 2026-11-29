@@ -349,7 +349,8 @@ final class FakeAccounts: AccountProviding, @unchecked Sendable {
     var beginRecoveryError: UrkeyError?
     let newSession: FakeSession
     let recovery: FakeRecovery
-    private(set) var created: [(email: String, password: String, device: String, origin: String?)] = []
+    private(set) var created: [(email: String, password: String, device: String, origin: String?, setupCode: String?)] = []
+    var creation: AccountCreation = .open
     private(set) var signIns: [(email: String, password: String, key: String, origin: String?)] = []
     private(set) var recoveries: [(email: String, key: String)] = []
 
@@ -362,10 +363,11 @@ final class FakeAccounts: AccountProviding, @unchecked Sendable {
         if let openError { throw openError }
         return saved
     }
-    func createAccount(email: String, password: SecretBytes, deviceName: String, origin: String?) async throws
-        -> (session: any VaultSessionProviding, kit: EmergencyKit)
-    {
-        lock.withLock { created.append((email, text(password), deviceName, origin)) }
+    func accountCreation(origin: String?) async -> AccountCreation { creation }
+    func createAccount(
+        email: String, password: SecretBytes, deviceName: String, origin: String?, setupCode: SecretBytes?
+    ) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit) {
+        lock.withLock { created.append((email, text(password), deviceName, origin, setupCode.map(text))) }
         if let createError { throw createError }
         return (newSession, EmergencyKit(secretKeyText: "UK1-AAAAAA-BBBBB", recoveryKeyText: "UKR1-AAAA-BBBB-CCCC-D3F9"))
     }

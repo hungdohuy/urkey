@@ -30,6 +30,9 @@ final class FakeAccountServer: @unchecked Sendable {
     // Knobs.
     var rejectLogins = false
     var rateLimitCreation = false
+    /// ADR 0027 §4: when set, account creation needs exactly this setup code (and health says so).
+    var requiredSetupCode: String?
+    private(set) var receivedSetupCodes: [String?] = []
     /// All requests fail as if offline.
     var down = false
     /// The next N sync pulls answer `410 resync_required`.
@@ -80,6 +83,8 @@ final class FakeAccountServer: @unchecked Sendable {
         let bearer = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
         switch (request.httpMethod ?? "", path) {
         case ("POST", "/v1/accounts"): return create(body)
+        case ("GET", "/v1/health"):
+            return ok(#"{"status":"ok","api":"v1","min_client_version":"0.0.0","account_creation":"\#(requiredSetupCode == nil ? "open" : "setup_code")"}"#)
         case ("POST", "/v1/auth/prelogin"): return prelogin(body)
         case ("POST", "/v1/auth/challenge"):
             return ok(#"{"challenge_id":"\#(B64URL.encode(Data([1, 2, 3, 4])))","nonce":"\#(B64URL.encode(Data(repeating: 7, count: 32)))","expires_at":1}"#)
@@ -102,6 +107,10 @@ final class FakeAccountServer: @unchecked Sendable {
 
     private func create(_ body: JSONValue?) -> FakeTransport.Reply {
         if rateLimitCreation { return error(429, "rate_limited") }
+        receivedSetupCodes.append(body?["setup_code"]?.stringValue)
+        if let requiredSetupCode, body?["setup_code"]?.stringValue != requiredSetupCode {
+            return error(403, "registration_closed")
+        }
         guard let payloadText = body?["payload"]?.stringValue, let payloadBytes = B64URL.decode(payloadText),
             let payload = try? JSONDecoder().decode(JSONValue.self, from: payloadBytes),
             let accountId = payload["account_id"]?.stringValue, let email = payload["email"]?.stringValue,

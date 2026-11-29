@@ -51,7 +51,8 @@ export function deviceInfo(deviceId: Uint8Array, key: Key, name = "Test device")
   return { device_id: encode(deviceId), device_pk: encode(key.pk), name, platform: "web", client_version: "0.1.0" };
 }
 
-export async function createAccount(email = `u${encode(random(6))}@example.test`): Promise<Ctx> {
+/** A signed create-account request body (crypto §7.1) plus the keys behind it. */
+export async function createRequest(email: string, extra: Record<string, unknown> = {}) {
   const accountId = random(16);
   const auth = await newKey();
   const rauth = await newKey();
@@ -73,9 +74,13 @@ export async function createAccount(email = `u${encode(random(6))}@example.test`
     }),
   );
   const msg = messages.create(accountId, await sha256(payload));
-  const res = await api("/v1/accounts", {
-    body: { payload: encode(payload), sig_account: encode(await auth.sign(msg)), sig_device: encode(await device.sign(msg)) },
-  });
+  const body = { payload: encode(payload), sig_account: encode(await auth.sign(msg)), sig_device: encode(await device.sign(msg)), ...extra };
+  return { body, accountId, auth, rauth, device, deviceId, vmkId };
+}
+
+export async function createAccount(email = `u${encode(random(6))}@example.test`): Promise<Ctx> {
+  const { body, accountId, auth, rauth, device, deviceId, vmkId } = await createRequest(email);
+  const res = await api("/v1/accounts", { body });
   if (res.status !== 201) throw new Error(`create failed: ${res.status} ${JSON.stringify(res.body)}`);
   return { accountId, email, auth, rauth, device, deviceId, vmkId, token: res.body["session_token"] as string };
 }

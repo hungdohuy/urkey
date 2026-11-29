@@ -8,6 +8,12 @@ import Foundation
 ///   flow fails before the server accepted anything, so a failed attempt leaves nothing behind.
 /// - After the server accepted, the Secret Key and the profile are stored before anything that can
 ///   fail on the network, so a lost connection cannot lose the Secret Key.
+/// How a server creates accounts (ADR 0027 §4). `setupCode`: no sign-up; the server's administrator
+/// issues one-time setup codes. `open`: anyone may create an account (local development only).
+public enum AccountCreation: Sendable, Equatable {
+    case setupCode, open
+}
+
 public actor AccountService {
     private let environment: UrkeyEnvironment
 
@@ -20,7 +26,7 @@ public actor AccountService {
     /// Creates an account on `origin` (default: the environment's) and signs in on this device.
     /// The returned kit is shown once; until `confirmKit()` the profile says it was not confirmed.
     public func createAccount(
-        email: String, password: SecretBytes, deviceName: String, origin: String? = nil
+        email: String, password: SecretBytes, deviceName: String, origin: String? = nil, setupCode: SecretBytes? = nil
     ) async throws -> (session: VaultSession, kit: EmergencyKit) {
         let origin = origin ?? environment.apiOrigin
         let api = environment.api(origin: origin)
@@ -34,7 +40,7 @@ public actor AccountService {
                 email: email, password: password, deviceJSON: device, fastKDF: environment.fastKDF)
             let signature = try DeviceSigner(store: environment.secrets, deviceId: identity.deviceId)
                 .sign(material.message)
-            let body = try Self.adding(signature: signature, to: material.requestJSON)
+            let body = try Self.adding(signature: signature, to: material.requestJSON, setupCode: setupCode)
             let accepted: SessionResponse = try await Self.post(api, "/v1/accounts", body)
 
             // The account exists on the server now. Keep the Secret Key before anything else.
@@ -187,12 +193,28 @@ public actor AccountService {
             signer: DeviceSigner(store: environment.secrets, deviceId: identity.deviceId), now: environment.now)
     }
 
-    /// The core's request plus `sig_device`, as JSON bytes.
-    static func adding(signature: Data, to requestJSON: String) throws -> Data {
+    /// What `GET /v1/health` says about account creation. Anything unclear (offline, an older
+    /// server) counts as `setupCode`: that path also works on an open server.
+    public func accountCreation(origin: String? = nil) async -> AccountCreation {
+        let api = environment.api(origin: origin ?? environment.apiOrigin)
+        guard let data = try? await api.send("GET", "/v1/health"),
+            let health = try? JSONDecoder().decode(JSONValue.self, from: data)
+        else { return .setupCode }
+        return health["account_creation"]?.stringValue == "open" ? .open : .setupCode
+    }
+
+    /// The core's request plus `sig_device` (and the setup code, next to the signed request, ADR 0027
+    /// §4), as JSON bytes.
+    static func adding(signature: Data, to requestJSON: String, setupCode: SecretBytes? = nil) throws -> Data {
         guard case .object(var object)? = try? JSONDecoder().decode(JSONValue.self, from: Data(requestJSON.utf8)) else {
             throw UrkeyError.invalid("unexpected core output")
         }
         object["sig_device"] = .string(B64URL.encode(signature))
+        if let setupCode {
+            let text = setupCode.withData { String(decoding: $0, as: UTF8.self) }
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { object["setup_code"] = .string(text) }
+        }
         return try JSONEncoder().encode(JSONValue.object(object))
     }
 

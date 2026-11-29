@@ -1,6 +1,9 @@
 # 0027. Vault storage options (server, synced folder, this device only)
 
-- Status: **Proposed** (owner to accept). Supersedes nothing. Amends `docs/architecture/api.md`
+- Status: **Proposed** (owner to accept). **§4 is built** (owner request "build it now",
+  2026-11-29; stage S1): Worker, migration 0002, `urkey-admin`, self-host admin socket, and the
+  setup-code path in the web, macOS, iOS and CLI clients. §1–§3 and §5–§6 (folder and local
+  storage, moving) are not built. Supersedes nothing. Amends `docs/architecture/api.md`
   (`POST /v1/accounts`, `GET /v1/health`) and the D1 schema (`invitations`), closes the accepted
   exception M-1 for outsiders (threat model T-17),
   and adds a sync transport (`docs/architecture/folder-sync.md`, draft).

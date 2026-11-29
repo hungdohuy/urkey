@@ -282,7 +282,12 @@ Notes:
 - `items.deleted` is a server-side hint for purging and counts; clients ignore it and decide from
   the authenticated container kind.
 - R2 object key for snapshots: `snapshots/<account_id hex>/<snapshot_id hex>`. R2 holds no other data.
-- Retention jobs (scheduled Worker): delete expired `challenges` and `sessions` daily; delete
+- `invitations` (migration 0002, ADR 0027 §4): `code_hash` TEXT primary key (hex SHA-256 of the
+  normalized setup code; the code itself is never stored), `email`, `created_at`, `expires_at`,
+  `used_at`, `account_id` (set when claimed). Written only by `urkey-admin`; read and claimed by
+  `POST /v1/accounts`.
+- Retention jobs (scheduled Worker): delete unused invitations 90 days after they expired; delete
+  expired `challenges` and `sessions` daily; delete
   `mutations` older than 30 days; purge tombstones older than 90 days and raise
   `tombstone_horizon` to the highest purged `seq`.
 - `email` is the only directly identifying field. No names, phone numbers or IP addresses are

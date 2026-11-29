@@ -10,6 +10,7 @@ public enum FormProblem: Sendable, Equatable {
     case secretKeyInvalid
     case recoveryKeyMissing
     case deviceNameMissing
+    case setupCodeInvalid
 }
 
 /// The welcome screen and the create, sign-in and recovery flows (screens.md §3.1 to §3.5).
@@ -35,6 +36,14 @@ public final class OnboardingModel {
     public var deviceName: String
     /// Under "Advanced": the server to use (self-hosting, ADR 0018). Empty means the default.
     public var server = ""
+    /// The one-time setup code from the server's administrator (ADR 0027 §4). Like a password, it
+    /// becomes `SecretBytes` and is emptied when the form is submitted.
+    public var setupCode = ""
+    /// Whether the create form asks for a setup code (the user chose "Use a setup code").
+    public private(set) var usesSetupCode = false
+    /// What the server said about account creation; `nil` until asked. Only `open` offers
+    /// "Create an account" without a code.
+    public private(set) var accountCreation: AccountCreation?
 
     public private(set) var isBusy = false
     public private(set) var problem: FormProblem?
@@ -53,9 +62,28 @@ public final class OnboardingModel {
 
     public func go(to step: Step) {
         guard !isBusy else { return }
+        if step != .create { setupCode = "" }
         self.step = step
         problem = nil
         error = nil
+    }
+
+    /// Opens the create form, with or without the setup-code field.
+    public func startCreate(withSetupCode: Bool) {
+        guard !isBusy else { return }
+        usesSetupCode = withSetupCode
+        go(to: .create)
+    }
+
+    /// Asks the server how it creates accounts (welcome screen).
+    public func refreshServerInfo() async {
+        accountCreation = await app.accounts.accountCreation(origin: origin)
+    }
+
+    /// A setup code has 26 letters and digits once spaces and dashes are dropped.
+    public var setupCodeLooksValid: Bool {
+        let c = setupCode.filter { !$0.isWhitespace && $0 != "-" }.uppercased()
+        return c.count == 26 && c.allSatisfy { ("A"..."Z").contains($0) || ("2"..."7").contains($0) }
     }
 
     /// Live feedback while typing the Secret Key (the check character is verified by the core).
@@ -65,13 +93,17 @@ public final class OnboardingModel {
 
     public func create() async {
         guard !isBusy else { return }
-        problem = validateEmailAndDevice() ?? validateNewPassword(password, confirmPassword)
+        problem = validateEmailAndDevice()
+        if problem == nil && usesSetupCode && !setupCodeLooksValid { problem = .setupCodeInvalid }
+        if problem == nil { problem = validateNewPassword(password, confirmPassword) }
         guard problem == nil else { return }
         let secret = SecretBytes(utf8: password)
+        let code = usesSetupCode ? SecretBytes(utf8: setupCode) : nil
         clearPasswords()
+        setupCode = ""
         await run {
             let created = try await self.app.accounts.createAccount(
-                email: self.email, password: secret, deviceName: self.deviceName, origin: self.origin)
+                email: self.email, password: secret, deviceName: self.deviceName, origin: self.origin, setupCode: code)
             self.app.completeSetup(session: created.session, kit: created.kit)
         }
     }

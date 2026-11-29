@@ -4,13 +4,14 @@ import { challenge, createAccount, login, logout, prelogin, recoveryLogin, refre
 import { changes, push } from "./handlers/sync";
 import { ApiError, empty, error, json, withCors } from "./http";
 import { Router } from "./router";
+import { accountCreationMode } from "./setup-code";
 import { versionLess } from "./validate";
 
 const API_VERSION = "v1";
 const DAY = 24 * 60 * 60 * 1000;
 
 export const router = new Router()
-  .on("GET", "/v1/health", (_request, env) => json({ status: "ok", api: API_VERSION, min_client_version: env.MIN_CLIENT_VERSION }))
+  .on("GET", "/v1/health", (_request, env) => json({ status: "ok", api: API_VERSION, min_client_version: env.MIN_CLIENT_VERSION, account_creation: accountCreationMode(env.ACCOUNT_CREATION) }))
   .on("POST", "/v1/auth/prelogin", prelogin)
   .on("POST", "/v1/auth/challenge", challenge)
   .on("POST", "/v1/accounts", createAccount)
@@ -28,7 +29,7 @@ export const router = new Router()
   .on("GET", "/v1/sync/changes", changes)
   .on("POST", "/v1/sync/push", push);
 
-async function route(request: Request, env: Env): Promise<Response> {
+export async function route(request: Request, env: Env): Promise<Response> {
   if (request.method === "OPTIONS") {
     return router.methods(new URL(request.url).pathname).length > 0 ? empty(204) : error(404, "not_found");
   }
@@ -54,6 +55,7 @@ export async function cleanup(env: Env, now: number): Promise<void> {
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
     env.DB.prepare("DELETE FROM mutations WHERE created_at < ?").bind(now - 30 * DAY),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(now - DAY),
+    env.DB.prepare("DELETE FROM invitations WHERE used_at IS NULL AND expires_at < ?").bind(cutoff),
     env.DB.prepare(
       `UPDATE accounts SET tombstone_horizon = MAX(tombstone_horizon,
          COALESCE((SELECT MAX(seq) FROM items i WHERE i.account_id = accounts.account_id AND i.deleted = 1 AND i.updated_at < ?), 0))`,

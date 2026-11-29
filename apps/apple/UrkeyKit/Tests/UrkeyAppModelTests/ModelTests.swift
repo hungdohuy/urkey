@@ -82,6 +82,44 @@ import Testing
     #expect(form.problem == .secretKeyInvalid && h.accounts.signIns.isEmpty)
 }
 
+@Test @MainActor func theSetupCodePathAsksForACodeAndPassesItOnOnce() async {
+    let h = Harness()
+    h.accounts.creation = .setupCode
+    await h.app.launch()
+    let form = OnboardingModel(app: h.app)
+    #expect(form.accountCreation == nil)
+    await form.refreshServerInfo()
+    #expect(form.accountCreation == .setupCode)
+
+    form.startCreate(withSetupCode: true)
+    #expect(form.step == .create && form.usesSetupCode)
+    form.email = "alice@example.test"
+    form.password = "a long enough password"
+    form.confirmPassword = "a long enough password"
+    form.setupCode = "ABCDE-12345"   // too short, and 1 is not base32
+    await form.create()
+    #expect(form.problem == .setupCodeInvalid && h.accounts.created.isEmpty)
+
+    form.setupCode = "abcde fghij klmno pqrst uvwxy z"
+    #expect(form.setupCodeLooksValid)
+    await form.create()
+    #expect(h.accounts.created.first?.setupCode == "abcde fghij klmno pqrst uvwxy z")
+    #expect(form.setupCode.isEmpty)   // not kept after submitting
+
+    // "Create an account" (open servers) sends no code.
+    let open = Harness()
+    await open.app.launch()
+    let plain = OnboardingModel(app: open.app)
+    await plain.refreshServerInfo()
+    #expect(plain.accountCreation == .open)
+    plain.startCreate(withSetupCode: false)
+    plain.email = "alice@example.test"
+    plain.password = "a long enough password"
+    plain.confirmPassword = "a long enough password"
+    await plain.create()
+    #expect(open.accounts.created.first?.setupCode == nil)
+}
+
 @Test @MainActor func anAlternativeServerIsPassedOnAndTheDefaultIsNot() async {
     let h = Harness()
     await h.app.launch()

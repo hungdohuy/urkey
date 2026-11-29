@@ -22,6 +22,24 @@ docker compose up -d --build
 
 Then open http://localhost:8080. Check the API at http://localhost:8787/v1/health.
 
+### Adding users (no sign-up, ADR 0027 §4)
+
+A self-hosted server has no sign-up. Invite each user, yourself included, from inside the API
+container; it prints a one-time setup code:
+
+```bash
+docker compose exec api urkey-admin user add you@example.com
+```
+
+In UrKey, choose **Sign in**, then **First time? Use a setup code** (web: "First time on this
+server? Use a setup code"; CLI: `urk account create --email you@example.com`, which asks for the
+code). The device makes the keys and shows the Emergency Kit; the server never sees the master
+password or Secret Key. The code works once, only for that email, and expires after 7 days
+(`--days N`, 1 to 90). Other commands: `user list`, `user reissue <email>` (new code, the old one
+stops working), `user cancel <email>`. The command talks to the server through a socket in the
+data volume (`/data/admin.sock`, mode 0600); there is no admin port on the network. There is no
+setting to turn sign-up on.
+
 The CLI works against it too:
 
 ```bash
@@ -66,6 +84,7 @@ Changing an origin needs a rebuild (`--build`), because the app's CSP names the 
 | Stop / start | `docker compose stop` / `docker compose start` |
 | Update to a new commit | `git pull && docker compose up -d --build` (migrations run on start) |
 | Release hash of the running app | `docker compose exec web cat /srv/release.json` (compare with Settings › About and the published hash) |
+| Invite a user / list invitations | `docker compose exec api urkey-admin user add <email>` / `… user list` |
 | Remove everything, data included | `docker compose down -v` |
 
 ### Backup and restore

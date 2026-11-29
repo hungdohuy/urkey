@@ -33,6 +33,8 @@ extension UrkeyError {
         case .revoked: "This \(DeviceWord.name) was removed from your account."
         case .unknownDevice: "The server doesn't recognise this \(DeviceWord.name)."
         case .server(409, "email_taken"): "That email already has an account."
+        case .server(403, "registration_closed"):
+            "The server didn't accept that setup code. Check it, or ask the server's administrator for a new one."
         case .server: "The server refused the request. Try again in a moment."
         case .locked: "UrKey is locked."
         case .unconfirmed: "The change could not be confirmed. Both your old and new secret work for now."
@@ -67,6 +69,7 @@ extension FormProblem {
         case .secretKeyInvalid: "That Secret Key doesn't look right. Check it against your Emergency Kit."
         case .recoveryKeyMissing: "Enter your Recovery Key."
         case .deviceNameMissing: "Give this \(DeviceWord.name) a name."
+        case .setupCodeInvalid: "Enter the setup code from your server's administrator: 26 letters and digits."
         }
     }
 }

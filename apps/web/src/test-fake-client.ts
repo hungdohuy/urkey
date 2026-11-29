@@ -2,7 +2,10 @@
 import { CoreError, type CoreClient } from "./core/client";
 import type { AppState, ItemBody, ItemSummary, Methods, Notice } from "./core/protocol";
 
-export function fakeClient(initial: Partial<AppState> = {}, opts: { unknownDevice?: boolean } = {}): CoreClient & { items: Map<string, ItemBody>; reregistered: () => number } {
+export function fakeClient(
+  initial: Partial<AppState> = {},
+  opts: { unknownDevice?: boolean; accountCreation?: "setup_code" | "open" } = {},
+): CoreClient & { items: Map<string, ItemBody>; reregistered: () => number; lastSetupCode: () => string | undefined } {
   let state: AppState = { phase: "welcome", email: null, deviceName: null, apiOrigin: "http://api.test", lockReason: null, ...initial };
   const listeners = new Set<(n: Notice) => void>();
   const items = new Map<string, ItemBody>();
@@ -10,6 +13,7 @@ export function fakeClient(initial: Partial<AppState> = {}, opts: { unknownDevic
   let unknownDevice = opts.unknownDevice === true;
   const statusNow = () => ({ pending: 0, conflicts: 0, quarantined: 0, failed: 0, rollback: false, unread_events: 0, state: unknownDevice ? ("error" as const) : ("synced" as const), lastSyncAt: null, unknownDevice });
   let reregisterCalls = 0;
+  let lastSetupCode: string | undefined;
   const emit = (x: Notice) => listeners.forEach((l) => l(x));
   const set = (p: Partial<AppState>) => {
     state = { ...state, ...p };
@@ -33,7 +37,10 @@ export function fakeClient(initial: Partial<AppState> = {}, opts: { unknownDevic
   const handlers: Partial<{ [M in keyof Methods]: (p: Methods[M]["params"]) => Methods[M]["result"] }> = {
     init: () => state,
     getSettings: () => ({ autoLockMinutes: 10, theme: "system" }),
-    createAccount: ({ email }) => {
+    serverInfo: () => ({ accountCreation: opts.accountCreation ?? "open" }),
+    createAccount: ({ email, setupCode }) => {
+      if (opts.accountCreation === "setup_code" && setupCode !== "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z") throw new CoreError("registration_closed");
+      lastSetupCode = setupCode;
       set({ phase: "unlocked", email });
       return { secretKeyText: "UK1-AAAAAA-BBBBB-CCCCC-DDDDD-EEEEEZ", recoveryKeyText: "UKR1-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH-JJJJ-KKKK-MMMM-NNNN-PQRS7" };
     },
@@ -74,6 +81,7 @@ export function fakeClient(initial: Partial<AppState> = {}, opts: { unknownDevic
   return {
     items,
     reregistered: () => reregisterCalls,
+    lastSetupCode: () => lastSetupCode,
     call(method, params) {
       const h = handlers[method] as ((p: unknown) => unknown) | undefined;
       if (h === undefined) return Promise.reject(new CoreError("unsupported"));

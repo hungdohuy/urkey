@@ -279,3 +279,41 @@ func aRefusedCreationLeavesNothingBehind(status: Int, code: String, expected: Ur
     #expect(await session.isUnlocked == false)
 }
 
+// MARK: setup codes (ADR 0027 §4)
+
+@Test func aSetupCodeTravelsNextToTheSignedRequestAndIsRequiredWhenTheServerSaysSo() async throws {
+    let server = FakeAccountServer()
+    server.requiredSetupCode = "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z"
+    let a = Device(server: server)
+    #expect(await a.service.accountCreation() == .setupCode)
+
+    // Without a code, or with a wrong one: refused, and nothing is left on the device.
+    await #expect(throws: UrkeyError.server(status: 403, code: "registration_closed")) {
+        try await a.service.createAccount(email: "alice@example.test", password: secret(password), deviceName: "Test Mac")
+    }
+    await #expect(throws: UrkeyError.server(status: 403, code: "registration_closed")) {
+        try await a.service.createAccount(
+            email: "alice@example.test", password: secret(password), deviceName: "Test Mac",
+            setupCode: secret("ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-Z"))
+    }
+    #expect(a.secrets.names.isEmpty)
+    #expect(try a.vault.readProfile() == nil)
+
+    let (session, _) = try await a.service.createAccount(
+        email: "alice@example.test", password: secret(password), deviceName: "Test Mac",
+        setupCode: secret(" ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z\n"))
+    #expect(await session.isUnlocked)
+    #expect(server.receivedSetupCodes == [nil, "ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-ZZZZZ-Z", "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z"])
+    // The signature still verifies: the code is outside the signed payload.
+    #expect(server.createSignatureChecks.last == true)
+    // The code is not stored anywhere on the device.
+    let profile = try #require(try a.vault.readProfile())
+    #expect(!(String(decoding: try JSONEncoder().encode(profile), as: UTF8.self)).contains("ABCDE"))
+}
+
+@Test func anOpenServerOrAnUnreachableOneIsReportedAsSuch() async {
+    let server = FakeAccountServer()
+    #expect(await Device(server: server).service.accountCreation() == .open)
+    server.down = true
+    #expect(await Device(server: server).service.accountCreation() == .setupCode)   // unknown: fail closed
+}

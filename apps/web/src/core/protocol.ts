@@ -84,7 +84,9 @@ export type ItemBody = Record<string, unknown> & {
 
 export interface Methods {
   init: { params: undefined; result: AppState };
-  createAccount: { params: { email: string; password: string; deviceName: string }; result: { secretKeyText: string; recoveryKeyText: string } };
+  /** How this server creates accounts (ADR 0027 §4): `setup_code` = no sign-up, admin-issued codes only. */
+  serverInfo: { params: undefined; result: { accountCreation: "setup_code" | "open" } };
+  createAccount: { params: { email: string; password: string; deviceName: string; setupCode?: string }; result: { secretKeyText: string; recoveryKeyText: string } };
   signIn: { params: { email: string; secretKey: string; password: string; deviceName: string }; result: AppState };
   unlock: { params: { password: string }; result: AppState };
   lock: { params: { reason: AppState["lockReason"] }; result: AppState };

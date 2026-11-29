@@ -372,7 +372,17 @@ const handlers: { [M in Method]: (p: Methods[M]["params"]) => Promise<Methods[M]
     return setState({ phase: "locked", email: config.email, deviceName: config.deviceName, lockReason: keysChanged ? "keys_changed" : null });
   },
 
-  async createAccount({ email, password, deviceName }) {
+  async serverInfo() {
+    // Unknown (offline, old server) counts as `setup_code`: the setup-code path also works on an open server.
+    try {
+      const h = await api<{ account_creation?: string }>("/v1/health", undefined, "none");
+      return { accountCreation: h.account_creation === "open" ? ("open" as const) : ("setup_code" as const) };
+    } catch {
+      return { accountCreation: "setup_code" as const };
+    }
+  },
+
+  async createAccount({ email, password, deviceName, setupCode }) {
     const deviceId = await newDeviceId();
     const c = new Core(deviceId);
     const out = JSON.parse(c.create_account(email, password, JSON.stringify(await deviceInfo(deviceName, deviceId)), false)) as {
@@ -384,7 +394,9 @@ const handlers: { [M in Method]: (p: Methods[M]["params"]) => Promise<Methods[M]
       recovery_key_text: string;
     };
     const sig = await signWithDevice(decode(out.message));
-    const s = await api<{ session_token: string }>("/v1/accounts", { ...out.request, sig_device: sig }, "none");
+    // The setup code travels next to the signed request (not inside it) and is not kept (ADR 0027 §4).
+    const body = { ...out.request, sig_device: sig, ...(setupCode === undefined || setupCode.trim() === "" ? {} : { setup_code: setupCode.trim() }) };
+    const s = await api<{ session_token: string }>("/v1/accounts", body, "none");
     token = s.session_token;
     config = { email: email.trim().toLowerCase(), accountId: out.account_id, deviceId, deviceName };
     const a = await fetchAccount();

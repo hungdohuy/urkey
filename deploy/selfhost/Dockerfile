@@ -63,7 +63,9 @@ ENV NODE_ENV=production URKEY_DATA=/data PORT=8787
 COPY --from=wasm /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app
 COPY --from=build --chown=node:node /out/api /app
-RUN mkdir -p /data && chown node:node /data && chmod 700 /data
+RUN mkdir -p /data && chown node:node /data && chmod 700 /data \
+    && printf '#!/bin/sh\nexec node /app/admin/urkey-admin.mjs "$@"\n' > /usr/local/bin/urkey-admin \
+    && chmod 755 /usr/local/bin/urkey-admin
 USER node
 EXPOSE 8787
 VOLUME /data

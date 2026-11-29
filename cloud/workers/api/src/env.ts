@@ -8,4 +8,6 @@ export interface Env {
   readonly APP_ORIGIN: string;
   /** HMAC key for deterministic fake prelogin answers (crypto §7.4 step 1). */
   readonly PRELOGIN_SECRET: string;
+  /** `setup_code` (default; any other value too) or `open` (local development and tests only). ADR 0027 §4. */
+  readonly ACCOUNT_CREATION?: string;
 }

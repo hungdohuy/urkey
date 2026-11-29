@@ -6,7 +6,9 @@
 // Environment:
 //   URKEY_API_ORIGIN  exact public origin of this API (signed in login messages), e.g. https://api.example.lan
 //   URKEY_APP_ORIGIN  exact origin of the web app (the only CORS origin)
-//   URKEY_DATA        data directory (default /data): D1 database and the prelogin secret
+//   URKEY_DATA        data directory (default /data): D1 database, the prelogin secret and the
+//                     admin socket (`urkey-admin`, ADR 0027 §4)
+//   URKEY_ADMIN_SOCKET admin socket path (default $URKEY_DATA/admin.sock)
 //   PORT              listen port (default 8787), HOST (default 0.0.0.0)
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
@@ -15,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Log, LogLevel, Miniflare } from "miniflare";
+import { startAdminSocket } from "../admin/server.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const apiDir = join(here, "..");
@@ -64,6 +67,9 @@ const options = convertV4MiniflareOptions({
     APP_ORIGIN,
     MIN_CLIENT_VERSION: config.env?.MIN_CLIENT_VERSION?.value ?? "0.0.0",
     PRELOGIN_SECRET,
+    // No sign-up on a self-hosted server (ADR 0027 §4): users come from `urkey-admin` setup codes.
+    // Fixed here on purpose; there is no environment variable to open account creation.
+    ACCOUNT_CREATION: "setup_code",
   },
   log: new Log(LogLevel.WARN),
 });
@@ -94,6 +100,9 @@ for (const file of readdirSync(join(apiDir, "migrations")).filter((f) => f.endsW
   await db.batch([...statements.map((s) => db.prepare(s)), db.prepare("INSERT INTO d1_migrations (name, applied_at) VALUES (?, ?)").bind(file, Date.now())]);
   process.stdout.write(`applied migration ${file}\n`);
 }
+
+// Admin socket for `urkey-admin` (inside the container only; no network listener).
+const admin = startAdminSocket(env("URKEY_ADMIN_SOCKET", join(DATA, "admin.sock")), db);
 
 // Retention job (data-model §3): at start and every 6 hours. It is idempotent.
 const worker = await mf.getWorker();
@@ -128,6 +137,7 @@ createServer((req, res) => {
 }).listen(PORT, HOST, () => process.stdout.write(`urkey API on ${HOST}:${PORT} for ${API_ORIGIN} (app ${APP_ORIGIN})\n`));
 
 const stop = async () => {
+  admin.close();
   await mf.dispose();
   process.exit(0);
 };

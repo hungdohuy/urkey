@@ -161,6 +161,19 @@ pub struct SignedRequest {
     pub sig_new: Option<B64>,
 }
 
+/// `POST /v1/accounts` request: the signed request plus the one-time setup code an UrKey server's
+/// administrator issued (ADR 0027 §4). The code sits outside the signed payload, so the signature
+/// message does not change. No `Debug`: the setup code is a credential and must not be logged.
+#[derive(Serialize)]
+pub struct CreateAccountRequest<'a> {
+    /// The signed account-creation request.
+    #[serde(flatten)]
+    pub signed: &'a SignedRequest,
+    /// The setup code, when the server requires one (`account_creation: "setup_code"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup_code: Option<&'a str>,
+}
+
 /// `POST /v1/auth/login` request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoginRequest {

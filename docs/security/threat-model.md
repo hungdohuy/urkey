@@ -107,7 +107,7 @@ Status: **M** = mitigated by design, **P** = partly mitigated, **A** = accepted 
 | T-14 | Revoked device keeps reading the vault | AD-8 | Revocation blocks sync; **VMK rotation** makes later items unreadable to it. Data it already had stays exposed | P |
 | T-15 | Malicious dependency | AD-5 | Minimal deps; lockfiles; `cargo deny`, `pnpm audit`; review new deps in an ADR; pinned toolchain | P |
 | T-16 | Phishing site collects password | AD-9 | Installed PWA on a fixed origin; ASK is stored on enrolled devices so users rarely type it — a request to type it is a warning sign (UX copy says so); login signatures bind `api_origin` | P |
-| T-17 | Online guessing / account enumeration | AD-12 | Login needs a signature from `auth_sk` (needs ASK); fake prelogin responses; rate limiting on auth and recovery endpoints | M **Accepted exception (M-1, owner, 2026-11-27):** `POST /v1/accounts` answers `409 email_taken`, so an attacker can learn that an email has an account (10 attempts per hour per IP). No vault data is exposed. Email verification would close it; it is not planned. |
+| T-17 | Online guessing / account enumeration | AD-12 | Login needs a signature from `auth_sk` (needs ASK); fake prelogin responses; rate limiting on auth and recovery endpoints | M **Accepted exception (M-1, owner, 2026-11-27):** `POST /v1/accounts` answers `409 email_taken`, so an attacker can learn that an email has an account (10 attempts per hour per IP). No vault data is exposed. Email verification would close it; it is not planned. **Narrowed 2026-11-29 (ADR 0027 §4, built):** servers have no sign-up; creation needs an admin-issued, single-use, per-email setup code checked before the email lookup, so without a code every attempt is `403 registration_closed`. Only a code holder can still see `409 email_taken`. |
 | T-18 | Other local user uses the SSH agent | AD-10 | Socket in a 0700 directory, mode 0600, peer-uid check; keys only while unlocked | M |
 | T-19 | SSH agent forwarding abused by a remote host | AD-3-like remote | Documentation: do not forward the agent to untrusted hosts; per-use confirmation in v1.1 | A (v1) |
 | T-20 | Secrets leak through logs, errors, URLs, crash reports | all | No secrets in logs (secret types have no `Debug`, enforced at compile time), uniform errors, no analytics, canary-secret test in CI | M |
@@ -196,7 +196,8 @@ These must always hold; each has (or will have) a test.
 4. **T-14** — data already on a revoked device stays exposed.
 5. **T-11 / T-22** — a stolen device's protection rests on the master password.
 6. **T-28** — an export file can lose whole records without detection.
-7. **T-17 / M-1** — account creation reveals whether an email is registered.
+7. **T-17 / M-1** — account creation reveals whether an email is registered, now only to someone
+   holding a valid setup code (ADR 0027 §4).
 
 ## 11. Review triggers
 

@@ -174,7 +174,9 @@ scripts/apple.sh shots [mac|ios|all]  # light+dark UI screenshots in target/ui-s
 
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume
-URKEY_E2E_APP_URL=http://localhost:8080 pnpm --filter web exec playwright test --trace off   # e2e against it
+docker compose exec api urkey-admin user add <email>   # no sign-up (ADR 0027 §4): prints a one-time setup code; also list/reissue/cancel
+(cd cloud/workers/api && pnpm admin user add <email> --cloudflare <d1 id> --dry-run)  # same for the owner's Cloudflare D1 (owner only; drop --dry-run to run)
+URKEY_E2E_APP_URL=http://localhost:8080 pnpm --filter web exec playwright test --trace off   # e2e against it (since ADR 0027 §4 the self-hosted server has no sign-up, so tests that create accounts fail there)
 
 # End to end (need OpenSSH client + server; Playwright uses the preinstalled Chromium)
 tests/integration/cli_e2e.sh                 # cf dev + two urk devices + agent + sshd + export/restore
