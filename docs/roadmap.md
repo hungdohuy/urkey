@@ -228,7 +228,8 @@ Requirements draft: `docs/requirements/v1.2.md`. Decision: ADR 0027 (proposed). 
 
 - **S0 — Design**: owner accepts or changes ADR 0027, the requirements and the folder protocol;
   crypto reviewer confirms "no new cryptography".
-- **S1 — Server registration gate** (R-STO-1…4): Worker, self-host, clients' invitation code. Can be
+- **S1 — Admin-invited users** (R-STO-1…4): `invitations` table, `urkey-admin`, setup-code check in
+  the Worker, setup-code sign-in in the clients. Can be
   pulled forward on its own, since it changes the server only.
 - **S2 — `Remote` abstraction + this device only** (R-STO-6, R-STO-12, R-STO-14).
 - **S3 — Synced folder** (R-STO-7…11, R-STO-13): Rust protocol with multi-device tests, CLI, then

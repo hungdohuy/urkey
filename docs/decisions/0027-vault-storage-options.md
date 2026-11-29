@@ -1,7 +1,8 @@
 # 0027. Vault storage options (server, synced folder, this device only)
 
 - Status: **Proposed** (owner to accept). Supersedes nothing. Amends `docs/architecture/api.md`
-  (`POST /v1/accounts`, `GET /v1/health`), narrows the accepted exception M-1 (threat model T-17),
+  (`POST /v1/accounts`, `GET /v1/health`) and the D1 schema (`invitations`), closes the accepted
+  exception M-1 for outsiders (threat model T-17),
   and adds a sync transport (`docs/architecture/folder-sync.md`, draft).
 - Date: 2026-11-29 (first draft "Registration gate" the same day; redesigned at the owner's request)
 - Requirements: `docs/requirements/v1.2.md` (draft, R-STO-*). Related: R-ACC-1, R-SEC-1, T-17,
@@ -9,7 +10,9 @@
 - Owner answers that shape this draft (2026-11-29): options are **UrKey server**, **synced folder**
   and **this device only** (no direct Dropbox/Google Drive APIs); the folder option is for the
   **macOS app, the CLI and the iOS app + AutoFill** (not the web app); a vault **can move** between
-  options; **design now, build in V1.2**.
+  options; **design now, build in V1.2**. Later the same day: every server (self-hosted or the
+  owner's own Cloudflare) has **no sign-up**; the administrator invites users with **setup codes**
+  and the keys are still made on the user's device; a future hosted service gets its own ADR.
 
 ## Context
 Today every vault lives on an UrKey server: the Worker (or the self-hosted server) orders changes,
@@ -48,7 +51,7 @@ The kit names where the vault lives (server origin, "synced folder" or "this dev
 `client-core` keeps one local store per vault (as today) and talks to a **`Remote`** trait in
 `sync-core` with three implementations (ADR 0019 shape; platform I/O stays injected):
 
-- `ServerRemote` — the existing HTTP sync (no change to its protocol except the gate in §4).
+- `ServerRemote` — the existing HTTP sync (no change to its protocol except setup codes for account creation, §4).
 - `FolderRemote` — the folder protocol in `docs/architecture/folder-sync.md`. File I/O is a small
   injected trait (list, read, write-new, rename, delete): `std::fs` for the CLI, a Swift
   implementation with `NSFileCoordinator` and security-scoped bookmarks for the Apple apps. Kept
@@ -87,28 +90,46 @@ The SSH agent, the AutoFill extension and Quick fill keep reading the local stor
   keyset version never decreases, a record that fails authentication is quarantined (after a short
   grace period, since a sync service can expose a file before it is fully downloaded).
 
-### 4. The UrKey server gets a registration gate
-Unchanged from the first draft, now one part of the decision:
+### 4. The UrKey server: admin-created users only (setup codes)
+Every UrKey server (self-hosted with Docker, or on the owner's own Cloudflare account and domain)
+has **no sign-up from the apps**. Only the server's administrator creates users. Because the keys
+must still be made on the user's device (the server never learns the password, Secret Key or VMK),
+the administrator creates an **invitation**, not the account itself:
 
-1. **Mode** — Worker variable `REGISTRATION_MODE`: `open`, `invite` or `closed`. Missing or unknown
-   values fail closed.
-2. **Account cap** — `MAX_ACCOUNTS` (positive integer, `0` = no cap), enforced atomically in the
-   account `INSERT … SELECT … WHERE (SELECT COUNT(*) FROM accounts) < ?`.
-3. **Registration token** — Worker secret `REGISTRATION_TOKEN` (≥ 32 characters), sent as a
-   top-level `registration_token` field next to the signed payload (the signature message and test
-   vectors do not change), compared by SHA-256 in constant time. In `invite` mode a missing or short
-   secret fails closed. It is a credential: never logged, never in a URL, not stored by clients.
-4. **Uniform refusal** — closed mode, a reached cap and a wrong or missing token all answer
-   `403 registration_closed`, checked right after the rate limit and **before** parsing, signature
-   checks and the email lookup, so outsiders never see `409 email_taken`.
-5. **Discovery** — `GET /v1/health` adds `registration: "open" | "invite" | "closed"`; onboarding
-   shows the "Invitation code" field only for `invite`.
-6. **Defaults** — Cloudflare production and self-hosting: `invite`, cap `1` (self-hosting writes
-   `registration-token` into `$URKEY_DATA` on first start and never prints it). `cf dev`, Vitest,
-   Playwright, `cli_e2e.sh` and `apple.sh e2e/seed`: `open`, no cap.
+1. **Admin command** — `urkey-admin user add <email>` creates an invitation and prints a one-time
+   **setup code** once (128-bit random, shown in groups of base32). Also `user list`,
+   `user reissue <email>` (a new code replaces an unused one) and `user cancel <email>`.
+   - Self-hosting: `docker compose exec api urkey-admin user add <email>`, against the container's
+     own D1.
+   - Own Cloudflare deployment: run from the owner's machine against the remote D1 through `cf`
+     (needs the owner's Cloudflare credentials; never run by Claude unless asked, CLAUDE.md).
+2. **Storage** — new D1 table `invitations` (`code_hash` = SHA-256 of the code, primary key;
+   normalized `email`; `created_at`; `expires_at`, default 7 days; `used_at`). The code itself is
+   never stored, logged or put in a URL; clients do not keep it after use.
+3. **First sign-in on the first device** — the app's Sign in screen offers "First time on this
+   server? Use a setup code": email, setup code, then a new master password. The device makes the
+   keys exactly as account creation does today and shows the Emergency Kit. Later devices use the
+   normal Sign in (email, master password, Secret Key).
+4. **Server check** — `POST /v1/accounts` requires a top-level `setup_code` next to the signed
+   payload (the signature message and test vectors do not change). Right after the rate limit and
+   **before** parsing the payload, the Worker looks up an unused, unexpired invitation by the code's
+   hash; none → `403 registration_closed`. After the signatures verify, the payload email must equal
+   the invitation's email (else the same `403`). The account insert and `used_at` are written in one
+   atomic batch guarded by the invitation still being unused, so a code works exactly once.
+5. **No enumeration** — without a valid code nobody reaches the email lookup, so `409 email_taken`
+   is only possible for someone holding a code. This closes M-1 for outsiders.
+6. **Local development** — Worker variable `ACCOUNT_CREATION`: `setup_code` (the default; missing or
+   unknown values mean `setup_code`) or `open` (today's behaviour). Only the local and test
+   configuration sets `open` (`cf dev`, Vitest, Playwright, `cli_e2e.sh`, `apple.sh e2e/seed`);
+   `cloudflare.config.ts` production mode and `selfhost/server.mjs` always use `setup_code`.
+   `GET /v1/health` reports `account_creation` so clients show or hide the setup-code path.
 
-The gate is the only part that could ship before V1.2: it changes the server only and closes the
-open-registration gap on any deployment.
+A possible future **hosted service** (the owner's backend and storage, free with paid features) is
+**not** designed here. It would need public sign-up with email verification, abuse limits, plans
+and quotas, and gets its own ADR; the `ACCOUNT_CREATION` switch is the place it would plug in.
+
+The server part is the only one that could ship before V1.2: it changes the server and the sign-in
+screens only, and closes the open-registration gap on any deployment.
 
 ### 5. Moving a vault between options
 Settings › Storage › "Move vault…" (macOS, iOS) and `urk vault move` (CLI):
@@ -122,7 +143,7 @@ Settings › Storage › "Move vault…" (macOS, iOS) and `urk vault move` (CLI)
 3. It copies the vault: the current keyset, then every live item through the target's normal write
    path, keeping item ids (a new revision is written where the target requires one, e.g. revision 1
    on a server). To a server this is a normal `POST /v1/accounts` with the same `account_id` and
-   keys, so it needs an invitation code on a gated server.
+   keys, so it needs a setup code from that server's administrator (§4).
 4. It switches its own profile to the new location. The old location is left as it is until the
    user deletes it (UrKey never deletes it on its own); edits that reach it after the marker are
    shown as "left behind" on the next device that syncs both.
@@ -149,13 +170,20 @@ Settings › Storage › "Move vault…" (macOS, iOS) and `urk vault move` (CLI)
   "no edit silently lost").
 - **A folder with a server-like lock file**: sync services give no atomic locks; a stale lock blocks
   every device.
-- **Cloudflare Access / Turnstile / an email allowlist instead of the gate**: see the first draft's
-  reasoning (service tokens in binaries, third-party scripts, a guessable email); the token gate
-  stays.
-- **Token inside the signed payload**: changes the wire schema and crypto vectors for no gain.
+- **Admin creates the full account on the server** (types the user's master password on the server
+  host, Emergency Kit printed there): simplest for the user, but the password and Secret Key pass
+  through the server machine and its terminal, which breaks "the server never learns the keys".
+  Rejected by the owner (2026-11-29) in favour of setup codes.
+- **Invite/closed modes with one shared registration token** (this ADR's first draft): a shared
+  token is not tied to a person, and the apps would still show a sign-up path. Replaced by
+  per-email setup codes.
+- **Cloudflare Access / Turnstile / an email allowlist**: service tokens in binaries, a third-party
+  script in the web app, a guessable email.
+- **Setup code inside the signed payload**: changes the wire schema and crypto vectors for no gain.
 
 ## Consequences
-- **Security.** The server option gets safer (gate, M-1 narrowed). The folder option trades the
+- **Security.** The server option gets safer: only people the administrator invited can create an
+  account, codes are single-use, per-email and expire, and M-1 is closed for outsiders. The folder option trades the
   server's enforcement for not needing a server: anyone with write access to the folder (the
   provider, malware holding the user's cloud session) can delete or roll back files and withhold
   changes, but cannot read or forge items or keys. A lost device with folder access and a cached
@@ -163,13 +191,15 @@ Settings › Storage › "Move vault…" (macOS, iOS) and `urk vault move` (CLI)
   UI must say so when the user picks the folder option and in the device list. The threat model
   gains an adversary "storage provider or anyone with the folder" and rows for these cases when the
   ADR is accepted.
-- **UX.** One extra onboarding choice; a Storage section in Settings; the device list of a folder
+- **UX.** One extra onboarding choice; on a server, no sign-up screen (a "use a setup code" path on
+  Sign in instead) and the administrator hands the code over out of band; a Storage section in Settings; the device list of a folder
   vault is labelled informational, with "Remove" replaced by the rotate-keys guidance.
 - **Platforms.** The web app stays server-only (browsers cannot reach iCloud Drive). The iOS app
   syncs the folder in the foreground; the AutoFill extension keeps using the App Group copy. iCloud
   Drive as the default needs the Apple team id (O-18); other File Provider folders are best effort
   (eviction, slow downloads) and the app must handle placeholders.
-- **Maintenance.** A new transport with its own protocol doc and tests (two simulated devices over a
+- **Maintenance.** An `urkey-admin` command for both deployment kinds, an `invitations` D1 migration,
+  setup-code paths in four clients; a new transport with its own protocol doc and tests (two simulated devices over a
   shared directory, concurrent edits, partial files, rotation mid-sync), a migration path, Swift file
-  coordination, and the server gate tests. Estimated as the main V1.2 work item.
+  coordination, and the setup-code tests. Estimated as the main V1.2 work item.
 - **Not in scope.** Provider APIs, several vaults open at once, sharing, the web app on a folder.
