@@ -221,6 +221,20 @@ Requirements: `docs/requirements/v1.1.md`. Decisions: ADRs 0019–0023 (accepted
 
 Needs full Xcode (not only the Command Line Tools) from N1 on.
 
+## V1.2 — Vault storage options (proposed, not approved)
+
+Requirements draft: `docs/requirements/v1.2.md`. Decision: ADR 0027 (proposed). Folder protocol:
+`docs/architecture/folder-sync.md` (draft). Starts after V1.1 ships, once the owner accepts.
+
+- **S0 — Design**: owner accepts or changes ADR 0027, the requirements and the folder protocol;
+  crypto reviewer confirms "no new cryptography".
+- **S1 — Server registration gate** (R-STO-1…4): Worker, self-host, clients' invitation code. Can be
+  pulled forward on its own, since it changes the server only.
+- **S2 — `Remote` abstraction + this device only** (R-STO-6, R-STO-12, R-STO-14).
+- **S3 — Synced folder** (R-STO-7…11, R-STO-13): Rust protocol with multi-device tests, CLI, then
+  the Apple apps (bookmarks, file coordination, iCloud container with the team id, O-18).
+- **S4 — Moving a vault** (R-STO-15…17) and onboarding choice (R-STO-5).
+
 ## After V1.1 (candidates)
 Enrollment approval from an existing device (R-DEV-4), recovery delay (D-11), attachments and
 more item types, RSA signing (D-7), iOS SSH agent, browser extension.
