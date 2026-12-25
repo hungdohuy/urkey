@@ -241,6 +241,7 @@ New set `tests/fixtures/crypto-v2/`; `crypto-v1` stays for what is unchanged and
 | R-PQ-7 | M | An independent reviewer covers suite 2 before M2. | Review report. |
 | R-PQ-8 | S | `urk` uses a hybrid post-quantum TLS key exchange. | Handshake test against the live API. Needs another TLS provider than `ring`; decide separately. |
 | R-PQ-9 | S | A new device can take the Secret Key from the Emergency Kit without typing 53 characters. | Paste (today), and a QR code on the printed kit if the owner wants it (PQ-Q5). |
+| R-PQ-10 | M | Vault data and vault keys are never protected by quantum-breakable public-key encryption or key agreement alone, in any feature (device approval R-DEV-4, sharing). | Crypto review of every new container kind or transfer; threat model T-33. |
 
 ## 12. Stages
 

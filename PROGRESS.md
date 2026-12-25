@@ -221,6 +221,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (h)** — Checked "harvest now, decrypt later" against the spec and code: the vault is safe, no public-key encryption is involved (new T-33 and
+  threat model §6a; self-review). Landing page: zero-knowledge and post-quantum sections, with what the server can see and what is not covered.
+  New draft rule R-PQ-10, mainly for QR device approval (R-DEV-4).
 - **2026-12-25 (g)** — Landing page: "Choose where your vault lives" shows four options at the owner's request. This device / synced folder is
   labelled "Planned" because ADR 0027 §1–§3 (O-28) is neither accepted nor built.
 - **2026-12-25 (f)** — Sign-in and recovery no longer tell whether an account exists (crypto §10, T-17). Before, a malformed account signature got

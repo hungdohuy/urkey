@@ -4,7 +4,7 @@
   types and message formats, and the device-key part of ADR 0006. The rest of both stays in force.
 - Date: 2026-12-25 (owner request)
 - Specification: [`../security/cryptographic-design-v2.md`](../security/cryptographic-design-v2.md) (draft)
-- Requirements: R-PQ-1…9 (draft, in the specification §11). Related: threat model T-1, T-2, T-17; R-SEC-2, R-SEC-3.
+- Requirements: R-PQ-1…10 (draft, in the specification §11). Related: threat model T-1, T-2, T-17; R-SEC-2, R-SEC-3.
 
 ## Context
 A large quantum computer would break elliptic-curve signatures (Shor) and halve the strength of symmetric keys in
@@ -77,7 +77,8 @@ Next to Argon2id (150–320 ms) the extra signing time is not noticeable.
 ## Consequences
 - **Not everything becomes post-quantum.** SSH keys stay Ed25519 / P-256 until OpenSSH and servers move. TLS certificates and the
   delivery of the web app stay classical (T-3). The API's TLS already offers a hybrid key exchange (X25519MLKEM768, checked live), but `urk` does not use
-  it: its TLS provider, `ring`, has none. UrKey may say "post-quantum sign-in", never "post-quantum" without qualification.
+  it: its TLS provider, `ring`, has none. Until this ships, UrKey may call its **vault encryption**
+  post-quantum safe (T-33) and must say that sign-in is not. Afterwards it may also say "post-quantum sign-in", never "post-quantum" without qualification.
 - Every client and the Worker change together; older clients get `426 update_required`.
 - Encrypted exports made before the change can't be restored afterwards. Emergency Kits must be printed again.
 - `CLAUDE.md` needs two owner edits: `ml-dsa` in the list of allowed crates, and "verifies Ed25519 **and ML-DSA-65** signatures" for the Worker.
