@@ -102,6 +102,9 @@ function Header({ onStart }: Pick<Props, "onStart">) {
         ))}
       </nav>
       <div className={s.headerActions}>
+        <a className={s.github} href={REPO} rel="noopener noreferrer">
+          <Code size={18} aria-hidden="true" /> <span>GitHub</span>
+        </a>
         <button type="button" className={s.signIn} onClick={() => onStart("signin")}>
           Sign in
         </button>
@@ -350,13 +353,16 @@ function Source() {
       <div className={`${s.container} ${s.split}`}>
         <div>
           <h2 id="source-title">Read the code, check the release</h2>
-          <p>The source of UrKey is public on GitHub: the encryption core, the apps, the server and the design documents, including the threat model.</p>
+          <p>UrKey is open source under the MIT license: the encryption core, the apps, the server and the design documents, including the threat model.</p>
           <div className={s.sourceLinks}>
             <a className={s.repoButton} href={REPO} rel="noopener noreferrer">
               <Code size={18} aria-hidden="true" /> View on GitHub
             </a>
             <a className={s.repoLink} href={`${REPO}/releases`} rel="noopener noreferrer">
               Releases
+            </a>
+            <a className={s.repoLink} href={`${REPO}/blob/main/LICENSE`} rel="noopener noreferrer">
+              License
             </a>
           </div>
         </div>

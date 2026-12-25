@@ -222,8 +222,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 Newest first. One short entry per session: what changed, where it stopped.
 
 - **2026-12-25 (m)** — README rewritten for people who find the project (what it is, features, installation, security), with iPhone simulator images in
-  `docs/assets/`; branch `main` created. The Docker, Mac app and CLI install steps were run as written, Docker and Mac from a fresh clone. The README says that no
-  license is chosen: without one the project is not open source, only readable.
+  `docs/assets/`; branch `main` created. The Docker, Mac app and CLI install steps were run as written, Docker and Mac from a fresh clone. `main` is the default branch.
+  The owner chose the **MIT license** (`LICENSE`); the bundled word list and Public Suffix List keep theirs. The landing page links to GitHub in its header.
 - **2026-12-25 (l)** — **"This device only" works in the macOS app** (owner request; ADR 0027 §7, R-STO-14, parts of R-STO-5/6): setup without
   email or server, recovery on the Mac, key changes that survive a crash, typed deletion, backup reminder. Profile version 2, new T-34. Landing page
   updated. Not offered by iOS, the CLI or the web app. The full `scripts/apple.sh uitest` passes, with the flow over the real Keychain.

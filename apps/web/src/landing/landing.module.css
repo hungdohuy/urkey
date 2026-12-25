@@ -24,6 +24,13 @@
 .headerActions { display: flex; align-items: center; gap: 8px; }
 .signIn { height: 40px; padding: 0 20px; border: 0; border-radius: 999px; background: #2cc5ff; color: #03122e; font: 600 14.5px/1 var(--font-ui); cursor: pointer; }
 .signIn:hover { background: #62d6ff; }
+.github { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.github:hover { text-decoration: underline; }
+/* No room for the word beside the menu: the icon stays, the word is still read aloud. */
+@media (max-width: 639px), (min-width: 1024px) and (max-width: 1119px) {
+  .github { justify-content: center; min-width: 44px; padding: 0; }
+  .github span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .menuToggle { display: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .heroGrid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 64px; align-items: center; min-height: min(816px, 100svh); padding-top: 144px; padding-bottom: 88px; }
 .h1 { margin: 0; font-size: clamp(38px, 5vw, 66px); font-weight: 700; line-height: 1.12; letter-spacing: -0.03em; }

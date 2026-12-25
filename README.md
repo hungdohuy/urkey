@@ -222,5 +222,5 @@ vault files. For a security problem, don't post the details in public: open an i
 
 ## License
 
-No license has been chosen yet. You can read the code here, but there is no permission to reuse or redistribute it until a
-license is added.
+UrKey is released under the [MIT License](LICENSE). Two bundled data files, the EFF word list and the Public Suffix List, keep
+[their own licenses](crates/vault-core/data/README.md).

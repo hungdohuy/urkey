@@ -36,7 +36,8 @@ describe("landing page (screens.md §3.1)", () => {
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
     expect(links.length).toBeGreaterThan(10);
     const outside = links.filter((h) => !h.startsWith("#"));
-    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", "https://github.com/hungdohuy/urkey/releases"]));
+    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", "https://github.com/hungdohuy/urkey/releases", "https://github.com/hungdohuy/urkey/blob/main/LICENSE"]));
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/hungdohuy/urkey");
     for (const href of links.filter((h) => h.startsWith("#"))) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
   });
