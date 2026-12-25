@@ -52,6 +52,14 @@ describe("landing page (screens.md §3.1)", () => {
     expect(["Hosted by UrKey", "Your Cloudflare account", "Docker", "This device"].map(status)).toEqual(["By invitation", "Available", "Available", "Planned"]);
   });
 
+  it("claims zero knowledge and post-quantum safety for the vault only, and says what is not covered", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 2, name: /zero knowledge/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "The server can see" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /harvest now, decrypt later/i })).toBeInTheDocument();
+    expect(screen.getByText(/Not post-quantum yet: signing in/)).toBeInTheDocument(); // drop only when ADR 0029 ships
+  });
+
   it("opens and closes the phone menu", () => {
     render(<Landing creation="setup_code" onStart={() => undefined} />);
     const toggle = screen.getByRole("button", { name: "Open menu" });

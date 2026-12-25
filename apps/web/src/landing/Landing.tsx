@@ -4,7 +4,7 @@
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import {
-  ArrowRight, Check, Cloud, CloudCog, CloudOff, Container, Fingerprint, Globe, HardDrive, Laptop, Menu, PanelTop, QrCode, Smartphone, SquareTerminal, TextCursorInput, Waypoints, X,
+  ArrowRight, Check, Cloud, CloudCog, CloudOff, Container, Eye, EyeOff, Fingerprint, Globe, HardDrive, KeyRound, Laptop, Menu, PanelTop, QrCode, ShieldCheck, Smartphone, SquareTerminal, TextCursorInput, Unplug, Waypoints, X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
@@ -294,6 +294,19 @@ const HOMES = [
   },
 ] as const;
 
+/** What a server holds and what it never gets (threat model §7). Keep both lists complete and true. */
+const KNOWS = [
+  [EyeOff, "The server never gets", ["Your master password, Secret Key or Recovery Key", "Titles, websites, usernames, passwords and notes", "The secrets behind your one-time codes and SSH keys", "Your tags, favorites and searches"]],
+  [Eye, "The server can see", ["Your email address", "Your devices: name, type and app version", "How many items you have and their rough size", "When you sync or change keys and devices, and your IP address"]],
+] as const;
+
+/** Vault encryption only. Sign-in is not post-quantum (ADR 0029, proposed), and the page says so. */
+const QUANTUM = [
+  [KeyRound, "256-bit keys", "Every item has its own random key. Against 256 bits, even the best known quantum attack stays out of reach."],
+  [Unplug, "No key exchange to break", "Vault keys never travel under public-key encryption. A recording of your connection doesn't hold a key to your vault."],
+  [ShieldCheck, "More than a password", "A random 128-bit Secret Key is mixed into your password on your device. Guessing your password isn't enough to open a stolen copy of the server's data."],
+] as const;
+
 const FACTS = [
   ["128-bit", "Secret Key, made on your device and needed on every new one"],
   ["64 MiB", "of memory for each guess at your master password"],
@@ -314,7 +327,7 @@ const ALL = [
   ["Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
   ["Passwords and codes", ["Random passwords, 8 to 64 characters", "Passphrases, 4 to 10 words", "One-time codes with a countdown", "Hidden until you ask, then hidden again"]],
   ["Sync and devices", ["Edit offline, sync later", "Both versions kept when edits clash", "See and remove your devices", "Notices about new devices and changed keys"]],
-  ["Security", ["Master password plus Secret Key", "Auto-lock and lock now", "Change your password, Secret Key, Recovery Key or vault key", "The web app asks before it updates itself"]],
+  ["Security", ["Zero-knowledge server", "Post-quantum safe vault encryption", "Master password plus Secret Key", "Auto-lock and lock now", "Change your password, Secret Key, Recovery Key or vault key", "The web app asks before it updates itself"]],
   ["Mac", ["Unlock with Touch ID", "Search and copy from the menu bar", "SSH agent that asks, with apps you approve", "Copied passwords clear after 30 seconds"]],
   ["iPhone", ["Unlock with Face ID or Touch ID", "AutoFill for passwords and codes", "Scan QR codes with the camera", "Copy countdown on the Lock Screen"]],
   ["Terminal", ["Find and copy items with urk", "Passwords, codes and public keys", "SSH agent for ssh and git", "Export and restore"]],
@@ -340,7 +353,7 @@ export function Landing({ creation, onStart }: Props) {
               <h1 className={s.h1}>
                 Only you can open <Phrase />
               </h1>
-              <p className={s.heroLead}>UrKey is a password manager that encrypts everything before it leaves this device. The server only stores data it can&apos;t read.</p>
+              <p className={s.heroLead}>UrKey is a <strong>zero-knowledge</strong> password manager. Your vault is encrypted on this device with <strong>post-quantum safe</strong> encryption, and the server only stores data it can&apos;t read.</p>
               <div className={s.heroLinks}>
                 <a className={s.pill} href="#all">
                   See every feature <ArrowRight size={16} aria-hidden="true" />
@@ -357,10 +370,46 @@ export function Landing({ creation, onStart }: Props) {
         <section className={`${s.section} ${s.wash}`} id="security" aria-labelledby="security-title">
           <div className={`${s.container} ${s.split}`}>
             <div>
-              <h2 id="security-title">The server never sees your vault</h2>
-              <p>Titles, usernames, websites, notes and keys are all encrypted on your device. Opening them takes your master password and a Secret Key, and the server has neither.</p>
+              <h2 id="security-title">Zero knowledge: the server can&apos;t open your vault</h2>
+              <p>Everything in your vault is encrypted on your device. Opening it takes your master password and a Secret Key, and the server never receives either. Whoever runs the server can&apos;t read your vault, and neither can someone who steals its data.</p>
             </div>
             <TwoViews />
+          </div>
+          <div className={`${s.container} ${s.knows}`}>
+            {KNOWS.map(([Icon, title, lines]) => (
+              <div key={title}>
+                <h3>
+                  <Icon size={20} aria-hidden="true" /> {title}
+                </h3>
+                <ul>
+                  {lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className={s.container}>
+            <p className={s.small}>In a browser, the app itself comes from a server, so you also trust whoever runs that one. The Mac, iPhone and terminal apps don&apos;t load their code that way.</p>
+          </div>
+        </section>
+
+        <section className={`${s.section} ${s.night}`} id="quantum" aria-labelledby="quantum-title">
+          <div className={s.container}>
+            <h2 id="quantum-title">Harvest now, decrypt later? Not your vault</h2>
+            <p>Someone can copy encrypted data today and wait for a quantum computer to open it. That threatens public-key encryption, and UrKey doesn&apos;t use any to protect your vault.</p>
+            <ul className={s.quantum}>
+              {QUANTUM.map(([Icon, title, text]) => (
+                <li key={title}>
+                  <Icon size={28} aria-hidden="true" />
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ul>
+            <p className={s.notYet}>
+              <strong>Not post-quantum yet: signing in.</strong> It uses Ed25519 signatures. A future quantum computer could imitate you to the server, but that wouldn&apos;t decrypt your vault. A post-quantum sign-in is designed and not built yet. SSH keys depend on what the servers you connect to support.
+            </p>
           </div>
         </section>
 

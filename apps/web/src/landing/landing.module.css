@@ -97,6 +97,23 @@
 .codeAdd svg { flex: none; color: var(--accent); }
 .section .small { margin-top: 24px; font-size: 15px; }
 
+.knows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 64px; margin-top: 64px; }
+.knows h3 { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 2px solid var(--accent); font-size: 20px; letter-spacing: -0.01em; }
+.knows h3 svg { flex: none; color: var(--accent); }
+.knows li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.knows > :last-child h3 { border-bottom-color: var(--border); }
+.knows > :last-child li { color: var(--text-2); }
+
+.night { background: linear-gradient(160deg, #0b1236, var(--brand-ink) 70%); color: var(--on-navy); }
+.night p { color: var(--on-navy-2); }
+.night strong { color: var(--on-navy); }
+.quantum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 56px !important; }
+.quantum li { padding-top: 24px; border-top: 2px solid #35c5ff; }
+.quantum svg { color: #35c5ff; }
+.quantum h3 { margin-top: 12px; font-size: 22px; letter-spacing: -0.01em; }
+.quantum p { margin-top: 8px; font-size: 17px; }
+.section .notYet { max-width: 52em; margin-top: 56px; padding: 20px 24px; border: 1px dashed rgb(238 243 255 / 0.35); border-radius: 14px; font-size: 16px; }
+
 .blue { background: linear-gradient(135deg, #1756e6, #2338b8 45%, #0c1332); color: #fff; }
 .blue p { color: #e3eaff; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -167,6 +184,8 @@
   .artFirst > :first-child { order: 2; }
   .section h2, .startPanel > h2, .closing h2 { font-size: 30px; }
   .steps { grid-template-columns: minmax(0, 1fr); }
+  .knows { margin-top: 48px; gap: 24px 32px; }
+  .quantum { gap: 24px; }
   .all, .homes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 639px) {
@@ -192,6 +211,9 @@
   .homes dl > div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 8px 0; }
   .homes dt { line-height: 1.6; }
   .homesArt { display: none; }
+  .knows, .quantum { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .quantum { margin-top: 32px !important; }
+  .section .notYet { margin-top: 32px; padding: 16px; }
   .codeRow { padding: 14px; }
   .codeRow .code { gap: 8px; font-size: 17px; }
   .facts { gap: 16px; }
