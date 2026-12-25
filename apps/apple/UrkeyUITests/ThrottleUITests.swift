@@ -7,7 +7,10 @@ import XCTest
 final class ThrottleUITests: XCTestCase {
     private let password = "test-only ui password"
 
-    override func setUpWithError() throws { continueAfterFailure = false }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        ignoreInputSourceIndicator()
+    }
 
     func testWrongPasswordsStartAWaitThatEndsAndTheRightPasswordUnlocks() throws {
         guard let api = ProcessInfo.processInfo.environment["URKEY_UITEST_API"] else {

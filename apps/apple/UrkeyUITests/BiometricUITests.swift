@@ -10,6 +10,7 @@ final class BiometricUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        ignoreInputSourceIndicator()
     }
 
     private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement {

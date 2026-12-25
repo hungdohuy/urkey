@@ -9,6 +9,11 @@ public struct SSHRequest: Sendable, Equatable {
     public var pid: UInt32?
     /// Executable path (or name) of the requester, resolved by a `ProcessNamer`.
     public var program: String?
+    /// The application the requester was started from, with its signature checked (ADR 0028).
+    public var application: SSHApplication?
+    /// Whether the prompt offers to pre-approve the application. Only the policy turns it on: not for a
+    /// forwarded request, nor for a key that requires Touch ID.
+    public var offersApproval = false
     /// The client says the agent connection is forwarded to another machine; `nil` = not announced.
     public var forwarded: Bool?
     /// `SHA256:…` fingerprint of the destination's host key, when announced.
@@ -16,12 +21,13 @@ public struct SSHRequest: Sendable, Equatable {
 
     public init(
         title: String, fingerprint: String, pid: UInt32? = nil, program: String? = nil,
-        forwarded: Bool? = nil, destinationFingerprint: String? = nil
+        application: SSHApplication? = nil, forwarded: Bool? = nil, destinationFingerprint: String? = nil
     ) {
         self.title = title
         self.fingerprint = fingerprint
         self.pid = pid
         self.program = program
+        self.application = application
         self.forwarded = forwarded
         self.destinationFingerprint = destinationFingerprint
     }
@@ -33,6 +39,8 @@ public enum SSHAnswer: Sendable, Equatable {
     case allow
     /// Allow now and for the next five minutes for this key and program (cleared by a lock).
     case allowForFiveMinutes
+    /// Allow now and put the requesting application on the pre-approved list for this key (ADR 0028).
+    case alwaysAllowApplication
 }
 
 /// Shows the prompt (the app's panel). Implementations must return promptly when their task is

@@ -23,6 +23,7 @@ final class SSHAgentUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        ignoreInputSourceIndicator()
     }
 
     private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -156,6 +157,8 @@ final class SSHAgentUITests: XCTestCase {
         let socketPath = try XCTUnwrap(text(line).split(separator: "\"").dropFirst().first.map(String.init))
         XCTAssertTrue(any(app, "ssh.confirm.0").waitForExistence(timeout: 10), "the key is listed with its choices")
         XCTAssertEqual(any(app, "ssh.confirm.0").value as? Int, 1, "confirm each use is on by default")
+        XCTAssertTrue(any(app, "ssh.app.add").waitForExistence(timeout: 5), "applications can be pre-approved (ADR 0028)")
+        XCTAssertFalse(any(app, "ssh.app.name.0").exists, "none is until the user does it")
 
         // The key is served; listing does not prompt.
         let list = try XCTUnwrap(agentRequest(socketPath, [11]), "the agent socket answers (errno \(lastConnectErrno): \(String(cString: strerror(lastConnectErrno))); path \(socketPath), exists \(FileManager.default.fileExists(atPath: socketPath)))")

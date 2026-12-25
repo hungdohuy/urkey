@@ -11,7 +11,10 @@ final class TourUITests: XCTestCase {
         ProcessInfo.processInfo.environment["URKEY_TOUR_PAUSE"].flatMap(TimeInterval.init) ?? 2
     }
 
-    override func setUpWithError() throws { continueAfterFailure = false }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        ignoreInputSourceIndicator()
+    }
 
     private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch

@@ -95,3 +95,48 @@ private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSH
     #expect(model.errorMessage == "The setting could not be saved.")
     #expect(model.keys[0].settings == .default)
 }
+
+// MARK: pre-approved applications (R-SSH-8, ADR 0028)
+
+private let ghost = SSHApplication(name: "Ghost", path: "/Applications/Ghost.app", identity: .team("TEAM123456", "com.example.ghost"))
+
+@Test @MainActor func applicationsAreAddedNarrowedAndRemovedInSettings() async throws {
+    let setup = SSHAgentSetup.forTests(applications: FakeApplicationIdentifier(known: ["Ghost.app": ghost]))
+    let (h, agent) = await unlockedHarness(setup: setup)
+    let model = SSHAgentSettingsModel(app: h.app)
+    #expect(model.canApproveApplications && model.applications.isEmpty, "nothing is approved until the user does it")
+
+    await model.addApplication(at: URL(fileURLWithPath: "/Applications/Ghost.app"))
+    await model.addApplication(at: URL(fileURLWithPath: "/Applications/Ghost.app"))
+    #expect(model.applications == [SSHApprovedApplication(application: ghost, keys: nil)], "adding twice keeps one entry")
+    #expect(model.keysLabel(for: model.applications[0]) == "All keys")
+
+    model.setKey("SHA256:bbb", allowed: false, for: model.applications[0])
+    #expect(model.applications[0].keys == ["SHA256:aaa"])
+    #expect(model.keysLabel(for: model.applications[0]) == "deploy")
+    model.setKey("SHA256:bbb", allowed: true, for: model.applications[0])
+    #expect(model.keysLabel(for: model.applications[0]) == "deploy, laptop")
+    model.setKeys(nil, for: model.applications[0])
+    #expect(model.applications[0].keys == nil)
+
+    model.removeApplication(model.applications[0])
+    #expect(model.applications.isEmpty && agent?.approvedApplications().isEmpty == true)
+}
+
+@Test @MainActor func anApplicationThatFailsItsSignatureCheckIsNotAdded() async {
+    let (h, _) = await unlockedHarness(setup: .forTests(applications: FakeApplicationIdentifier()))
+    let model = SSHAgentSettingsModel(app: h.app)
+    await model.addApplication(at: URL(fileURLWithPath: "/Applications/Broken.app"))
+    #expect(model.applications.isEmpty)
+    #expect(model.applicationError?.contains("Broken") == true)
+}
+
+@Test @MainActor func signingOutForgetsApprovalsAndKeyChoices() async throws {
+    let setup = SSHAgentSetup.forTests()
+    let (h, _) = await unlockedHarness(setup: setup)
+    try setup.settings.updateApprovedApplications { $0 = [SSHApprovedApplication(application: ghost, keys: nil)] }
+    try setup.settings.set(SSHKeySettings(confirmEachUse: false), for: "SHA256:aaa")
+    try await h.app.signOut()
+    #expect(setup.settings.approvedApplications().isEmpty)
+    #expect(setup.settings.settings(for: "SHA256:aaa") == .default)
+}

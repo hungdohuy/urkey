@@ -159,7 +159,7 @@ enum AppBootstrap {
             app.sshAgentSetup = SSHAgentSetup(
                 policy: SSHConfirmPolicy(
                     settings: sshSettings, prompter: PanelSSHPrompter(), presence: TouchIDCheck(), clock: ContinuousClock()),
-                settings: sshSettings, namer: ProcessInfoNamer(), socket: sshSocket)
+                settings: sshSettings, namer: ProcessInfoNamer(), applications: MacApplicationIdentifier(), socket: sshSocket)
         }
         #endif
         #if os(macOS)

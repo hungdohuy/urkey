@@ -1,0 +1,33 @@
+# Alpha release checklist (0.1.0)
+
+What "alpha" means here: the owner's own devices, **test data only** (milestone M1). Real credentials wait for
+the independent review (M2, `docs/roadmap.md`). Results of the last full run are in `PROGRESS.md`.
+
+## Ready
+- One version everywhere: `0.1.0` (CLI, web, Apple apps). Raise `Cargo.toml`, `apps/web/package.json` and
+  `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `apps/apple/Config/Base.xcconfig` together.
+- No known vulnerable or yanked production dependency (`cargo deny check`, `pnpm audit --prod`).
+
+## Before each alpha build
+```bash
+scripts/dev.sh check
+scripts/apple.sh test && scripts/apple.sh e2e
+scripts/apple.sh uitest && scripts/apple.sh ios && scripts/apple.sh uitest --ios
+```
+
+## Owner steps, in order
+1. **Server:** self-host (`docs/operations/selfhost.md`) or deploy to Cloudflare (`docs/operations/deploy.md`, O-8). Any
+   device other than this Mac needs `https`: the apps and the CLI refuse plain `http` to other hosts.
+2. **Invite yourself:** `urkey-admin user add <email>`; the servers have no sign-up (ADR 0027 §4).
+3. **Apple team id (O-18):** copy `apps/apple/Config/Local.xcconfig.example` to `Local.xcconfig`, set the team id and
+   `URKEY_API_ORIGIN` to your server. **A Release build without a team id cannot store its keys** (it never falls back
+   to the login keychain), so it cannot create an account or sign in. Until then use the Debug build
+   (`scripts/dev.sh mac`).
+4. **Notarize the Mac app / TestFlight for iPhone** (N6, R-REL-2).
+5. **Manual checks:** `docs/operations/manual-test.md` §5, §7, §8, §9, §11.
+6. Use it for two weeks with test data on two devices and the CLI (M1).
+
+## Known limits of the alpha
+- The Mac editor cannot change an icon by hand; icons still arrive by themselves (switch in Settings › General).
+- Pre-approving iTerm needs its session restoration off; Homebrew `tmux` always asks (ADR 0028).
+- No undo for delete; no R2 snapshots (use the encrypted export); a server rollback may need a manual resync (O-15).

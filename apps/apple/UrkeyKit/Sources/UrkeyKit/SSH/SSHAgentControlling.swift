@@ -27,6 +27,9 @@ public protocol SSHAgentControlling: Sendable {
     func stop() async
     func keys() -> [SSHKeyInfo]
     func update(_ settings: SSHKeySettings, forFingerprint fingerprint: String) throws
+    /// The pre-approved applications of this device (ADR 0028).
+    func approvedApplications() -> [SSHApprovedApplication]
+    func updateApprovedApplications(_ change: (inout [SSHApprovedApplication]) -> Void) throws
 }
 
 /// The services a session needs to host the agent (built once by the app).
@@ -34,12 +37,18 @@ public struct SSHAgentSetup: Sendable {
     public var policy: SSHConfirmPolicy
     public var settings: any SSHSettingsStore
     public var namer: (any ProcessNamer)?
+    /// Without it no application can be pre-approved: every use follows the per-key choices.
+    public var applications: (any ApplicationIdentifying)?
     public var socket: URL
 
-    public init(policy: SSHConfirmPolicy, settings: any SSHSettingsStore, namer: (any ProcessNamer)?, socket: URL) {
+    public init(
+        policy: SSHConfirmPolicy, settings: any SSHSettingsStore, namer: (any ProcessNamer)?,
+        applications: (any ApplicationIdentifying)? = nil, socket: URL
+    ) {
         self.policy = policy
         self.settings = settings
         self.namer = namer
+        self.applications = applications
         self.socket = socket
     }
 }
@@ -53,5 +62,11 @@ extension SSHAgentHost: SSHAgentControlling {
 
     public func update(_ new: SSHKeySettings, forFingerprint fingerprint: String) throws {
         try settings.set(new, for: fingerprint)
+    }
+
+    public func approvedApplications() -> [SSHApprovedApplication] { settings.approvedApplications() }
+
+    public func updateApprovedApplications(_ change: (inout [SSHApprovedApplication]) -> Void) throws {
+        try settings.updateApprovedApplications(change)
     }
 }

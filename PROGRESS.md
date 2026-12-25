@@ -9,36 +9,23 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-11-29 (e) |
+| Last updated | 2026-12-25 |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N5 built; N6 release is the owner's)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 46 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
+| Version | `0.1.0` (alpha): CLI, web and Apple apps |
 | Data | **Test data only** until M2. Nothing is deployed. |
 
-## OPEN BUG (2026-11-29): macOS app crashes when Edit opens a saved login that has an icon
-
-Stack overflow (SIGSEGV) in SwiftUI accessibility: `AccessibilityNode.accessibilityLabel() -> labelsToResolve ->
-labelExposedAs -> resolvedRole(forPlatformElement:) -> NSAccessibility valueForAttribute -> accessibilityLabel()` recurses
-~5,600 levels while the UI-test runner (XCTAutomationSupport) snapshots the window. Not fixed. Findings:
-- Reproduces reliably: `URKEY_UITEST_ONLY=UrkeyUITests/IconUITests/testTheIconIsFetchedByItselfSeenInTheDetailAndCanBeRemoved
-  scripts/apple.sh uitest --debug` (app "crashed" in about 33 s; reports in `~/Library/Logs/DiagnosticReports/Urkey-*.ips`).
-- Narrowed: create login + automatic icon fetch + Save + detail view + Lock/unlock do NOT crash (`IconLockUITests` passes).
-  The crash comes when **Edit opens the editor of a saved item that already has an icon** (the next snapshot dies).
-- Pre-restyle (commit 764c589/d81d4ac) the same icon UI tests passed; the crash appeared with the macOS restyle
-  (4093797: `MacItemChrome.swift`, `ItemEditorView.swift`, `IconEditor.swift` header). Suspects: an AppKit-backed control
-  (`Menu` with `.menuStyle(.button)` in `IconEditorHeader`, `TextField` in `EditorTitleField`, the "Add more" button) that has an
-  `.accessibilityLabel` AND child content with its own label/identifier (`TileAccessibility` in `Shared/ItemPresentation.swift`
-  adds `.accessibilityElement().accessibilityLabel(...).accessibilityIdentifier(...)` even when `decorative` is true).
-- Tried without effect: hiding the detail header tile, list row `.ignore` instead of `.combine`, hiding the whole editor tile
-  (the Menu then loses its label: `editor.icon.button` not found). Uncommitted agent edits ("Add more" `.accessibilityElement
-  (children: .ignore)`, title field `.accessibilityLabel`) are in the tree; they did not fix it.
-- Next: bisect `ItemEditorView` (edit mode with an icon) by removing sections; or dump the view tree with a debug
-  accessibility audit; check the macOS 27.2.1 / Xcode 27.1 changes to `Menu` labels.
-
 ## Resume here (next steps, in order)
+
+**Alpha (0.1.0), 2026-12-25:** the engineering side is prepared; `docs/operations/alpha.md` is the checklist. What is
+left is the owner's, in this order: a server with `https` (O-8 or self-hosting), an Apple team id and the server origin in
+`Config/Local.xcconfig` (O-18; **a Release Mac build without a team id cannot store its keys**, so it cannot create an account
+or sign in), then the manual checks. Accept or change ADR 0028 (O-29). Engineering, when the owner wants it: bring back the
+Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.swift` says how).
 
 **V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 and N1 done):
 1. **N1 ✅** (2026-11-27): `Core` lives in `crates/client-core`; `wasm-bindings` and the new
@@ -93,11 +80,12 @@ labelExposedAs -> resolvedRole(forPlatformElement:) -> NSAccessibility valueForA
 | O-22 | Run the SSH agent from real Terminal `ssh` (manual §7): does macOS ask Terminal for access to another app's data when it connects to the socket in the app container (an unsandboxed test process did not)? If it does, the socket should move to an App Group container (needs the team id, O-18) | R-SSH-5 usability | `docs/architecture/ssh-confirm.md` |
 | O-24 | **Crypto and key-handling review of N5 (required by CLAUDE.md before it counts):** N5.1 (`crypto-core` kind 0x08, vectors; an independent Opus read-through found the format correct), N5.2 (policy, `Full`/`VaultOnly` sessions, `password_required`), the BUK drawn in Rust and returned once (deviation from the design), and **accept or change ADR 0024** (delete BUK + wrap on any failure; the AutoFill extension may delete; profile pre-check copy; stated UI-only threat scope; built as the default). Then run manual §9 on devices (O-18) and note the boot-time prompt rate (risk R-4) | N5 is a crypto change | `docs/decisions/0024-*.md`, `docs/security/cryptographic-design.md` change log, `docs/architecture/biometric-unlock.md` §9 |
 | O-27 | **Recorded, no action needed:** the owner decided on 2026-11-28 that a copied secret is cleared after **30 s** (was 90 s) in every native client, fixed (not a setting). Spec change logged in `docs/requirements/v1.md` §5 (R-ITEM-7, R-MAC-5); `ClipboardService.clearDelay` is the one constant; `urk item copy` changed too (same requirement). The web app cannot clear the clipboard and is unchanged. | Spec change | `docs/requirements/v1.md` |
+| O-29 | **Accept or change ADR 0028 (pre-approved applications for the SSH agent; built on its proposed defaults).** Decide: (1) approvals are kept across restarts and cover everything run inside the application; (2) they never apply to forwarded requests or keys with "Also require Touch ID"; (3) **iTerm with session restoration on and Homebrew `tmux` cannot be approved**, because the sandbox cannot read programs outside `/Applications` and the system folders; a read exception for those folders would fix it but widens the sandbox (not done). Then run the new row of manual §7 | Owner request 2026-12-25; weaker than asking each time | `docs/decisions/0028-*.md`, threat model T-32 |
 | O-26 | **Accept or change ADR 0026 (item icons: stored inside the encrypted item, fetched directly from the site the user entered, no third-party service: automatically once, about 3 seconds after you stop typing a website in the editor (the site learns your IP then, even if you cancel; Settings switch, on by default), and on demand from the editor's icon menu; 24 built-in icons; letter tile for logins without an icon)**, then run manual §11 with a real https site (the fetch itself was tested with a stub and a local server only) | Owner request 2026-11-28; a new, user-initiated outbound request | `docs/decisions/0026-*.md`, data-model §1.7, threat model §7a |
 | O-25 | **Accept or change ADR 0025 (unlock attempt throttling; built on its proposed defaults: 5 free wrong passwords, then 30 s, 1, 2, 5, 15 min cap; biometric unlock stays available and does not reset the counter; the AutoFill extension writes only `unlock-throttle.json`)**, then run manual §10 on the Mac and iPhone | Owner request 2026-11-28; adds a narrow write exception to ADR 0022 | `docs/decisions/0025-*.md`, threat model T-31 |
 | O-23 | On a real iPhone (needs O-18): measure the AutoFill extension's unlock time and memory headroom (Argon2id 64 MiB) and run the manual §8 rows (Safari/app fill, Quick fill, app-switcher cover). If the extension is killed or too slow, ADR 0022's fallback applies (biometric-only in the extension, N5) | R-IOS-2/3 evidence | `docs/operations/manual-test.md` §8, `docs/architecture/ios-app.md` §6.3 |
 | O-21 | Check the UrKey brand visually (web light/dark, macOS app, Dock icon) and, if you want sharper icons, add a 1024 px or vector master and rerun `scripts/brand/icons.sh` (today's icons are scaled up from about 300 px of the brand sheet). Also rerun `scripts/apple.sh uitest` while the screen is unlocked (2026-11-28 it could not activate the app: screen locked) | Visual check is yours (no UI capture); brand.md §2 | `docs/ux/brand.md` |
-| O-28 | **Accept or change ADR 0027 (vault storage options), the V1.2 requirements draft and the folder protocol draft.** Three options (UrKey server, synced folder, this device only); folder for macOS + CLI + iOS/AutoFill; vaults can move; folder/local build in V1.2. Key trade-off to accept: a folder vault cannot cut off a lost device. Open questions: `folder-sync.md` §9. **§4 (no sign-up; admin-invited users with setup codes) is built** (2026-11-29, your "build it now"): please (1) review the Worker change (`handlers/auth.ts` `createAccount`, migration 0002) and `urkey-admin` (`cloud/workers/api/admin/`); (2) run `urkey-admin --cloudflare <id>` once against your real D1 when you deploy: only `--dry-run` was tested and the remote answer format of `cf d1 query` is assumed; (3) note the self-hosted Playwright run (`URKEY_E2E_APP_URL=…:8080`) can no longer create accounts. Still open from the review: the Apple `APIClient` accepts `http` for any host (release builds should require `https`). The CLI `http://localhost.evil.com` check is fixed. | Owner request 2026-11-29 | `docs/decisions/0027-vault-storage-options.md`, `docs/requirements/v1.2.md`, `docs/architecture/folder-sync.md`, `docs/architecture/api.md` §Account creation, `docs/operations/selfhost.md` |
+| O-28 | **Accept or change ADR 0027 (vault storage options), the V1.2 requirements draft and the folder protocol draft.** Three options (UrKey server, synced folder, this device only); folder for macOS + CLI + iOS/AutoFill; vaults can move; folder/local build in V1.2. Key trade-off to accept: a folder vault cannot cut off a lost device. Open questions: `folder-sync.md` §9. **§4 (no sign-up; admin-invited users with setup codes) is built** (2026-11-29, your "build it now"): please (1) review the Worker change (`handlers/auth.ts` `createAccount`, migration 0002) and `urkey-admin` (`cloud/workers/api/admin/`); (2) run `urkey-admin --cloudflare <id>` once against your real D1 when you deploy: only `--dry-run` was tested and the remote answer format of `cf d1 query` is assumed; (3) note the self-hosted Playwright run (`URKEY_E2E_APP_URL=…:8080`) can no longer create accounts. Both `http` findings of the review are fixed: the CLI (2026-11-29) and the Apple apps (2026-12-25) accept plain `http` only for this machine. | Owner request 2026-11-29 | `docs/decisions/0027-vault-storage-options.md`, `docs/requirements/v1.2.md`, `docs/architecture/folder-sync.md`, `docs/architecture/api.md` §Account creation, `docs/operations/selfhost.md` |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
 ## Phases
@@ -208,6 +196,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-MAC-4 | ✅ | Unit tests for every trigger; UI test: real idle auto-lock; manual: sleep / screen lock / user switch (§7 of the manual checklist) |
 | R-MAC-5 | ✅ (almost) | Unit tests of the clear logic and the `NSPasteboard` adapter, UI test of the copy toast. Manual: a clipboard manager skipping concealed copies |
 | R-SSH-5/7 | ✅ (almost) | N3 (ADR 0023): `Confirm` hook, hosted agent, prompt naming the key and the requesting program (pid + `proc_pidpath`), UI test; manual: real `ssh` and Touch ID (§7) |
+| R-SSH-8 | ✅ (almost) | ADR 0028 (proposed, O-29): signature-checked application list, "Always allow from …" in the prompt, Settings › SSH; policy, signature and settings tests; checked in the sandboxed app with real OpenSSH and a local `sshd` (approve, no second prompt, forwarded still asks, remove asks again); manual §7 |
 | R-IOS-1 | ✅ (almost) | N4.1–N4.3: iPhone/iPad screens (no SSH agent, no export), 3 iOS UI tests, hosted tests on the simulator; manual §8 |
 | R-IOS-2 | ✅ (almost) | N4.5: `UrkeyAutoFill` extension (passwords + one-time codes), session/model tests, Rust matching with the official PSL vectors, security review fixes; real Safari/app fill is manual §8 (device, O-18) |
 | R-IOS-3 | ✅ (almost) | extension unlocks on its own per request, never fills without interaction, locks on every exit incl. a close during unlock (tested); read-only store writes nothing (tested) |
@@ -222,16 +211,26 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 - No spec changes are pending owner approval. Decided on 2026-11-27: O-1 (Recovery Key grouping) and
   O-10 (ADR 0017, encrypted export) approved; O-2 decided as "no `Debug`" on secret types.
-- **Mac toolchain, 2026-11-28:** fresh **release**-profile Rust builds fail on this Mac: the dynamic loader refuses
-  newly linked proc-macro dylibs ("mis-aligned LINKEDIT string pool"), so `scripts/apple.sh build|test` (release) stop
-  with "can't find crate for `serde_derive`/`thiserror_impl`/…". `--debug` works (its proc macros were built before).
-  Not caused by the code; likely the macOS 27.2 loader vs the Xcode 27.1 linker. A newer Xcode/CLT should fix it.
+- **Mac toolchain, fixed 2026-12-25:** release-profile Rust builds failed on this Mac because the macOS 27.2 loader refuses
+  proc macros that cargo stripped ("mis-aligned LINKEDIT string pool"). `[profile.release.build-override] strip = "none"` in
+  `Cargo.toml` fixes it; it affects build tools only.
 - The `urkey` cloud environment could also install `openssh-server` for `cli_e2e.sh`. In this
   session it was already present.
 
 ## Session log
 
 Newest first. One short entry per session: what changed, where it stopped.
+
+- **2026-12-25** — Alpha preparation (owner goal). **SSH pre-approved applications** built (ADR 0028 proposed, R-SSH-8, O-29);
+  the agent's forwarded flag is now sticky (a remote host could clear it with a second `session-bind`). **Mac crash fixed:** it was
+  not the editor or the icon but an `.accessibilityLabel` on the selectable website text of the item view, which recursed whenever
+  an accessibility client read it. The Mac editor's icon control is off for the alpha (owner). Signing out clears the SSH settings; Apple
+  apps refuse plain `http` to other machines. Version 0.1.0. Dependencies: `serde_json`, `curve25519-dalek`, `sha2`, `ecdsa`, `ws`
+  updated for advisories or yanked versions; left: 4 dev-only advisories through eslint (`cross-spawn`, `minimatch`). Mac UI tests
+  no longer trip over the input-source indicator (Vietnamese keyboard). Test results: `scripts/dev.sh check` green (incl. 15 Playwright
+  tests); `apple.sh test` (release, 499 tests), `e2e` and `ios` pass; Mac UI tests 11 pass, 2 skipped (demo sign-in and setup code need
+  a prepared server; the latter was run on 2026-11-29); 7 iPhone UI tests pass; the Release Mac app builds (ad-hoc signed, not run). Two UI
+  test helpers were fixed on the way (off-screen simulator keyboard, second icon request). Release Rust builds work on this Mac again.
 
 - **2026-11-29 (f)** — Setup-code flow checked on devices: iOS simulator by hand (welcome without sign-up, wrong code refused, real code creates the account); macOS UI test `SetupCodeUITests` (needs `URKEY_UITEST_SETUP_API` + `URKEY_UITEST_SETUP_CODE` from a server in setup_code mode; skips otherwise) passed, `CreateLockUnlockUITests` still passes on an open server; Mac offscreen render `02b-create-setup-code` added.
 - **2026-11-29 (e)** — Built ADR 0027 §4 (owner: "build it now"): migration 0002 `invitations`, `ACCOUNT_CREATION` (`setup_code` default/fail-closed, `open` only in local/test config), setup-code check before payload parsing with one atomic claim, `account_creation` in `/v1/health`; `urkey-admin` (`user add|reissue|cancel|list`) via the self-host admin Unix socket or `cf d1 query --cloudflare`; setup-code sign-up path in web, macOS, iOS and `urk account create` (`--setup-code`, `URKEY_SETUP_CODE`, hidden prompt); CLI server check now compares the parsed host. Tests: Worker 41, web 33, Apple package + iOS hosted, CLI; self-host + CLI checked end to end with a real code. Docs: api.md, data-model, selfhost, deploy, threat model M-1.
@@ -461,5 +460,5 @@ Newest first. One short entry per session: what changed, where it stopped.
   icon (no automatic biometric prompt right after a manual Lock; explicit `evaluatePolicy` before the Keychain read);
   Live Activity copy countdown and a 30 s clipboard clear (O-27); site icons (ADR 0026, O-26) now fetched only by
   themselves ~3 s after the website stops changing (no fetch button, owner decision), built-in icon collection, letter
-  tiles; demo account seeding (`scripts/dev.sh api|seed`, `apple.sh demo-signin`); Mac item view/editor restyle. OPEN: the
-  macOS Edit-with-icon crash above.
+  tiles; demo account seeding (`scripts/dev.sh api|seed`, `apple.sh demo-signin`); Mac item view/editor restyle. The macOS
+  crash found then was fixed on 2026-12-25.

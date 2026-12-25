@@ -358,6 +358,7 @@ public final class AppModel {
         finishSetupNeeded = false
         needsNewSecretKey = false
         phase = .welcome
+        try sshAgentSetup?.settings.removeAll()
     }
 
     /// Signs out on the server (best effort), then removes the local account.
@@ -367,6 +368,7 @@ public final class AppModel {
         try await session?.signOut()
         session = nil
         phase = .welcome
+        try sshAgentSetup?.settings.removeAll()   // the next account on this Mac approves for itself
     }
 
     /// Copies a value the user can already see (a generated password, a one-time code) to the

@@ -105,6 +105,11 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       `ssh` (with its pid); **Deny** fails the login, **Allow** signs; "Allow for 5 minutes" skips the prompt
       for the same key and program only. First time from Terminal macOS may ask to let it access data from
       another app: note whether it does. A request while you do not answer for 30 s fails.
+- [ ] **Pre-approved applications (R-SSH-8, ADR 0028):** from Terminal or Ghostty, `ssh <host>`: the prompt says
+      "Started from <app>". Choose **Always allow from <app>**; the next `ssh`, `git push` and signed commit from it
+      do not ask, one from another app does. Settings › SSH lists the app: limit it to one key, then Remove it, and it
+      asks again. `ssh -A <host>` and using the agent *on that host* always asks. Lock and unlock: the approval is kept.
+      Add an app with **Add application…**. iTerm with session restoration on is expected to keep asking.
 - [ ] SSH agent with "Also require Touch ID" on: Allow asks for Touch ID; cancelling it fails the signature.
       Lock the vault (⌘L) during a prompt: the prompt closes and the request fails; `ssh-add -l` then cannot
       reach the agent.
@@ -223,14 +228,14 @@ automated suites use a fake biometric; these need the real sensor:
       new icon replaces a fetched one, but never a collection or chosen image; re-typing an address already tried
       does not fetch again. A site without an icon leaves the letter tile and shows no message.
 - [ ] Settings › General › "Fetch site icons automatically" off: typing a website fetches nothing.
-      Hover the tile in the editor (Mac): dim and pencil; iPhone: pencil badge. There is no fetch button: with the
+      iPhone: pencil badge on the tile (in the Mac alpha the tile is display only). There is no fetch button: with the
       switch off nothing is fetched (choose from the collection or an image instead).
 - [ ] An unreachable address (`https://no-such-site.invalid`): the menu fetch shows "Couldn't reach the website." and
       keeps the current icon.
-- [ ] "Remove icon" in the editor, then retype the website: no automatic fetch brings it back.
+- [ ] (iPhone) "Remove icon" in the editor, then retype the website: no automatic fetch brings it back.
 - [ ] Watch with Little Snitch or `nettop`: UrKey contacts a site only about 3 seconds after you stop typing its
       address in the editor (even if you cancel) or on a menu fetch; saving, syncing and unlocking contact nothing.
-- [ ] "Choose from collection…": pick several; each becomes the tile and survives Save and a sync. "Choose image…"
+- [ ] (iPhone) "Choose from collection…": pick several; each becomes the tile and survives Save and a sync. "Choose image…"
       with a large photo, a transparent PNG, a GIF and a text file: the text file is refused with the plain message.
 - [ ] Sync: the icon appears on the other device (iPhone or web, which keeps it unchanged); edit the item on the
       web app and the icon is still there.

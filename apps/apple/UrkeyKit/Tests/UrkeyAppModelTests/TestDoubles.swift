@@ -570,6 +570,19 @@ final class FakeSSHAgent: SSHAgentControlling, @unchecked Sendable {
         if failSaving { throw UrkeyError.invalid("save") }
         lock.withLock { store[fingerprint] = settings }
     }
+    private var approved: [SSHApprovedApplication] = []
+    func approvedApplications() -> [SSHApprovedApplication] { lock.withLock { approved } }
+    func updateApprovedApplications(_ change: (inout [SSHApprovedApplication]) -> Void) throws {
+        if failSaving { throw UrkeyError.invalid("save") }
+        lock.withLock { change(&approved) }
+    }
+}
+
+/// Knows the applications in `known` by file name; everything else fails its signature check.
+struct FakeApplicationIdentifier: ApplicationIdentifying {
+    var known: [String: SSHApplication] = [:]
+    func application(startingProcess pid: UInt32) -> SSHApplication? { nil }
+    func application(at url: URL) -> SSHApplication? { known[url.lastPathComponent] }
 }
 
 private struct NoPrompt: SSHPrompter {
@@ -581,11 +594,11 @@ private struct NoPresence: PresenceCheck {
 
 extension SSHAgentSetup {
     /// A setup whose services are never called by the app-model tests.
-    static func forTests() -> SSHAgentSetup {
+    static func forTests(applications: (any ApplicationIdentifying)? = nil) -> SSHAgentSetup {
         let settings = InMemorySSHSettingsStore()
         return SSHAgentSetup(
             policy: SSHConfirmPolicy(settings: settings, prompter: NoPrompt(), presence: NoPresence(), clock: ManualClock()),
-            settings: settings, namer: nil, socket: URL(fileURLWithPath: "/tmp/test.sock"))
+            settings: settings, namer: nil, applications: applications, socket: URL(fileURLWithPath: "/tmp/test.sock"))
     }
 }
 

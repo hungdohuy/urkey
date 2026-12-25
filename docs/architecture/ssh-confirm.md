@@ -104,10 +104,13 @@ own prompt (portability, native-apps §1.1a).
 Policy, for each sign request, in order:
 1. Key has "Confirm each use" **off** → allow, no prompt.
 2. A live grant for (fingerprint, executable path) → allow, no prompt.
-3. Otherwise ask the prompter (30 s timeout = deny). On Allow: if the key has "Ask for Touch
+3. The application the request was started from is pre-approved for the key, the request is not forwarded and
+   the key does not require Touch ID → allow, no prompt (R-SSH-8, ADR 0028; `SSHApplications.swift`,
+   `MacApplicationIdentifier.swift`).
+4. Otherwise ask the prompter (30 s timeout = deny). On Allow: if the key has "Ask for Touch
    ID", run `PresenceCheck` (`.deviceOwnerAuthenticationWithBiometrics`; cancel or failure =
-   deny). "Allow for 5 minutes" stores a grant.
-4. Grants live in memory only; they are cleared by **lock**, by quitting, and when the key is
+   deny). "Allow for 5 minutes" stores a grant; "Always allow from <application>" stores an approval.
+5. Grants live in memory only; they are cleared by **lock**, by quitting, and when the key is
    removed. Pending prompts are answered Deny on lock.
 
 Prompt panel (original design, `docs/ux/design-principles.md`): a floating, non-activating
@@ -170,7 +173,7 @@ Questions for the owner (default in bold; I proceed with the default if you do n
 - The requesting process name is advisory: another same-user process can imitate a name
   (ADR 0023). The key title, fingerprint and the "forwarded" flag are the stronger signals.
 - Prompt fatigue: "Allow for 5 minutes" is scoped to key + executable path and is cleared on
-  lock; nothing is remembered across launches.
+  lock. Pre-approved applications (ADR 0028) are the only thing remembered across launches.
 - A blocked confirm must not wedge the app: it runs on a Rust connection thread, times out at
   30 s, and a lock denies it at once.
 - `unsafe` for `proc_pidpath` stays in `apple-ffi` only (existing ADR 0019 exception); a

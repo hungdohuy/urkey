@@ -1,14 +1,13 @@
 #if os(macOS)
 import XCTest
 
-/// UI test of the item icon (ADR 0026, screens.md §3.9): create a login whose website is a tiny local
-/// server, press "Fetch icon", see the preview, save, see the icon in the detail header. The server
-/// also proves nothing was requested before the button was pressed. Same setup as `VaultUITests`.
+/// UI test of locking while item icons are on screen (ADR 0026). Same setup as `VaultUITests`.
 final class IconLockUITests: XCTestCase {
     private let password = "test-only ui password"
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        ignoreInputSourceIndicator()
     }
 
     private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -45,15 +44,6 @@ final class IconLockUITests: XCTestCase {
         return app
     }
 
-    /// Whether the editor's icon is set: the tile's menu then offers "Remove icon". Opens and closes the menu.
-    private func iconIsSet(_ app: XCUIApplication, wait: TimeInterval = 5) -> Bool {
-        any(app, "editor.icon.button").click()
-        let remove = any(app, "editor.icon.remove")
-        let found = remove.waitForExistence(timeout: wait)
-        app.typeKey(.escape, modifierFlags: [])
-        return found
-    }
-
     private func newLogin(_ app: XCUIApplication, title: String, url: String? = nil) {
         app.descendants(matching: .any)["toolbar.new"].firstMatch.click()
         app.menuItems["Login"].firstMatch.click()
@@ -61,10 +51,8 @@ final class IconLockUITests: XCTestCase {
         if let url { type(url, into: app.textFields["editor.url"]) }
     }
 
-
-
     /// Regression (owner report): create a login, fetch its icon from a local site, then lock. The Mac app once
-    /// crashed here (a label cycle in the icon menu, stack overflow during an accessibility snapshot). Locking
+    /// crashed here (an accessibility label cycle, stack overflow during a snapshot). Locking
     /// with the editor open and locking after saving must both leave a working lock screen and unlock again.
     func testFetchTheIconThenLockWithTheEditorOpenAndAfterSaving() throws {
         let server = try LocalIconServer()
@@ -74,7 +62,6 @@ final class IconLockUITests: XCTestCase {
 
         newLogin(app, title: "Local site", url: server.pageURL)
         XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 20))
-        XCTAssertTrue(iconIsSet(app, wait: 10), "the fetched icon is on the tile")
 
         // 1. Lock with the editor open.
         app.typeKey("l", modifierFlags: .command)
@@ -84,11 +71,11 @@ final class IconLockUITests: XCTestCase {
 
         // 2. A new login with its fetched icon, saved, then lock with the detail (and its icon) on screen.
         newLogin(app, title: "Local site 2", url: server.pageURL)
-        XCTAssertTrue(server.waitForRequest("/icon.png", timeout: 20))
-        XCTAssertTrue(iconIsSet(app, wait: 10), "the fetched icon is on the tile")
+        XCTAssertTrue(server.waitForRequest("/icon.png", times: 2, timeout: 20), "the second item fetched its own icon")
+        Thread.sleep(forTimeInterval: 1)   // the request was seen; let the answer reach the editor
         app.buttons["editor.save"].click()
         XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
-        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 5), "the saved item shows its icon")
+        XCTAssertTrue(any(app, "detail.icon").waitForExistence(timeout: 10), "the saved item shows its icon")
         app.typeKey("l", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["lock.title"].waitForExistence(timeout: 10))
         _ = app.debugDescription

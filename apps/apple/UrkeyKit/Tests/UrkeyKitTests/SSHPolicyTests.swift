@@ -183,6 +183,154 @@ private final class Done: @unchecked Sendable {
     #expect(notRequired.presence.count == 0)
 }
 
+// MARK: pre-approved applications (R-SSH-8, ADR 0028)
+
+private let terminal = SSHApplication(name: "Terminal", path: "/System/Applications/Utilities/Terminal.app", identity: .apple("com.apple.Terminal"))
+private let editor = SSHApplication(name: "Editor", path: "/Applications/Editor.app", identity: .team("TEAM123456", "com.example.editor"))
+
+private func appRequest(
+    _ application: SSHApplication? = terminal, key: String = "SHA256:aaa", program: String? = "/usr/bin/ssh", forwarded: Bool? = false
+) -> SSHRequest {
+    SSHRequest(title: "deploy", fingerprint: key, pid: 100, program: program, application: application, forwarded: forwarded)
+}
+
+@Test func alwaysAllowIsRememberedForThatApplicationAndKeyOnly() async {
+    let rig = Rig([.alwaysAllowApplication, .deny, .deny, .deny])
+    #expect(await rig.policy.decide(appRequest()))
+    #expect(rig.prompter.asked.first?.offersApproval == true)
+    #expect(await rig.policy.decide(appRequest()), "no second prompt")
+    #expect(await rig.policy.decide(appRequest(program: "/usr/bin/ssh-keygen", forwarded: nil)), "another program from the same application")
+    #expect(rig.prompter.asked.count == 1)
+    #expect(await rig.policy.decide(appRequest(editor)) == false, "another application asks")
+    #expect(await rig.policy.decide(appRequest(key: "SHA256:bbb")) == false, "another key asks")
+    #expect(await rig.policy.decide(appRequest(nil)) == false, "an application that could not be verified asks")
+    #expect(rig.prompter.asked.count == 4)
+}
+
+@Test func anApprovalSurvivesALockUnlikeAFiveMinuteGrant() async {
+    let rig = Rig([.alwaysAllowApplication])
+    #expect(await rig.policy.decide(appRequest()))
+    await rig.policy.lock()
+    #expect(await rig.policy.decide(appRequest()))
+    #expect(rig.prompter.asked.count == 1)
+}
+
+@Test func theSameNameWithAnotherSignatureIsNotApproved() async {
+    let rig = Rig([.alwaysAllowApplication, .deny, .deny])
+    #expect(await rig.policy.decide(appRequest()))
+    var fake = terminal
+    fake.identity = .build("00ff", "com.apple.Terminal")
+    #expect(await rig.policy.decide(appRequest(fake)) == false)
+    fake.identity = .team("TEAM123456", "com.apple.Terminal")
+    #expect(await rig.policy.decide(appRequest(fake)) == false)
+}
+
+@Test func forwardedOrUnannouncedSshRequestsAlwaysAsk() async throws {
+    let rig = Rig([.alwaysAllowApplication, .alwaysAllowApplication, .deny])
+    try rig.settings.updateApprovedApplications { $0 = [SSHApprovedApplication(application: terminal, keys: nil)] }
+    #expect(await rig.policy.decide(appRequest()), "approved")
+    #expect(rig.prompter.asked.isEmpty)
+    _ = await rig.policy.decide(appRequest(forwarded: true))
+    _ = await rig.policy.decide(appRequest(forwarded: nil))
+    _ = await rig.policy.decide(appRequest(program: nil))
+    #expect(rig.prompter.asked.count == 3, "forwarded, silent ssh and unknown program each ask")
+    #expect(rig.prompter.asked.allSatisfy { !$0.offersApproval })
+
+    let fresh = Rig([.alwaysAllowApplication])
+    #expect(await fresh.policy.decide(appRequest(forwarded: true)), "allowed once")
+    #expect(fresh.settings.approvedApplications().isEmpty, "a forwarded request can never create an approval")
+}
+
+@Test func aKeyThatRequiresTouchIDIsNeverPreApproved() async throws {
+    let rig = Rig([.alwaysAllowApplication, .deny])
+    try rig.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:aaa")
+    #expect(await rig.policy.decide(appRequest()))
+    #expect(rig.presence.count == 1 && rig.settings.approvedApplications().isEmpty)
+    try rig.settings.updateApprovedApplications { $0 = [SSHApprovedApplication(application: terminal, keys: nil)] }
+    #expect(await rig.policy.decide(appRequest()) == false, "still asks")
+    #expect(rig.prompter.asked.allSatisfy { !$0.offersApproval })
+}
+
+@Test func removingAnApprovalAsksAgain() async throws {
+    let rig = Rig([.alwaysAllowApplication, .deny])
+    #expect(await rig.policy.decide(appRequest()))
+    try rig.settings.updateApprovedApplications { $0.removeAll() }
+    #expect(await rig.policy.decide(appRequest()) == false)
+}
+
+@Test func approvingASecondKeyExtendsTheSameEntry() {
+    var list: [SSHApprovedApplication] = []
+    list.approve(terminal, fingerprint: "a")
+    list.approve(terminal, fingerprint: "b")
+    list.approve(terminal, fingerprint: "b")
+    #expect(list == [SSHApprovedApplication(application: terminal, keys: ["a", "b"])])
+    list[0].keys = nil
+    list.approve(terminal, fingerprint: "c")
+    #expect(list[0].keys == nil, "every key stays every key")
+}
+
+#if os(macOS)
+@Test func theApplicationIsTheTopOfTheParentChain() {
+    let parents: [Int32: Int32] = [50: 40, 40: 30, 30: 1, 7: 8, 8: 7]
+    #expect(MacApplicationIdentifier.topProcess(from: 50) { parents[$0] } == 30)
+    #expect(MacApplicationIdentifier.topProcess(from: 30) { parents[$0] } == 30)
+    #expect(MacApplicationIdentifier.topProcess(from: 7) { parents[$0] } == nil, "a loop ends")
+    #expect(MacApplicationIdentifier.topProcess(from: 99) { parents[$0] } == nil, "an unknown process")
+    #expect(MacApplicationIdentifier.topProcess(from: 1) { parents[$0] } == nil)
+}
+
+@Test func bundlesAreNamedAndAppleCommandLineToolsAreNotApplications() {
+    let nested = "/Applications/Code Editor.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
+    let app = MacApplicationIdentifier.application(path: nested, identity: .team("T", "x"))
+    #expect(app?.name == "Code Editor" && app?.path == "/Applications/Code Editor.app")
+    #expect(MacApplicationIdentifier.application(path: "/bin/zsh", identity: .apple("com.apple.zsh")) == nil)
+    #expect(MacApplicationIdentifier.application(path: "/opt/homebrew/bin/tmux", identity: .build("ab", "tmux"))?.name == "tmux")
+    #expect(!MacApplicationIdentifier.isPlain("a\" or true") && !MacApplicationIdentifier.isPlain("") && MacApplicationIdentifier.isPlain("com.apple.Terminal"))
+}
+
+@Test func signaturesAreReadAndCheckedForReal() throws {
+    let identifier = MacApplicationIdentifier()
+    let real = try #require(identifier.application(at: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")))
+    #expect(real.name == "Terminal" && real.identity == .apple("com.apple.Terminal"))
+
+    // An ad-hoc signed program that calls itself Terminal gets the identity of its own build only.
+    let dir = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let fake = dir.appendingPathComponent("fake")
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: fake)
+    let sign = Process()
+    sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    sign.arguments = ["-f", "-s", "-", "-i", "com.apple.Terminal", fake.path]
+    sign.standardError = FileHandle.nullDevice
+    try sign.run()
+    sign.waitUntilExit()
+    let impostor = try #require(identifier.application(at: fake))
+    #expect(impostor.identity.identifier == "com.apple.Terminal" && impostor.identity.isSingleBuild)
+    #expect(impostor.identity != real.identity)
+
+    // A changed file fails its check. Every 4 KiB, so that the slice of this Mac's CPU is hit too.
+    var bytes = try Data(contentsOf: fake)
+    for offset in stride(from: 16_384 + 2_048, to: bytes.count, by: 4_096) { bytes[offset] ^= 0xff }
+    let changed = dir.appendingPathComponent("changed")
+    try bytes.write(to: changed)
+    #expect(identifier.application(at: changed) == nil)
+}
+
+@Test func aRunningChildHasTheApplicationOfItsParent() throws {
+    let child = Process()
+    child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    child.arguments = ["30"]
+    try child.run()
+    defer { child.terminate() }
+    let identifier = MacApplicationIdentifier()
+    let clock = ContinuousClock()
+    var ofChild: SSHApplication?
+    let took = clock.measure { ofChild = identifier.application(startingProcess: UInt32(child.processIdentifier)) }
+    #expect(ofChild == identifier.application(startingProcess: UInt32(getpid())))
+    #expect(took < .seconds(5))
+}
+#endif
+
 // MARK: settings store
 
 private func temporaryDirectory() throws -> URL {
@@ -212,6 +360,31 @@ private func temporaryDirectory() throws -> URL {
     #expect(FileSSHSettingsStore(directory: dir).settings(for: "SHA256:aaa").confirmEachUse)
     try Data(#"{"version":99,"keys":{"SHA256:aaa":{"confirm_each_use":false,"require_touch_id":false}}}"#.utf8).write(to: file)
     #expect(FileSSHSettingsStore(directory: dir).settings(for: "SHA256:aaa").confirmEachUse, "unknown version is ignored")
+}
+
+@Test func approvedApplicationsAreKeptAndVersionOneFilesStillCount() throws {
+    let dir = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("ssh-agent.json")
+    try Data(#"{"version":1,"keys":{"SHA256:aaa":{"confirm_each_use":true,"require_touch_id":true}}}"#.utf8).write(to: file)
+    let store = FileSSHSettingsStore(directory: dir)
+    #expect(store.settings(for: "SHA256:aaa").requireTouchID, "a version 1 file keeps its key choices")
+    #expect(store.approvedApplications().isEmpty)
+    let list = [SSHApprovedApplication(application: terminal, keys: ["SHA256:aaa"]), SSHApprovedApplication(application: editor, keys: nil)]
+    try store.updateApprovedApplications { $0 = list }
+
+    let reopened = FileSSHSettingsStore(directory: dir)
+    #expect(reopened.approvedApplications() == list)
+    #expect(reopened.settings(for: "SHA256:aaa").requireTouchID)
+    #expect((try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) == 0o600)
+
+    try reopened.removeAll()
+    #expect(reopened.approvedApplications().isEmpty && reopened.settings(for: "SHA256:aaa") == .default)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    try reopened.removeAll()
+
+    try Data(#"{"version":2,"keys":{},"applications":[{"application":{"name":"x"}}]}"#.utf8).write(to: file)
+    #expect(FileSSHSettingsStore(directory: dir).approvedApplications().isEmpty, "a damaged list approves nothing")
 }
 
 // MARK: bridge and host

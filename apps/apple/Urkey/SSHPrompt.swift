@@ -101,6 +101,12 @@ struct SSHPromptView: View {
     let request: SSHRequest
     let answer: (SSHAnswer) -> Void
 
+    private var note: String {
+        request.application == nil
+            ? "The program name is not verified. UrKey could not check which app started it, so it asks each time."
+            : "UrKey checked the application's signature. The program name is not verified."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             HStack(spacing: Theme.space3) {
@@ -117,6 +123,13 @@ struct SSHPromptView: View {
             LabeledContent("Requested by") {
                 Text(requester).font(.callout).lineLimit(2).truncationMode(.middle)
             }
+            if let application = request.application {
+                LabeledContent("Started from") {
+                    Text(application.name).font(.callout).lineLimit(1).truncationMode(.middle)
+                        .help(application.path)
+                        .accessibilityIdentifier("ssh.prompt.application")
+                }
+            }
             if let destination = request.destinationFingerprint {
                 LabeledContent("Server key") {
                     Text(destination).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
@@ -125,7 +138,7 @@ struct SSHPromptView: View {
             if request.forwarded == true {
                 Banner(kind: .warning, text: "This request was forwarded from another machine.")
             }
-            Text("The program name comes from the requesting process and is not verified.")
+            Text(note)
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -139,6 +152,14 @@ struct SSHPromptView: View {
                     .accessibilityIdentifier("ssh.prompt.allow5")
                 Button("Allow") { answer(.allow) }
                     .accessibilityIdentifier("ssh.prompt.allow")
+            }
+            if request.offersApproval, let application = request.application {
+                Divider()
+                Button { answer(.alwaysAllowApplication) } label: {
+                    Text("Always allow from \(application.name)").lineLimit(1).truncationMode(.middle)
+                }
+                .help("Anything started from \(application.name) can use this key without asking while UrKey is unlocked. Change it in Settings › SSH.")
+                .accessibilityIdentifier("ssh.prompt.always")
             }
         }
         .padding(Theme.space4)

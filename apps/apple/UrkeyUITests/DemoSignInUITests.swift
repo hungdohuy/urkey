@@ -6,7 +6,10 @@ import XCTest
 /// Skipped unless the demo details are in the environment (the script reads target/test-account.txt).
 /// Fake, local test data only.
 final class DemoSignInUITests: XCTestCase {
-    override func setUpWithError() throws { continueAfterFailure = false }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        ignoreInputSourceIndicator()
+    }
 
     func testSignInWithTheDemoAccount() throws {
         let env = ProcessInfo.processInfo.environment

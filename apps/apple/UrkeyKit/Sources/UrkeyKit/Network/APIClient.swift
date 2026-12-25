@@ -49,12 +49,17 @@ public struct APIClient: Sendable {
         self.platform = platform
     }
 
+    /// `https` for any host; plain `http` only to this machine (the CLI has the same rule).
+    static func allows(scheme: String, host: String) -> Bool {
+        scheme == "https" || ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())
+    }
+
     /// Sends one request and returns the body of a 2xx response.
     public func send(_ method: String, _ path: String, body: Data? = nil, token: String? = nil) async throws -> Data {
         // `URL(string:)` accepts almost anything (it percent-encodes spaces), so check the origin.
         guard let parts = URLComponents(string: origin),
             let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
-            let host = parts.host, !host.isEmpty, let url = URL(string: origin + path)
+            let host = parts.host, !host.isEmpty, Self.allows(scheme: scheme, host: host), let url = URL(string: origin + path)
         else { throw APIError(status: 0, code: "bad_origin") }
         var request = URLRequest(url: url)
         request.httpMethod = method

@@ -181,7 +181,12 @@ impl Agent {
             Request::Extension { name, body } => {
                 if name == SESSION_BIND {
                     match confirm::parse_session_bind(&body) {
-                        Some(bind) => {
+                        Some(mut bind) => {
+                            // Forwarding is sticky: `ssh` announces it first on a forwarded
+                            // connection, and what follows comes from the remote machine, which
+                            // must not be able to clear the flag (T-13, ADR 0028). A later bind is
+                            // normal (the next hop), so it is still accepted.
+                            bind.forwarded |= conn.bind.as_ref().is_some_and(|b| b.forwarded);
                             conn.bind = Some(bind);
                             vec![msg::SUCCESS]
                         }

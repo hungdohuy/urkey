@@ -202,15 +202,18 @@ extension ItemEditorView {
 
     @ViewBuilder private var macHeader: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
+            // Changing the icon by hand is off on the Mac for the alpha (owner, 2026-12-25): the tile only
+            // shows it. To bring it back, use `IconEditorHeader` here for logins, as the iPhone form does.
+            Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2)
+                .accessibilityIdentifier("editor.heading")
+            HStack(spacing: Theme.space3) {
+                TypeTile(kind: ItemKind(editor.type), size: 60, iconPNG: editor.iconBase64, letterTitle: editor.title)
+                EditorTitleField(title: $editor.title)
+            }
             if ItemKind(editor.type) == .login {
-                IconEditorHeader(editor: editor, heading: heading)
-            } else {
-                Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2)
-                    .accessibilityIdentifier("editor.heading")
-                HStack(spacing: Theme.space3) {
-                    TypeTile(kind: ItemKind(editor.type), size: 60, iconPNG: editor.iconBase64, letterTitle: editor.title)
-                    EditorTitleField(title: $editor.title)
-                }
+                Text("UrKey fetches the site's icon by itself a few seconds after you enter its website, contacting only that website. Turn this off in Settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("editor.icon.caption")
             }
             if editor.titleMissing {
                 Label("Give it a title.", systemImage: "exclamationmark.circle.fill")
@@ -278,9 +281,7 @@ extension ItemEditorView {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
-                // One accessibility element with one label: a button whose content mixes symbol images and text,
-                // resolved from its children, sent the label lookup into endless recursion (stack overflow during
-                // an XCUI snapshot, found by IconUITests).
+                // One accessibility element with one label, not one per symbol and text inside the button.
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Add more")
                 .accessibilityValue(moreExpanded ? "Expanded" : "Collapsed")

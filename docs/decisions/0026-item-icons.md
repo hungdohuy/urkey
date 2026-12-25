@@ -23,7 +23,7 @@ without UrKey contacting any site on its own and without a third-party favicon s
 - **Letter tile.** A login without an icon shows a generated tile: the first letter or digit of its
   title on a tint chosen by a stable hash of the title. It is display only (computed in the views, never
   stored) and follows title edits. Notes and SSH keys keep their type glyphs.
-- **Menu.** The editor's icon tile is the control. It has no fetch button (owner decision 2026-11-29: the
+- **Menu.** (Off on the Mac for the alpha, owner decision 2026-12-25; the iPhone and iPad keep it.) The editor's icon tile is the control. It has no fetch button (owner decision 2026-11-29: the
   site icon is fetched only by itself, ~3 s after the website stops changing; a manual fetch menu item was
   removed). The menu offers "Choose from collection…", "Choose image…" and "Remove icon". With the Settings
   switch off nothing is ever fetched.

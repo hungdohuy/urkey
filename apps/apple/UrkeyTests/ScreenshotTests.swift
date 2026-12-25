@@ -54,6 +54,31 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     func renameDevice(_ deviceId: String, to name: String) async throws {}
     func exportVault() async throws -> String { "" }
     func restoreExport(file: String, password: SecretBytes, secretKeyText: SecretBytes) async throws -> Int { 0 }
+    func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { StubAgent() }
+}
+
+private struct StubAgent: SSHAgentControlling {
+    var identityAgentLine: String { "IdentityAgent \"/Users/alice/Library/Containers/dev.urkey.app/Data/Library/urkey-agent.sock\"" }
+    var isRunning: Bool { true }
+    func start() async throws -> Int { 2 }
+    func reloadKeys() async throws -> Int { 2 }
+    func stop() async {}
+    func keys() -> [SSHKeyInfo] {
+        [SSHKeyInfo(title: "Build server", fingerprint: "SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4", settings: .default)]
+    }
+    func update(_ settings: SSHKeySettings, forFingerprint fingerprint: String) throws {}
+    func approvedApplications() -> [SSHApprovedApplication] {
+        [SSHApprovedApplication(application: stubTerminal, keys: nil)]
+    }
+    func updateApprovedApplications(_ change: (inout [SSHApprovedApplication]) -> Void) throws {}
+}
+
+private let stubTerminal = SSHApplication(
+    name: "Terminal", path: "/System/Applications/Utilities/Terminal.app", identity: .apple("com.apple.Terminal"))
+
+private struct StubPrompt: SSHPrompter, PresenceCheck {
+    func ask(_ request: SSHRequest) async -> SSHAnswer { .deny }
+    func verify(reason: String) async -> Bool { false }
 }
 
 /// Draws the view with AppKit's own view hierarchy (an offscreen window), so text fields, secure
@@ -189,7 +214,19 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let vaultApp = AppModel(
         accounts: LiveAccounts(environment: environment),
         clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    let sshSettings = InMemorySSHSettingsStore()
+    vaultApp.sshAgentSetup = SSHAgentSetup(
+        policy: SSHConfirmPolicy(settings: sshSettings, prompter: StubPrompt(), presence: StubPrompt(), clock: ContinuousClock()),
+        settings: sshSettings, namer: nil, applications: MacApplicationIdentifier(), socket: URL(fileURLWithPath: "/tmp/unused.sock"))
     await vaultApp.completeSignIn(session: StubSession())
+    let sshModel = SSHAgentSettingsModel(app: vaultApp)
+    var sshRequest = SSHRequest(
+        title: "Build server", fingerprint: "SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4", pid: 4242, program: "/usr/bin/ssh",
+        application: stubTerminal, forwarded: false, destinationFingerprint: "SHA256:uNiVztksCsDhcc0u9e8BrjJ1x0f3vXvYkZ4m0qkT1aA")
+    sshRequest.offersApproval = true
+    var forwardedRequest = sshRequest
+    forwardedRequest.forwarded = true
+    forwardedRequest.offersApproval = false
     let toast = ToastCenter()
     toast.show("Password copied · Clears in 30 s", for: .seconds(600))
     let big = NSSize(width: 1000, height: 640)
@@ -242,6 +279,9 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(DevicesTab().environment(vaultApp), named: "18-settings-devices", appearance: appearance, size: small, into: directory)
         try render(ActivityTab().environment(vaultApp), named: "19-settings-activity", appearance: appearance, size: small, into: directory)
         try render(AboutTab().environment(vaultApp), named: "20-settings-about", appearance: appearance, size: small, into: directory)
+        try render(SSHTab(model: sshModel).environment(vaultApp), named: "34-settings-ssh", appearance: appearance, size: NSSize(width: 560, height: 860), into: directory)
+        try render(SSHPromptView(request: sshRequest) { _ in }, named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 420, height: 360), into: directory)
+        try render(SSHPromptView(request: forwardedRequest) { _ in }, named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 420, height: 380), into: directory)
     }
     // The same popover locked: no search, no rows.
     vaultApp.lock()
@@ -290,7 +330,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: emptyMenuBar, actions: MenuBarActions()).environment(emptyApp), named: "32-menubar-empty", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 4 + 4 + 18 + 8)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 6 + 4 + 4 + 18 + 8)
     Issue.record("screens written to \(directory.path)", severity: .warning)
 }
 #endif

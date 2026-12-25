@@ -146,7 +146,7 @@ title menu of the Vault tab, not a sidebar.
 
 ### 3.9 Create / edit item
 - **+ New** opens a type menu: Login, Secure Note, SSH Key.
-- **Mac layout (native, 2026-11-29):** the 60 pt icon tile (the icon menu) beside a large filled title field; a card with username and
+- **Mac layout (native, 2026-11-29):** the 60 pt icon tile (display only in the alpha, see Icon) beside a large filled title field; a card with username and
   password (show/hide eye, generator wand), a website card (one address), an "Add more" disclosure for the one-time password (expanded
   when one exists), a notes card and a tags row with an "Add tag" pill. SSH key and note editors use the same chrome.
 - Same layout as detail, fields become inputs; **Save** (Ctrl/⌘+Enter), **Cancel** (Esc, confirms
@@ -161,7 +161,8 @@ title menu of the Vault tab, not a sidebar.
   never saved or sent. Once added, the row shows the live code (so it can be checked before saving), the
   issuer and account, an Advanced disclosure (algorithm, digits, period) and Remove. Invalid input gives
   one plain message that never repeats the input.
-- **Icon** (login, native apps, ADR 0026): the tile in the editor's title header (44 pt on iOS, 60 pt on the Mac) is the control, when
+- **Icon** (login, native apps, ADR 0026). **Mac alpha (owner, 2026-12-25): the control is off;** the tile only shows
+  the icon that was fetched by itself. The rest of this entry describes iPhone and iPad, and the Mac once it is back: the tile in the editor's title header (44 pt on iOS, 60 pt on the Mac) is the control, when
   creating and when editing. Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil
   badge is always on it. It opens a menu (there is no fetch button: the site icon is fetched by itself ~3 s after the website stops changing): "Choose from collection…" (a sheet with a grid of 24
   built-in icons), "Choose image…" (Mac open panel, Photos on iOS), "Remove icon" (only with an icon).

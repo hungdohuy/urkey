@@ -47,7 +47,8 @@ final class IOSUITests: XCTestCase {
 
     /// Hides the software keyboard so it does not cover the button below a form.
     private func dismissKeyboard(_ app: XCUIApplication) {
-        guard app.keyboards.count > 0 else { return }
+        // With a hardware keyboard connected to the simulator the software keyboard exists but stays off screen.
+        guard app.keyboards.count > 0, app.keyboards.firstMatch.frame.minY < app.frame.maxY else { return }
         for name in ["Return", "return", "Done", "done", "Go", "go"] where app.keyboards.buttons[name].exists {
             app.keyboards.buttons[name].tap()
             break

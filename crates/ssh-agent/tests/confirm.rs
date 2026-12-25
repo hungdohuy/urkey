@@ -141,6 +141,37 @@ fn the_peer_and_the_announced_destination_reach_the_prompt() {
 }
 
 #[test]
+fn a_forwarded_connection_cannot_clear_the_flag_with_a_second_bind() {
+    let (agent, rec, blob, _) = setup(Decision::Allow, ClientKeys::Refuse);
+    let bind = |host: &AgentKey, forwarded: u8| {
+        let mut ext = vec![27];
+        let _ = SESSION_BIND.encode(&mut ext);
+        let _ = host.public_key_blob().unwrap().as_slice().encode(&mut ext);
+        let _ = b"session-id".as_slice().encode(&mut ext);
+        let _ = b"signature".as_slice().encode(&mut ext);
+        ext.push(forwarded);
+        ext
+    };
+    let (first, next) = (test_key(7, "host a"), test_key(8, "host b"));
+    let mut conn = Connection::default();
+    // The local ssh announces forwarding; the remote side then binds "not forwarded" (next hop).
+    assert_eq!(agent.handle_from(&bind(&first, 1), &mut conn), [SUCCESS]);
+    assert_eq!(agent.handle_from(&bind(&next, 0), &mut conn), [SUCCESS]);
+    agent.handle_from(&sign_request(&blob, b"d"), &mut conn);
+    let seen = rec.calls()[0].bind.clone().unwrap();
+    assert!(seen.forwarded, "still forwarded");
+    assert_eq!(
+        seen.host_key_fingerprint,
+        fingerprint_of(&next.public_key_blob().unwrap()).unwrap()
+    );
+    // Another connection is not affected.
+    let mut other = Connection::default();
+    assert_eq!(agent.handle_from(&bind(&next, 0), &mut other), [SUCCESS]);
+    agent.handle_from(&sign_request(&blob, b"d"), &mut other);
+    assert!(!rec.calls()[1].bind.clone().unwrap().forwarded);
+}
+
+#[test]
 fn a_bad_session_bind_is_refused_and_not_remembered() {
     let (agent, rec, blob, _) = setup(Decision::Allow, ClientKeys::Refuse);
     let mut conn = Connection::default();

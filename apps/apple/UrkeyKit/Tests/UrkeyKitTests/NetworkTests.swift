@@ -60,12 +60,23 @@ private func client(_ transport: FakeTransport, origin: String = "http://localho
 
 @Test func anInvalidOriginIsRejectedBeforeAnyRequest() async {
     let transport = FakeTransport()
-    for origin in ["not a url", "", "localhost:8787", "ftp://example.test", "https://", "file:///tmp"] {
+    for origin in ["not a url", "", "localhost:8787", "ftp://example.test", "https://", "file:///tmp",
+        // Plain http only to this machine, like the CLI: a session token must not cross a network in clear.
+        "http://api.example.test", "http://192.168.1.10:8787", "http://localhost.example.test", "http://localhost@example.test"] {
         await #expect(throws: APIError(status: 0, code: "bad_origin")) {
             try await client(transport, origin: origin).send("GET", "/v1/health")
         }
     }
     #expect(transport.requests.isEmpty)
+}
+
+@Test func plainHttpIsAllowedForThisMachineOnly() async throws {
+    for origin in ["http://localhost:8787", "http://127.0.0.1:8787", "http://[::1]:8787", "HTTP://LOCALHOST"] {
+        let transport = FakeTransport()
+        transport.enqueue(status: 200)
+        _ = try await client(transport, origin: origin).send("GET", "/v1/health")
+        #expect(transport.requests.count == 1)
+    }
 }
 
 @Test func authEndpointsDecodeTheServersAnswers() async throws {

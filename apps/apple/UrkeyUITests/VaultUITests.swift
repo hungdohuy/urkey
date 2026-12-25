@@ -8,6 +8,7 @@ final class VaultUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        ignoreInputSourceIndicator()
     }
 
     private func launch(extra: [String] = []) throws -> XCUIApplication {

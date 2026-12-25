@@ -11,6 +11,7 @@ final class SetupCodeUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        ignoreInputSourceIndicator()
     }
 
     func testNoSignUpAndASetupCodeCreatesTheAccount() throws {

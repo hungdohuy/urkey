@@ -329,6 +329,10 @@ public final class SSHAgentSettingsModel {
     public private(set) var identityAgentLine: String?
     public private(set) var isRunning = false
     public private(set) var errorMessage: String?
+    /// The applications that use keys without a prompt (ADR 0028).
+    public private(set) var applications: [SSHApprovedApplication] = []
+    /// Why the last picked application was not added.
+    public private(set) var applicationError: String?
 
     private unowned let app: AppModel
 
@@ -343,6 +347,7 @@ public final class SSHAgentSettingsModel {
     public func refresh() {
         let agent = app.sshAgent
         keys = agent?.keys() ?? []
+        applications = agent?.approvedApplications() ?? []
         identityAgentLine = agent?.identityAgentLine
         isRunning = agent?.isRunning ?? false
         errorMessage = app.sshAgentError
@@ -369,6 +374,65 @@ public final class SSHAgentSettingsModel {
             errorMessage = "The setting could not be saved."
         }
         keys = app.sshAgent?.keys() ?? keys
+    }
+
+    // MARK: pre-approved applications (ADR 0028)
+
+    /// Whether this build can tell applications apart.
+    public var canApproveApplications: Bool { app.sshAgentSetup?.applications != nil }
+
+    /// Adds the application the user picked, for every key; the row then narrows it to one key.
+    public func addApplication(at url: URL) async {
+        applicationError = nil
+        guard let identifier = app.sshAgentSetup?.applications else { return }
+        // Reading a signature touches the disk: not on the main thread.
+        let found = await Task.detached { identifier.application(at: url) }.value
+        guard let found else {
+            applicationError = "UrKey could not verify the signature of “\(url.deletingPathExtension().lastPathComponent)”, so it cannot be approved."
+            return
+        }
+        change { list in
+            list.removeAll { $0.id == found.identity }
+            list.append(SSHApprovedApplication(application: found, keys: nil))
+        }
+    }
+
+    /// `nil` = every key, including keys added later.
+    public func setKeys(_ keys: [String]?, for application: SSHApprovedApplication) {
+        change { list in
+            guard let index = list.firstIndex(where: { $0.id == application.id }) else { return }
+            list[index].keys = keys
+        }
+    }
+
+    /// Allows or refuses one key. Refusing one of "all keys" leaves the keys listed now.
+    public func setKey(_ fingerprint: String, allowed: Bool, for application: SSHApprovedApplication) {
+        var list = application.keys ?? keys.map(\.fingerprint)
+        list.removeAll { $0 == fingerprint }
+        if allowed { list.append(fingerprint) }
+        setKeys(list, for: application)
+    }
+
+    /// The next use by this application asks again.
+    public func removeApplication(_ application: SSHApprovedApplication) {
+        change { $0.removeAll { $0.id == application.id } }
+    }
+
+    /// "All keys", or the titles of the keys the application may use.
+    public func keysLabel(for application: SSHApprovedApplication) -> String {
+        guard let allowed = application.keys else { return "All keys" }
+        let titles = keys.filter { allowed.contains($0.fingerprint) }.map(\.title)
+        return titles.isEmpty ? "No key in this vault" : titles.joined(separator: ", ")
+    }
+
+    private func change(_ edit: (inout [SSHApprovedApplication]) -> Void) {
+        do {
+            try app.sshAgent?.updateApprovedApplications(edit)
+            applicationError = nil
+        } catch {
+            applicationError = "The setting could not be saved."
+        }
+        applications = app.sshAgent?.approvedApplications() ?? applications
     }
 }
 

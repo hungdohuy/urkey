@@ -9,6 +9,7 @@ final class CreateLockUnlockUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        ignoreInputSourceIndicator()
     }
 
     func testCreateAccountThenLockAndUnlock() throws {

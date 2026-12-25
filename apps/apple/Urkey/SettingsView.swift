@@ -2,6 +2,7 @@
 import AppKit
 #endif
 import SwiftUI
+import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
@@ -76,7 +77,7 @@ struct GeneralTab: View {
                     .onChange(of: autoIcons) { _, on in model.setAutoFetchIcons(on) }
                     .onAppear { autoIcons = model.autoFetchIcons }
                     .accessibilityIdentifier("settings.icons.auto")
-                Text("While you edit a login, UrKey asks the website you typed, directly, for its icon once, about 3 seconds after you stop typing it (even if you then cancel). You can always fetch or refresh an icon yourself from the icon menu.")
+                Text("While you edit a login, UrKey asks the website you typed, directly, for its icon once, about 3 seconds after you stop typing it (even if you then cancel).")
                     .font(.caption).foregroundStyle(.secondary)
             }
             #if os(macOS)
@@ -510,6 +511,10 @@ private struct KitSheetView: View {
 struct SSHTab: View {
     @Environment(AppModel.self) private var app
     @State private var model: SSHAgentSettingsModel?
+    @State private var isPickingApplication = false
+
+    /// `model` is passed only to draw the tab without running its task (screenshots).
+    init(model: SSHAgentSettingsModel? = nil) { _model = State(initialValue: model) }
 
     var body: some View {
         Form {
@@ -542,6 +547,7 @@ struct SSHTab: View {
                             keyRow(model, key, index)
                         }
                     }
+                    if model.canApproveApplications { applicationsSection(model) }
                 } else {
                     Text("Unlock UrKey to use the SSH agent.").foregroundStyle(.secondary)
                 }
@@ -573,6 +579,69 @@ struct SSHTab: View {
                 get: { key.settings.requireTouchID }, set: { model.setRequireTouchID($0, for: key) }))
                 .disabled(!key.settings.confirmEachUse)
                 .accessibilityIdentifier("ssh.touchid.\(index)")
+        }
+        .padding(.vertical, Theme.space1)
+    }
+
+    /// Applications that use keys without a prompt (R-SSH-8, ADR 0028).
+    @ViewBuilder
+    private func applicationsSection(_ model: SSHAgentSettingsModel) -> some View {
+        Section("Pre-approved applications") {
+            Text("These applications, and anything you run inside them, can use your SSH keys without asking while UrKey is unlocked. Requests from another machine and keys that require Touch ID still ask. UrKey can check apps in the Applications folders; iTerm with session restoration on keeps asking.")
+                .font(.callout).foregroundStyle(.secondary)
+            if let message = model.applicationError {
+                Banner(kind: .warning, text: message).accessibilityIdentifier("ssh.app.error")
+            }
+            ForEach(Array(model.applications.enumerated()), id: \.element.id) { index, entry in
+                applicationRow(model, entry, index)
+            }
+            Button("Add application…") { isPickingApplication = true }
+                .accessibilityIdentifier("ssh.app.add")
+                .fileImporter(isPresented: $isPickingApplication, allowedContentTypes: [.application]) { result in
+                    guard case let .success(url) = result else { return }
+                    Task {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        await model.addApplication(at: url)
+                        if scoped { url.stopAccessingSecurityScopedResource() }
+                    }
+                }
+                .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications"))
+        }
+    }
+
+    @ViewBuilder
+    private func applicationRow(_ model: SSHAgentSettingsModel, _ entry: SSHApprovedApplication, _ index: Int) -> some View {
+        HStack(spacing: Theme.space3) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: entry.application.path))
+                .resizable().frame(width: 28, height: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.application.name).font(.headline).lineLimit(1)
+                    .accessibilityIdentifier("ssh.app.name.\(index)")
+                Text(entry.application.path).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                if entry.id.isSingleBuild {
+                    Text("Approved for this version only: after an update, UrKey asks again.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Menu(model.keysLabel(for: entry)) {
+                Toggle("All keys, including new ones", isOn: Binding(
+                    get: { entry.keys == nil },
+                    set: { model.setKeys($0 ? nil : model.keys.map(\.fingerprint), for: entry) }))
+                Divider()
+                ForEach(model.keys) { key in
+                    Toggle(key.title, isOn: Binding(
+                        get: { entry.covers(key.fingerprint) },
+                        set: { model.setKey(key.fingerprint, allowed: $0, for: entry) }))
+                }
+            }
+            .fixedSize()
+            .accessibilityLabel("Keys \(entry.application.name) may use")
+            .accessibilityIdentifier("ssh.app.keys.\(index)")
+            Button("Remove", role: .destructive) { model.removeApplication(entry) }
+                .accessibilityLabel("Remove \(entry.application.name)")
+                .accessibilityIdentifier("ssh.app.remove.\(index)")
         }
         .padding(.vertical, Theme.space1)
     }

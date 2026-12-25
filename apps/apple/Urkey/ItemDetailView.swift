@@ -433,9 +433,11 @@ extension ItemDetailView {
         return HStack(alignment: .firstTextBaseline, spacing: Theme.space2) {
             VStack(alignment: .leading, spacing: 2) {
                 FieldLabel("website")
+                // No `.accessibilityLabel` here: on selectable text (an AppKit control on the Mac) the label
+                // lookup recursed until the stack overflowed as soon as an accessibility client read it.
                 Text(Self.emphasisedHost(text)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel(text)
+                    .accessibilityIdentifier("detail.url")
             }
             if let url {
                 Button { openURL(url) } label: { Label("Open", systemImage: "arrow.up.right") }

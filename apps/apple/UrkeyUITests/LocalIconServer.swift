@@ -18,14 +18,15 @@ final class LocalIconServer: @unchecked Sendable {
     var requested: [String] { lock.withLock { paths } }
     var requestMethods: [String] { lock.withLock { methods } }
 
-    /// Waits until `path` was requested.
-    func waitForRequest(_ path: String, timeout: TimeInterval) -> Bool {
+    /// Waits until `path` was requested `times` times since the start.
+    func waitForRequest(_ path: String, times: Int = 1, timeout: TimeInterval) -> Bool {
+        func done() -> Bool { requested.count { $0 == path } >= times }
         let end = Date().addingTimeInterval(timeout)
         while Date() < end {
-            if requested.contains(path) { return true }
+            if done() { return true }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        return requested.contains(path)
+        return done()
     }
 
     init() throws {

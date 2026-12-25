@@ -85,7 +85,8 @@ extension VaultSessionProviding {
 
 extension VaultSession: VaultSessionProviding {
     public nonisolated func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? {
-        SSHAgentHost(core: core, policy: setup.policy, settings: setup.settings, namer: setup.namer, socket: setup.socket)
+        SSHAgentHost(core: core, policy: setup.policy, settings: setup.settings, namer: setup.namer,
+            applications: setup.applications, socket: setup.socket)
     }
 
     public nonisolated var data: any VaultData { core }

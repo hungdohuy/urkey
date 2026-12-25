@@ -44,8 +44,10 @@ final class LockSignal: @unchecked Sendable {
 /// Decides each SSH signature the app's agent is asked for (ADR 0023, design `ssh-confirm.md` §5):
 /// 1. a key set to "confirm each use: off" signs without asking;
 /// 2. a live grant for (key, program) signs without asking;
-/// 3. otherwise the prompt is shown; no answer within `timeout` is a deny;
-/// 4. after an allow, Touch ID is asked when the key requires it.
+/// 3. an application the user pre-approved for the key signs without asking (ADR 0028), unless the
+///    request is forwarded from another machine or the key requires Touch ID;
+/// 4. otherwise the prompt is shown; no answer within `timeout` is a deny;
+/// 5. after an allow, Touch ID is asked when the key requires it.
 /// Grants last five minutes, live in memory only and are cleared by `lock()`, which also denies
 /// every pending prompt. Prompts time out on the injected `clock`; grants age on `elapsed` (a
 /// monotonic reading), both replaceable in tests.
@@ -95,8 +97,14 @@ public actor SSHConfirmPolicy {
         let started = epoch
         let grant = request.program.map { Grant(fingerprint: request.fingerprint, program: $0) }
         if let grant, hasLiveGrant(grant) { return true }
+        let canPreApprove = request.allowsPreApproval && !key.requireTouchID
+        if canPreApprove, let application = request.application,
+            settings.approvedApplications().approves(application.identity, fingerprint: request.fingerprint)
+        { return true }
 
-        let answer = await prompt(request)
+        var shown = request
+        shown.offersApproval = canPreApprove
+        let answer = await prompt(shown)
         guard answer != .deny, epoch == started else { return false }
         if key.requireTouchID {
             let ok = await presence.verify(reason: "Allow “\(request.title)” to sign")
@@ -104,6 +112,10 @@ public actor SSHConfirmPolicy {
         }
         // "Allow for 5 minutes" needs a known program: without one it is a plain allow.
         if answer == .allowForFiveMinutes, let grant { addGrant(grant) }
+        // An approval that cannot be saved is a plain allow: the next use asks again.
+        if answer == .alwaysAllowApplication, canPreApprove, let application = request.application {
+            try? settings.updateApprovedApplications { $0.approve(application, fingerprint: request.fingerprint) }
+        }
         return true
     }
 
