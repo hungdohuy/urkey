@@ -224,7 +224,7 @@ Newest first. One short entry per session: what changed, where it stopped.
 - **2026-12-25 (f)** — Sign-in and recovery no longer tell whether an account exists (crypto §10, T-17). Before, a malformed account signature got
   `400` for a real account and `401` for an unknown one, and the signature check was skipped for unknown accounts. Now both signatures are read first
   and always verified (stand-in key). 14 new Worker tests; median difference on a local Worker 57 → 15 µs (login), 43 → 13 µs (recovery).
-  Committed, **not deployed**: the live API needs `scripts/deploy.sh api`.
+  Deployed to the live API the same day at the owner's request and checked there with an unknown account (malformed signature: `401` before, `400` after).
 - **2026-12-25 (e)** — Post-quantum proposal written at the owner's request: ADR 0029 and the suite 2 draft (hybrid Ed25519 + ML-DSA-65,
   256-bit Secret Key), backed by a throwaway prototype (Rust signs, `workerd` verifies). Not accepted, not built (O-30). Landing page: a section
   for one-time codes and a list of every feature.
