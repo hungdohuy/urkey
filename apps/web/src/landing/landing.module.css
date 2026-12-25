@@ -102,11 +102,19 @@
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .tiles li { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 112px; padding: 16px 8px; border: 1px solid rgb(255 255 255 / 0.22); border-radius: 16px; background: rgb(7 11 34 / 0.22); font-size: 15px; font-weight: 600; text-align: center; }
 
-.rows { margin-top: 24px !important; border-bottom: 1px solid var(--border); }
-.rows > div { display: grid; grid-template-columns: 220px 1fr; gap: 4px 16px; padding: 14px 0; border-top: 1px solid var(--border); }
-.rows dt { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.rows dt svg { flex: none; color: var(--accent); }
-.rows dd { color: var(--text-2); }
+.homesHead { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
+.homesArt { flex: none; width: 200px; height: auto; margin: -24px 0; }
+.homes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 40px !important; }
+.homes > li { padding: 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); }
+.homeTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--accent); }
+.status { padding: 4px 10px; border: 1px solid currentColor; border-radius: 999px; color: var(--text-1); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.homes h3 { margin-top: 20px; font-size: 20px; letter-spacing: -0.01em; }
+.homes p { margin-top: 8px; font-size: 16px; }
+.homes dl { margin-top: 20px; }
+.homes dl > div { padding: 10px 0; border-top: 1px solid var(--border); font-size: 15px; }
+.homes dt { color: var(--text-2); font-size: 13px; }
+.homes > .planned { border-style: dashed; background: none; }
+.planned .status { border-style: dashed; color: var(--text-2); }
 
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .facts > div { padding: 14px 24px; border-left: 2px solid var(--accent); }
@@ -159,7 +167,7 @@
   .artFirst > :first-child { order: 2; }
   .section h2, .startPanel > h2, .closing h2 { font-size: 30px; }
   .steps { grid-template-columns: minmax(0, 1fr); }
-  .all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .all, .homes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 639px) {
   .section { padding: 64px 0; }
@@ -175,9 +183,15 @@
   .viewServer { margin-left: 20px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .tiles li:last-child { grid-column: span 2; }
-  .rows > div { grid-template-columns: minmax(0, 1fr); }
   .h1 { font-size: clamp(27px, 8.6vw, 38px); }
   .all { grid-template-columns: minmax(0, 1fr); gap: 36px; margin-top: 32px; }
+  .homes { grid-template-columns: minmax(0, 1fr); margin-top: 32px !important; }
+  .homes > li { padding: 20px; }
+  .homes h3 { margin-top: 14px; }
+  .homes dl { margin-top: 14px; }
+  .homes dl > div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 8px 0; }
+  .homes dt { line-height: 1.6; }
+  .homesArt { display: none; }
   .codeRow { padding: 14px; }
   .codeRow .code { gap: 8px; font-size: 17px; }
   .facts { gap: 16px; }

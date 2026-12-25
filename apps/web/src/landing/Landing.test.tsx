@@ -46,6 +46,12 @@ describe("landing page (screens.md §3.1)", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Everything in UrKey today" })).toBeInTheDocument();
   });
 
+  it("offers four places for the vault and does not present the planned one as available", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const status = (name: string) => within(screen.getByRole("heading", { level: 3, name }).closest("li")!).getByText(/^(Available|By invitation|Planned)$/).textContent;
+    expect(["Hosted by UrKey", "Your Cloudflare account", "Docker", "This device"].map(status)).toEqual(["By invitation", "Available", "Available", "Planned"]);
+  });
+
   it("opens and closes the phone menu", () => {
     render(<Landing creation="setup_code" onStart={() => undefined} />);
     const toggle = screen.getByRole("button", { name: "Open menu" });

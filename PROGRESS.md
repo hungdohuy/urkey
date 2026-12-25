@@ -221,6 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (g)** — Landing page: "Choose where your vault lives" shows four options at the owner's request. This device / synced folder is
+  labelled "Planned" because ADR 0027 §1–§3 (O-28) is neither accepted nor built.
 - **2026-12-25 (f)** — Sign-in and recovery no longer tell whether an account exists (crypto §10, T-17). Before, a malformed account signature got
   `400` for a real account and `401` for an unknown one, and the signature check was skipped for unknown accounts. Now both signatures are read first
   and always verified (stand-in key). 14 new Worker tests; median difference on a local Worker 57 → 15 µs (login), 43 → 13 µs (recovery).

@@ -4,7 +4,7 @@
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import {
-  AppWindow, ArrowRight, Check, CloudOff, FileLock2, Fingerprint, Globe, HardDrive, Laptop, Menu, PanelTop, QrCode, Server, Smartphone, SquareTerminal, TextCursorInput, Waypoints, X,
+  ArrowRight, Check, Cloud, CloudCog, CloudOff, Container, Fingerprint, Globe, HardDrive, Laptop, Menu, PanelTop, QrCode, Smartphone, SquareTerminal, TextCursorInput, Waypoints, X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
@@ -22,6 +22,7 @@ const NAV = [
   ["Codes", "#codes"],
   ["Security", "#security"],
   ["Apps", "#apps"],
+  ["Hosting", "#hosting"],
   ["SSH", "#ssh"],
   ["Recovery", "#recovery"],
   ["Get started", "#start"],
@@ -258,11 +259,39 @@ const PLACES = [
   [CloudOff, "Works offline"],
 ] as const;
 
+/**
+ * Where a vault can live. The status must match the code: "This device" stays "Planned" until the
+ * local and synced-folder storage of ADR 0027 (V1.2) ships.
+ */
 const HOMES = [
-  [HardDrive, "Your devices", "An encrypted copy that opens and searches offline"],
-  [AppWindow, "Your Cloudflare account", "A small API that keeps encrypted records"],
-  [Server, "Your own server", "The same API and web app with Docker Compose"],
-  [FileLock2, "An export file", "Encrypted too, and restored into any UrKey vault"],
+  {
+    Icon: Cloud,
+    name: "Hosted by UrKey",
+    status: "By invitation",
+    text: "We run the server. You sign in and your devices stay in sync.",
+    rows: [["Run by", "UrKey"], ["You need", "An invitation with a setup code"], ["Works with", "Web, Mac, iPhone, terminal"]],
+  },
+  {
+    Icon: CloudCog,
+    name: "Your Cloudflare account",
+    status: "Available",
+    text: "Deploy the server and the web app to your own account with the included script.",
+    rows: [["Run by", "You, on Cloudflare"], ["You need", "A Cloudflare account and a domain"], ["Works with", "Web, Mac, iPhone, terminal"]],
+  },
+  {
+    Icon: Container,
+    name: "Docker",
+    status: "Available",
+    text: "Run the same server and web app on your own machine with Docker Compose.",
+    rows: [["Run by", "You, on your hardware"], ["You need", "Docker, and HTTPS to reach it from other devices"], ["Works with", "Web, Mac, iPhone, terminal"]],
+  },
+  {
+    Icon: HardDrive,
+    name: "This device",
+    status: "Planned",
+    text: "No server at all. Later, move the vault to a folder that iCloud Drive, Dropbox or another service keeps in sync.",
+    rows: [["Run by", "Nobody, it is a local vault"], ["You need", "Only the app"], ["Will work with", "Mac, iPhone, terminal"]],
+  },
 ] as const;
 
 const FACTS = [
@@ -382,23 +411,36 @@ export function Landing({ creation, onStart }: Props) {
           </div>
         </section>
 
-        <section className={s.section} aria-labelledby="data-title">
-          <div className={`${s.container} ${s.split}`}>
-            <div>
-              <h2 id="data-title">You choose where it lives</h2>
-              <p>Every copy is encrypted, wherever you keep it.</p>
-              <dl className={s.rows}>
-                {HOMES.map(([Icon, name, text]) => (
-                  <div key={name}>
-                    <dt>
-                      <Icon size={18} aria-hidden="true" /> {name}
-                    </dt>
-                    <dd>{text}</dd>
-                  </div>
-                ))}
-              </dl>
+        <section className={s.section} id="hosting" aria-labelledby="hosting-title">
+          <div className={s.container}>
+            <div className={s.homesHead}>
+              <div>
+                <h2 id="hosting-title">Choose where your vault lives</h2>
+                <p>Use our server or run your own. A vault with no server at all is planned. The encryption is the same everywhere, and whoever runs the server can't read your vault.</p>
+              </div>
+              <img className={s.homesArt} src={syncArt} width={384} height={384} alt="" loading="lazy" />
             </div>
-            <img className={s.art} src={syncArt} width={512} height={512} alt="" loading="lazy" />
+            <ul className={s.homes}>
+              {HOMES.map(({ Icon, name, status, text, rows }) => (
+                <li key={name} className={status === "Planned" ? s.planned : undefined}>
+                  <div className={s.homeTop}>
+                    <Icon size={28} aria-hidden="true" />
+                    <span className={s.status}>{status}</span>
+                  </div>
+                  <h3>{name}</h3>
+                  <p>{text}</p>
+                  <dl>
+                    {rows.map(([k, v]) => (
+                      <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <p className={s.small}>With a server, every device also keeps an encrypted copy that opens offline. To change servers, make an encrypted export and restore it into the new vault.</p>
           </div>
         </section>
 
