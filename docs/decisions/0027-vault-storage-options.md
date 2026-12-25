@@ -2,8 +2,8 @@
 
 - Status: **Proposed** (owner to accept). **§4 is built** (owner request "build it now",
   2026-11-29; stage S1): Worker, migration 0002, `urkey-admin`, self-host admin socket, and the
-  setup-code path in the web, macOS, iOS and CLI clients. §1–§3 and §5–§6 (folder and local
-  storage, moving) are not built. Supersedes nothing. Amends `docs/architecture/api.md`
+  setup-code path in the web, macOS, iOS and CLI clients. **"This device only" is built for the macOS app**
+  (§7, owner request, 2026-12-25). The synced folder (§3) and moving a vault (§5) are not built. Supersedes nothing. Amends `docs/architecture/api.md`
   (`POST /v1/accounts`, `GET /v1/health`) and the D1 schema (`invitations`), closes the accepted
   exception M-1 for outsiders (threat model T-17),
   and adds a sync transport (`docs/architecture/folder-sync.md`, draft).
@@ -163,6 +163,32 @@ Settings › Storage › "Move vault…" (macOS, iOS) and `urk vault move` (CLI)
 | Online guessing limits | server rate limits | none needed (no online login; offline guessing still needs the Secret Key) | — |
 | Lost or rolled-back data | detected in part (`sync.md` §7) | detected in part (same checks); whole files can vanish unnoticed, like T-28 | lost with the device unless exported |
 | Security events on other devices | from the server | derived from keyset changes (`reason`) | — |
+
+### 7. "This device only" as built on the Mac (2026-12-25, owner request)
+Built in the shared core and in the macOS app. The CLI and the iOS app do not offer it yet.
+
+- **Setup.** Welcome › "Keep it on this Mac only" asks for a master password and nothing else: no email, no server.
+  The keys are made exactly as for a server account (crypto §7.1), and the same Emergency Kit is shown.
+- **No network.** A device-only vault never contacts an UrKey server. The operations that only make sense with one
+  (sync, devices, re-registering, the step-up requests) are refused or do nothing. Fetching a site's icon (ADR 0026) is unchanged.
+- **The core settles its own edits.** There is no server to accept an edit, so the core moves each one from the outbox
+  into the records at once, with the same revision rules (`sync_core::settle_local`, the "none" transport of §2). It refuses
+  server pages and never hands out a push request.
+- **Recovery.** The recovery envelope, which a server would keep, is stored in the profile file. It is ciphertext under the
+  256-bit Recovery Key. "Forgot your password?" opens it on the Mac, keeps every item, and makes a new password, Secret Key
+  and Recovery Key.
+- **Key changes** (password, Secret Key, Recovery Key) are applied on the Mac. A new Secret Key lives in the Keychain and its
+  envelope in a file, and the two cannot be written in one step. So the new envelope is saved **next to** the old one first,
+  then the Secret Key, then the old envelope is dropped. After a crash, unlocking tries both, so one always opens.
+- **No vault-key change.** It exists to cut off a removed device (R-DEV-3), and there is none. Re-encrypting the only copy
+  would add risk for no gain.
+- **Never delete the only copy by accident.** "Sign out" becomes "Delete this vault", which has to be typed. "Forgot your
+  password?" no longer removes anything. If the saved vault cannot be read, create, sign-in and recovery refuse to start
+  instead of replacing its files (this also protects server accounts).
+- **Older apps.** The profile of a device-only vault has version 2, so an app that does not know the option refuses it.
+- **Backup.** The app asks for an encrypted export (ADR 0017) once there is something to lose, and again when the vault has
+  changed and the last export is 30 days old (R-STO-14).
+- **Moving** (§5) is not built. Until then: export, then restore the export into the other vault.
 
 ## Alternatives considered
 - **Direct Dropbox / Google Drive / OneDrive APIs** (OAuth): would also serve the web app, but needs

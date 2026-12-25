@@ -10,10 +10,15 @@ public actor VaultSession {
     /// The sync loop (design §4.6). Use `sync()` rather than this directly.
     nonisolated let syncEngine: SyncEngine
     let environment: UrkeyEnvironment
+    /// The vault lives on this device only (ADR 0027 §7); fixed for the life of the session.
+    public nonisolated let isDeviceOnly: Bool
+    /// Device-only: when the last export was made and what it contained, until it is saved.
+    var lastExport: (at: Int64, seq: UInt64)?
 
     init(profile: Profile, environment: UrkeyEnvironment, core: CoreActor, session: SessionManager) {
         self.profile = profile
         self.environment = environment
+        self.isDeviceOnly = profile.isDeviceOnly
         self.core = core
         self.session = session
         self.syncEngine = SyncEngine(core: core, session: session, deviceId: profile.deviceId)
@@ -29,14 +34,13 @@ public actor VaultSession {
     static func assemble(profile: Profile, environment: UrkeyEnvironment) async throws -> VaultSession {
         let core = CoreActor(deviceId: profile.deviceId, store: environment.vault)
         try await core.load(account: try profile.accountJSON())
+        if let keys = profile.currentKeys { try await core.setLocal(recoveryEnv: keys.recoveryEnv) }
         // A keyset change from another device is waiting: keep the saved state untouched until the
         // user unlocks onto the new vault key (design §4.7).
         if profile.pendingAccount != nil { await core.suspendPersistence() }
-        let manager = SessionManager(
-            api: environment.api(origin: profile.apiOrigin), accountId: profile.accountId,
-            deviceId: profile.deviceId,
-            signer: DeviceSigner(store: environment.secrets, deviceId: profile.deviceId), now: environment.now)
-        return VaultSession(profile: profile, environment: environment, core: core, session: manager)
+        return VaultSession(
+            profile: profile, environment: environment, core: core,
+            session: makeManager(profile: profile, environment: environment))
     }
 
     public var isUnlocked: Bool { get async { await core.isUnlocked } }
@@ -74,6 +78,10 @@ public actor VaultSession {
         guard !profile.needsSecretKey,
             let secretKey = try environment.secrets.read(.accountSecretKey(accountId: profile.accountId))
         else { throw UrkeyError.secretKeyMissing }
+        if isDeviceOnly {
+            try await unlockDeviceOnly(password: password, secretKey: secretKey)
+            return await resealAfterPasswordUnlock()
+        }
         // A freshly created account whose first account fetch was offline has no cached state yet.
         if profile.account == nil { try await refreshAccount() }
         if let pending = profile.pendingAccount, let old = profile.account {
@@ -116,6 +124,7 @@ public actor VaultSession {
 
     /// Fetches the account state (`GET /v1/account`) and caches it in the core and the profile.
     public func refreshAccount() async throws {
+        try requireServer()
         let account = try await Self.fetchAccount(session)
         try await core.setAccount(try account.jsonText())
         profile.account = account
@@ -135,7 +144,7 @@ public actor VaultSession {
     /// Signs out of this Mac: ends the session on the server (best effort), then removes the
     /// Secret Key, the device key and every local file (design §4.8).
     public func signOut() async throws {
-        await session.logout()
+        if !isDeviceOnly { await session.logout() }
         try await removeLocalAccount()
     }
 

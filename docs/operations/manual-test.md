@@ -136,6 +136,10 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       Pick one macOS already uses: Settings says it is taken. Set it back to Off.
 - [ ] "Open UrKey at login": turn it on, log out and in, UrKey starts (in an ad-hoc build the switch may refuse, then a
       message appears; with a signed build it must work). Turn it off again.
+- [ ] **A vault on this Mac only** (ADR 0027 §7; test data, and only when no other vault is on this Mac): Welcome › "No server? Keep it on
+      this Mac only". Turn Wi-Fi off, create it, add two items, save a copy from the reminder. Quit and reopen, unlock. Lock, "Forgot your
+      password?", use the Recovery Key: both items are still there, and the old password no longer opens the vault. Settings › Security ›
+      Delete this vault…: it needs DELETE typed. Create a new one and restore the copy with the password and Secret Key it was made with.
 
 ## 8. iPhone and iPad app (V1.1; covers R-IOS-1/2/3/4/6 evidence, O-23)
 

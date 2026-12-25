@@ -264,8 +264,8 @@ const PLACES = [
 ] as const;
 
 /**
- * Where a vault can live. The status must match the code: "This device" stays "Planned" until the
- * local and synced-folder storage of ADR 0027 (V1.2) ships.
+ * Where a vault can live. This must match the code: "This device" is in the Mac app only (ADR 0027 §7),
+ * and the synced folder (§3) is not built.
  */
 const HOMES = [
   {
@@ -292,9 +292,9 @@ const HOMES = [
   {
     Icon: HardDrive,
     name: "This device",
-    status: "Planned",
-    text: "No server at all. Later, move the vault to a folder that iCloud Drive, Dropbox or another service keeps in sync.",
-    rows: [["Run by", "Nobody, it is a local vault"], ["You need", "Only the app"], ["Will work with", "Mac, iPhone, terminal"]],
+    status: "Available",
+    text: "No server, no account, no email. Your Mac has the only copy, so save encrypted copies elsewhere. Sync through iCloud Drive or Dropbox is planned.",
+    rows: [["Run by", "Nobody, it is a local vault"], ["You need", "The Mac app, built from source for now"], ["Works with", "Mac"]],
   },
 ] as const;
 
@@ -530,13 +530,13 @@ export function Landing({ creation, onStart }: Props) {
             <div className={s.homesHead}>
               <div>
                 <h2 id="hosting-title">Choose where your vault lives</h2>
-                <p>Use our server or run your own. A vault with no server at all is planned. The encryption is the same everywhere, and whoever runs the server can't read your vault.</p>
+                <p>Use our server, run your own, or use no server at all. The encryption is the same everywhere, and whoever runs the server can't read your vault.</p>
               </div>
               <img className={s.homesArt} src={syncArt} width={384} height={384} alt="" loading="lazy" />
             </div>
             <ul className={s.homes}>
               {HOMES.map(({ Icon, name, status, text, rows }) => (
-                <li key={name} className={status === "Planned" ? s.planned : undefined}>
+                <li key={name}>
                   <div className={s.homeTop}>
                     <Icon size={28} aria-hidden="true" />
                     <span className={s.status}>{status}</span>

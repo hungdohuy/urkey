@@ -17,7 +17,13 @@ private let outputDirectory = ProcessInfo.processInfo.environment["URKEY_SCREENS
 private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     let stubData: any VaultData
     private let onlyDevice: Bool
-    init(data: any VaultData = StubData(), onlyDevice: Bool = false) { stubData = data; self.onlyDevice = onlyDevice }
+    let isDeviceOnly: Bool
+    init(data: any VaultData = StubData(), onlyDevice: Bool = false, isDeviceOnly: Bool = false) {
+        stubData = data
+        self.onlyDevice = onlyDevice
+        self.isDeviceOnly = isDeviceOnly
+    }
+    func backupAdvice() async -> BackupAdvice { isDeviceOnly ? .neverBackedUp : .none }
     var data: any VaultData { stubData }
     var profile: Profile { get async { Profile(accountId: "A", email: "alice@example.test", deviceId: "D", deviceName: "Mac", apiOrigin: "http://localhost:8787") } }
     var isUnlocked: Bool { get async { false } }
@@ -166,7 +172,11 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
     host.cacheDisplay(in: host.bounds, to: rep)
     guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
-    try png.write(to: directory.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png"))
+    let file = "\(name)-\(dark ? "dark" : "light").png"
+    try png.write(to: directory.appendingPathComponent(file))
+    // `scripts/apple.sh shots` takes the images from the test result: macOS does not let another
+    // program read this app's container.
+    Attachment.record(png, named: file)
 }
 
 @Test(.enabled(if: outputDirectory != nil, "set URKEY_SCREENSHOT_DIR"))
@@ -300,6 +310,28 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(ItemListView(vault: vault, selection: .constant(nil), initialQuery: "zzq").environment(vaultApp), named: "24-no-results", appearance: appearance, size: NSSize(width: 360, height: 520), into: directory)
         try? await vault.search("")
     }
+    // A vault on this Mac only (ADR 0027 §7): setup, recovery, the backup reminder, settings and deletion.
+    let hereApp = AppModel(
+        accounts: LiveAccounts(environment: environment),
+        clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    let createHere = OnboardingModel(app: app, deviceName: "Alice's MacBook")
+    createHere.go(to: .createDeviceOnly)
+    let hereKit = KitModel(
+        app: hereApp, session: StubSession(isDeviceOnly: true),
+        kit: EmergencyKit(secretKeyText: "UK1-000G40-R40M3-0E209-185GR-38E1W6", recoveryKeyText: "UKR1-000G-40R4-0M30-E209-185G-R38E-1W81-24GK-2GAH-C5RR-34D1-P70X-3RFG2"))
+    await hereApp.completeSignIn(session: StubSession(isDeviceOnly: true))
+    let hereVault = try #require(hereApp.vault)
+    let hereLock = LockModel(app: hereApp)
+    hereLock.beginDeviceRecovery()
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        try render(WelcomeView(model: createHere), named: "37-this-mac-create", appearance: appearance, into: directory)
+        try render(EmergencyKitView(model: hereKit), named: "38-this-mac-kit", appearance: appearance, into: directory)
+        try render(LockView(model: hereLock), named: "39-this-mac-recovery", appearance: appearance, into: directory)
+        try render(ItemListView(vault: hereVault, selection: .constant(nil)).safeAreaInset(edge: .top, spacing: 0) { BackupReminder() }.environment(hereApp), named: "40-this-mac-vault", appearance: appearance, size: NSSize(width: 360, height: 520), into: directory)
+        try render(SecurityTab().environment(hereApp), named: "41-this-mac-security", appearance: appearance, size: NSSize(width: 560, height: 760), into: directory)
+        try render(DeleteVaultSheet { _ in }, named: "42-this-mac-delete", appearance: appearance, size: NSSize(width: 460, height: 320), into: directory)
+        try render(AboutTab().environment(hereApp), named: "43-this-mac-about", appearance: appearance, size: NSSize(width: 560, height: 420), into: directory)
+    }
     // More states with a picture (brand.md §5): offline / update popovers, all clear, throttled lock, select an item,
     // an empty type category, a single device, the empty menu bar, no security events.
     let loginsApp = AppModel(
@@ -330,7 +362,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: emptyMenuBar, actions: MenuBarActions()).environment(emptyApp), named: "32-menubar-empty", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 6 + 4 + 4 + 18 + 8)
-    Issue.record("screens written to \(directory.path)", severity: .warning)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 6 + 4 + 4 + 18 + 8 + 14)
 }
 #endif

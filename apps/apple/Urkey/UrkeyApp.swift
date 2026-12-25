@@ -77,7 +77,7 @@ struct VaultCommands: Commands {
             Divider()
             Button("Sync Now") { Task { await app.syncNow() } }
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(!unlocked)
+                .disabled(!unlocked || app.isDeviceOnly)
             Divider()
             Button("Lock") { app.lock() }
                 .keyboardShortcut("l", modifiers: .command)

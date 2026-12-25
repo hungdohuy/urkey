@@ -35,7 +35,7 @@ use sync_core::vault_core::search;
 use sync_core::vault_core::totp::{self, Totp};
 use sync_core::vault_core::wire::{
     AccountState, ChangesResponse, DeviceInfo, PreloginResponse, PushRequest, PushResponse,
-    SignedRequest,
+    RecoveryKeyPayload, SignedRequest,
 };
 use sync_core::vault_core::{VaultError, export, ssh};
 use sync_core::{PullOutcome, Resolution, RotationSnapshot, SyncState, Write};
@@ -105,8 +105,9 @@ pub fn display_site(url_or_host: &str) -> String {
 
 enum PendingChange {
     Unlock(UnlockKeysChange),
-    /// The new Recovery Key was shown once; nothing to keep after the server accepts.
-    Recovery,
+    /// The new Recovery Key was shown once; only its public half and envelope (ciphertext) are
+    /// kept, for a vault without a server.
+    Recovery(RecoveryKeyPayload),
     Rekey(Rotation),
     Recover(RecoverySetup),
 }
@@ -172,7 +173,18 @@ pub struct Core {
     device_id: String,
     pending: Option<PendingChange>,
     rotation: Option<RotationSnapshot>,
+    /// Set for a vault without a server ("this device only", ADR 0027 §7).
+    local: Option<LocalVault>,
 }
+
+/// What a vault without a server keeps besides the account state. Ciphertext only.
+struct LocalVault {
+    /// The recovery envelope, which a server would otherwise hold.
+    recovery_env: B64,
+}
+
+/// The error of every operation that needs a server, on a vault that has none.
+const NO_SERVER: &str = "invalid: this vault has no server";
 
 impl Core {
     /// `device_id` is this device's base64url id (stored by the app).
@@ -186,6 +198,7 @@ impl Core {
             device_id: device_id.to_owned(),
             pending: None,
             rotation: None,
+            local: None,
         }
     }
 
@@ -205,6 +218,143 @@ impl Core {
             from_json(json)?
         };
         Ok(())
+    }
+
+    // ---------------------------------------------------------------- this device only (ADR 0027 §7)
+
+    /// Marks this vault as "this device only" and sets its recovery envelope (base64url). From
+    /// then on every edit is settled at once, and nothing can be exchanged with a server.
+    pub fn set_local(&mut self, recovery_env: &str) -> Result<()> {
+        self.local = Some(LocalVault {
+            recovery_env: B64(bytes(recovery_env)?),
+        });
+        Ok(())
+    }
+
+    /// Settles pending edits of a device-only vault; does nothing for a vault on a server.
+    fn settle(&mut self) -> Result<()> {
+        if self.local.is_some() {
+            let vault = session_vault(&self.session)?;
+            sync_core::settle_local(&mut self.sync, vault).map_err(verr)?;
+        }
+        Ok(())
+    }
+
+    fn needs_server(&self) -> Result<()> {
+        match self.local {
+            Some(_) => Err(err(NO_SERVER)),
+            None => Ok(()),
+        }
+    }
+
+    /// Creates a vault that lives on this device only: the same keys and Emergency Kit as
+    /// [`Core::create_account`], no email and nothing to send. Returns
+    /// `{account, recovery_env, account_id, secret_key, secret_key_text, recovery_key_text}`.
+    pub fn create_local_vault(
+        &mut self,
+        password: String,
+        device_json: &str,
+        fast_kdf: bool,
+    ) -> Result<String> {
+        let new = new_account("", password, device_json, fast_kdf)?;
+        let p = &new.payload;
+        let state = AccountState {
+            account_id: p.account_id.clone(),
+            email: String::new(),
+            kdf_salt: p.kdf_salt.clone(),
+            kdf_params: p.kdf_params.clone(),
+            auth_pk: p.auth_pk.clone(),
+            rauth_pk: p.rauth_pk.clone(),
+            unlock_env: p.unlock_env.clone(),
+            vmk_id: p.vmk_id.clone(),
+            keyset_version: 1,
+            vault_seq: 0,
+            min_client_version: "0.0.0".to_owned(),
+        };
+        let out = json!({
+            "account": state,
+            "recovery_env": p.recovery_env,
+            "account_id": p.account_id,
+            "secret_key": b64::encode(new.secret_key.expose_secret()),
+            "secret_key_text": encoding::format_account_secret_key(&new.secret_key).as_str(),
+            "recovery_key_text": encoding::format_recovery_key(&new.recovery_key).as_str(),
+        });
+        let out = to_json(&out)?;
+        self.local = Some(LocalVault {
+            recovery_env: new.payload.recovery_env,
+        });
+        self.account = Some(state);
+        self.sync = SyncState::default();
+        self.secret_key = Some(new.secret_key);
+        self.session = Some(Session::Full(Unlocked {
+            vault: new.vault,
+            auth: new.auth,
+        }));
+        Ok(out)
+    }
+
+    /// Opens a device-only vault's own recovery envelope with the Recovery Key. Next:
+    /// `prepare_recovery_setup`, [`Core::local_change`], `commit_change`.
+    pub fn open_local_recovery(&mut self, recovery_key_text: String) -> Result<()> {
+        let recovery_key_text = Zeroizing::new(recovery_key_text);
+        let local = self
+            .local
+            .as_ref()
+            .ok_or_else(|| err("invalid: this vault is on a server"))?;
+        let account = self
+            .account
+            .as_ref()
+            .ok_or_else(|| err("invalid: no account"))?;
+        let rk = encoding::parse_recovery_key(&recovery_key_text)
+            .map_err(|_| err("invalid: recovery key"))?;
+        let vault = account::open_recovery(
+            self.account_id()?,
+            VmkId::from_slice(&account.vmk_id.0).map_err(|_| err("invalid: vmk id"))?,
+            &local.recovery_env.0,
+            &rk,
+        )
+        .map_err(verr)?;
+        self.recovery_vault = Some(vault);
+        Ok(())
+    }
+
+    /// The state a prepared key change leads to, `{account, recovery_env}`, for a device-only
+    /// vault. Changes nothing: the app stores it first, then calls `commit_change` with it.
+    pub fn local_change(&self) -> Result<String> {
+        let local = self
+            .local
+            .as_ref()
+            .ok_or_else(|| err("invalid: this vault is on a server"))?;
+        let mut state = self
+            .account
+            .clone()
+            .ok_or_else(|| err("invalid: no account"))?;
+        let recovery_env = match &self.pending {
+            Some(PendingChange::Unlock(c)) => {
+                state.kdf_salt = c.payload.kdf_salt.clone();
+                state.kdf_params = c.payload.kdf_params.clone();
+                state.auth_pk = c.payload.auth_pk.clone();
+                state.unlock_env = c.payload.unlock_env.clone();
+                &local.recovery_env
+            }
+            Some(PendingChange::Recovery(p)) => {
+                state.rauth_pk = p.rauth_pk.clone();
+                &p.recovery_env
+            }
+            Some(PendingChange::Recover(s)) => {
+                state.kdf_salt = s.payload.kdf_salt.clone();
+                state.kdf_params = s.payload.kdf_params.clone();
+                state.auth_pk = s.payload.auth_pk.clone();
+                state.unlock_env = s.payload.unlock_env.clone();
+                state.rauth_pk = s.payload.rauth_pk.clone();
+                &s.payload.recovery_env
+            }
+            Some(PendingChange::Rekey(_)) | None => {
+                return Err(err("invalid: nothing to commit"));
+            }
+        };
+        state.keyset_version += 1;
+        to_json(&json!({ "account": state, "recovery_env": recovery_env }))
     }
 
     /// Exports sync state for IndexedDB.
@@ -267,22 +417,14 @@ impl Core {
         device_json: &str,
         fast_kdf: bool,
     ) -> Result<String> {
-        let password_z = Zeroizing::new(password);
-        let password: &str = &password_z;
-        let device: DeviceInfo = from_json(device_json)?;
-        let params = if fast_kdf {
-            KdfParams::new(KdfParams::MIN_M_KIB, KdfParams::MIN_T, 1)
-                .map_err(|_| err("invalid: params"))?
-        } else {
-            KdfParams::DEFAULT
-        };
+        self.needs_server()?;
         let NewAccount {
             payload,
             secret_key,
             recovery_key,
             vault,
             auth,
-        } = account::create_account(email, password, &device, params).map_err(verr)?;
+        } = new_account(email, password, device_json, fast_kdf)?;
         let payload_bytes = serde_json::to_vec(&payload).map_err(|_| err("invalid: payload"))?;
         let message = sign::create_message(&vault.account_id, &sign::sha256(&payload_bytes));
         let request = SignedRequest {
@@ -485,6 +627,7 @@ impl Core {
 
     /// Applies one page of `GET /v1/sync/changes`. Returns `{outcome, …report}`.
     pub fn apply_changes(&mut self, json_text: &str) -> Result<String> {
+        self.needs_server()?;
         let resp: ChangesResponse = from_json(json_text)?;
         let vault = session_vault(&self.session)?;
         match sync_core::apply_changes(&mut self.sync, vault, &resp).map_err(verr)? {
@@ -503,6 +646,9 @@ impl Core {
 
     /// Prepares the next push request, or an empty string if there is nothing to send.
     pub fn prepare_push(&mut self) -> Result<String> {
+        if self.local.is_some() {
+            return Ok(String::new()); // no server: edits are settled here, never handed out
+        }
         match sync_core::prepare_push(&mut self.sync, sync_core::MAX_PUSH) {
             Some(req) => to_json(&req),
             None => Ok(String::new()),
@@ -510,6 +656,7 @@ impl Core {
     }
 
     pub fn apply_push(&mut self, request_json: &str, response_json: &str) -> Result<String> {
+        self.needs_server()?;
         let req: PushRequest = from_json(request_json)?;
         let resp: PushResponse = from_json(response_json)?;
         let vault = session_vault(&self.session)?;
@@ -519,13 +666,17 @@ impl Core {
         )
     }
 
+    /// Does nothing for a device-only vault: its records are the only copy.
     pub fn begin_resync(&mut self) {
-        sync_core::begin_resync(&mut self.sync);
+        if self.local.is_none() {
+            sync_core::begin_resync(&mut self.sync);
+        }
     }
 
     /// Starts handling a vault-key rotation made elsewhere: snapshot pending edits with the old
     /// key. Next: `set_account(new)`, `unlock(...)`, pull all pages, `finish_rotation()`.
     pub fn begin_rotation(&mut self) -> Result<()> {
+        self.needs_server()?;
         let vault = session_vault(&self.session)?;
         self.rotation = Some(sync_core::begin_rotation(&mut self.sync, vault).map_err(verr)?);
         Ok(())
@@ -774,6 +925,7 @@ impl Core {
             }
             sync_core::write(&mut self.sync, vault, Write::Update(item_id, &item)).map_err(verr)?
         };
+        self.settle()?;
         Ok(b64::encode(out.item_id.as_bytes()))
     }
 
@@ -781,7 +933,7 @@ impl Core {
         let item_id = ItemId::from_slice(&bytes(id)?).map_err(|_| err("invalid: id"))?;
         let vault = session_vault(&self.session)?;
         sync_core::write(&mut self.sync, vault, Write::Delete(item_id)).map_err(verr)?;
-        Ok(())
+        self.settle()
     }
 
     /// Restores a deleted item (undo): writes the previous content as a new revision.
@@ -837,6 +989,7 @@ impl Core {
             item.updated_by = self.device_id.clone();
             sync_core::write(&mut self.sync, vault, Write::Create(&item)).map_err(verr)?;
         }
+        self.settle()?;
         Ok(items.len() as u32)
     }
 
@@ -950,7 +1103,7 @@ impl Core {
         };
         let vault = session_vault(&self.session)?;
         sync_core::resolve(&mut self.sync, vault, id, choice).map_err(verr)?;
-        Ok(())
+        self.settle()
     }
 
     pub fn events(&self) -> Result<String> {
@@ -969,7 +1122,9 @@ impl Core {
     /// (sync.md §7.1): forgets the highest sequence seen and starts a full resync. This device's
     /// own newer content is offered again once the pull is done. Next: run a normal sync.
     pub fn accept_server_rollback(&mut self) {
-        sync_core::accept_server_rollback(&mut self.sync);
+        if self.local.is_none() {
+            sync_core::accept_server_rollback(&mut self.sync);
+        }
     }
 
     // ---------------------------------------------------------------- step-up key changes
@@ -983,6 +1138,7 @@ impl Core {
         challenge_id: &str,
         nonce: &str,
     ) -> Result<String> {
+        self.needs_server()?;
         let unlocked = session_full(&self.session)?;
         let payload: Value = from_json(payload_json)?;
         let new_auth = match &self.pending {
@@ -1041,14 +1197,14 @@ impl Core {
         session_full(&self.session)?;
         let change = account::replace_recovery_key(self.vault()?).map_err(verr)?;
         let out = json!({ "payload": change.payload, "recovery_key_text": encoding::format_recovery_key(&change.recovery_key).as_str() });
-        self.pending = Some(PendingChange::Recovery);
-        drop(change);
+        self.pending = Some(PendingChange::Recovery(change.payload));
         to_json(&out)
     }
 
     /// Prepares a vault-key rotation (R-DEV-3) over every item this device has. Returns
     /// `{payload, recovery_key_text}`. Sync first so `expected_vault_seq` is current.
     pub fn prepare_rekey(&mut self, password: String, expected_vault_seq: u64) -> Result<String> {
+        self.needs_server()?;
         let password_z = Zeroizing::new(password);
         let password: &str = &password_z;
         session_full(&self.session)?;
@@ -1090,6 +1246,7 @@ impl Core {
     /// caller wraps them for local storage and then wipes them.
     pub fn commit_change(&mut self, account_json: &str) -> Result<Vec<u8>> {
         let state: AccountState = from_json(account_json)?;
+        let local = self.local.is_some();
         let pending = self
             .pending
             .take()
@@ -1105,7 +1262,11 @@ impl Core {
                     u.auth = c.new_auth;
                 }
             }
-            PendingChange::Recovery => {}
+            PendingChange::Recovery(p) => {
+                if let Some(l) = self.local.as_mut() {
+                    l.recovery_env = p.recovery_env;
+                }
+            }
             PendingChange::Rekey(r) => {
                 match self.session.as_mut() {
                     Some(Session::Full(u)) => u.vault = r.vault,
@@ -1126,7 +1287,13 @@ impl Core {
                     auth: s.auth,
                 }));
                 self.secret_key = Some(s.secret_key);
-                sync_core::begin_resync(&mut self.sync);
+                if let Some(l) = self.local.as_mut() {
+                    l.recovery_env = s.payload.recovery_env;
+                }
+                // Without a server the records are the only copy: nothing would bring them back.
+                if !local {
+                    sync_core::begin_resync(&mut self.sync);
+                }
             }
         }
         self.account = Some(state);
@@ -1246,6 +1413,24 @@ impl Core {
         self.pending = Some(PendingChange::Recover(setup));
         to_json(&out)
     }
+}
+
+/// Makes the keys of a new account (crypto §7.1), for a server or for this device only.
+fn new_account(
+    email: &str,
+    password: String,
+    device_json: &str,
+    fast_kdf: bool,
+) -> Result<NewAccount> {
+    let password = Zeroizing::new(password);
+    let device: DeviceInfo = from_json(device_json)?;
+    let params = if fast_kdf {
+        KdfParams::new(KdfParams::MIN_M_KIB, KdfParams::MIN_T, 1)
+            .map_err(|_| err("invalid: params"))?
+    } else {
+        KdfParams::DEFAULT
+    };
+    account::create_account(email, &password, &device, params).map_err(verr)
 }
 
 // Secret-holding types: fail the build if one gains `Debug` (O-2).
@@ -1378,6 +1563,164 @@ mod tests {
     #[test]
     fn reports_package_version() {
         assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
+    }
+
+    // ---------------------------------------------------------------- this device only
+
+    const LOCAL_PW: &str = "test-only password";
+    const STAMP: &str = "2026-12-25T10:00:00Z";
+
+    /// A device-only vault with two items, and what the app would have stored for it.
+    fn local_vault() -> (Core, Value) {
+        let mut core = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        let made: Value = serde_json::from_str(
+            &core
+                .create_local_vault(LOCAL_PW.into(), DEVICE, true)
+                .unwrap(),
+        )
+        .unwrap();
+        for title in ["One", "Two"] {
+            core.save_item("", &login(title, "u", &[]), STAMP).unwrap();
+        }
+        (core, made)
+    }
+
+    /// Opens it again as after a restart: from the stored state only.
+    fn reopen(core: &Core, account: &Value, recovery_env: &Value) -> Core {
+        let mut again = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        again.set_account(&account.to_string()).unwrap();
+        again.load_sync(&core.export_sync().unwrap()).unwrap();
+        again.set_local(recovery_env.as_str().unwrap()).unwrap();
+        again
+    }
+
+    fn titles(core: &Core) -> Vec<String> {
+        let list: Vec<Value> = serde_json::from_str(&core.list_items().unwrap()).unwrap();
+        let mut t: Vec<String> = list
+            .iter()
+            .map(|i| i["title"].as_str().unwrap().to_owned())
+            .collect();
+        t.sort();
+        t
+    }
+
+    fn secret_key_of(v: &Value) -> Vec<u8> {
+        Core::parse_secret_key(v["secret_key_text"].as_str().unwrap().into()).unwrap()
+    }
+
+    #[test]
+    fn a_local_vault_settles_every_edit_and_survives_a_restart() {
+        let (mut core, made) = local_vault();
+        assert_eq!(made["account"]["email"], "");
+        let list: Vec<Value> = serde_json::from_str(&core.list_items().unwrap()).unwrap();
+        assert!(list.iter().all(|i| i["pending"] == false));
+        let id = list[0]["id"].as_str().unwrap().to_owned();
+        for n in 0..3 {
+            core.save_item(&id, &login(&format!("Edit {n}"), "u", &[]), STAMP)
+                .unwrap();
+        }
+        core.delete_item(list[1]["id"].as_str().unwrap()).unwrap();
+        let status: Value = serde_json::from_str(&core.status().unwrap()).unwrap();
+        assert_eq!((&status["pending"], core.cursor()), (&json!(0), 6));
+
+        let mut again = reopen(&core, &made["account"], &made["recovery_env"]);
+        assert_eq!(
+            again.unlock("wrong password".into(), secret_key_of(&made)),
+            Err(err("decrypt"))
+        );
+        again.unlock(LOCAL_PW.into(), secret_key_of(&made)).unwrap();
+        assert_eq!(titles(&again), ["Edit 2"]);
+    }
+
+    #[test]
+    fn a_local_vault_exchanges_nothing_with_a_server() {
+        let (mut core, _) = local_vault();
+        let refused = Err(err(NO_SERVER));
+        assert_eq!(core.prepare_push().unwrap(), "");
+        assert_eq!(core.apply_changes("{}").map(|_| ()), refused);
+        assert_eq!(core.apply_push("{}", "{}").map(|_| ()), refused);
+        assert_eq!(core.begin_rotation(), refused);
+        assert_eq!(core.stepup_request("x", "{}", "", "").map(|_| ()), refused);
+        assert_eq!(core.prepare_rekey(LOCAL_PW.into(), 0).map(|_| ()), refused);
+        // These would drop the records and wait for a server to send them again.
+        core.begin_resync();
+        core.accept_server_rollback();
+        assert_eq!(titles(&core), ["One", "Two"]);
+    }
+
+    #[test]
+    fn key_changes_of_a_local_vault_keep_the_items() {
+        let (mut core, made) = local_vault();
+        // Secret Key: the old one stops working with the new state, the new one opens it.
+        let rotated: Value =
+            serde_json::from_str(&core.prepare_secret_key_rotation(LOCAL_PW.into()).unwrap())
+                .unwrap();
+        let next: Value = serde_json::from_str(&core.local_change().unwrap()).unwrap();
+        assert_eq!(next["recovery_env"], made["recovery_env"]);
+        assert_eq!(next["account"]["keyset_version"], 2);
+        assert_eq!(
+            core.commit_change(&next["account"].to_string()).unwrap(),
+            secret_key_of(&rotated)
+        );
+        let mut again = reopen(&core, &next["account"], &next["recovery_env"]);
+        assert!(again.unlock(LOCAL_PW.into(), secret_key_of(&made)).is_err());
+        again
+            .unlock(LOCAL_PW.into(), secret_key_of(&rotated))
+            .unwrap();
+        assert_eq!(titles(&again), ["One", "Two"]);
+
+        // Recovery Key: only the new one opens the new envelope.
+        let new: Value = serde_json::from_str(&again.prepare_recovery_key().unwrap()).unwrap();
+        let next: Value = serde_json::from_str(&again.local_change().unwrap()).unwrap();
+        again.commit_change(&next["account"].to_string()).unwrap();
+        let text = |v: &Value| v["recovery_key_text"].as_str().unwrap().to_owned();
+        assert_eq!(again.open_local_recovery(text(&made)), Err(err("decrypt")));
+        again.open_local_recovery(text(&new)).unwrap();
+    }
+
+    #[test]
+    fn a_local_vault_is_recovered_with_all_its_items() {
+        let (core, made) = local_vault();
+        let mut lost = reopen(&core, &made["account"], &made["recovery_env"]);
+        lost.open_local_recovery(made["recovery_key_text"].as_str().unwrap().into())
+            .unwrap();
+        let kit: Value = serde_json::from_str(
+            &lost
+                .prepare_recovery_setup("a new test password".into())
+                .unwrap(),
+        )
+        .unwrap();
+        let next: Value = serde_json::from_str(&lost.local_change().unwrap()).unwrap();
+        lost.commit_change(&next["account"].to_string()).unwrap();
+        assert_eq!(titles(&lost), ["One", "Two"]);
+
+        let mut again = reopen(&lost, &next["account"], &next["recovery_env"]);
+        assert!(again.unlock(LOCAL_PW.into(), secret_key_of(&made)).is_err());
+        again
+            .unlock("a new test password".into(), secret_key_of(&kit))
+            .unwrap();
+        assert_eq!(titles(&again), ["One", "Two"]);
+        again
+            .open_local_recovery(kit["recovery_key_text"].as_str().unwrap().into())
+            .unwrap();
+    }
+
+    #[test]
+    fn a_local_export_restores_into_another_local_vault() {
+        let (core, made) = local_vault();
+        let file = core.export_vault(0).unwrap();
+        let mut other = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        other
+            .create_local_vault("another test password".into(), DEVICE, true)
+            .unwrap();
+        let key = made["secret_key_text"].as_str().unwrap().to_owned();
+        assert_eq!(
+            other.restore_export(&file, LOCAL_PW.into(), key, STAMP),
+            Ok(2)
+        );
+        assert_eq!(titles(&other), ["One", "Two"]);
+        let status: Value = serde_json::from_str(&other.status().unwrap()).unwrap();
+        assert_eq!(status["pending"], 0);
     }
 
     #[test]
@@ -1807,6 +2150,12 @@ mod tests {
     /// session at all. Adding a public method without listing it in one of the two tables fails
     /// `every_public_method_is_classified`.
     const NOT_GUARDED: &[&str] = &[
+        // Device-only vaults: these make, open or read envelopes; the key changes they finish were
+        // prepared by guarded calls or by the Recovery Key.
+        "set_local",
+        "create_local_vault",
+        "open_local_recovery",
+        "local_change",
         // construction, state, lifecycle
         "new",
         "set_account",

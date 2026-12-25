@@ -341,6 +341,32 @@ public actor CoreActor {
         return bytes.isEmpty ? nil : SecretBytes(bytes)
     }
 
+    // MARK: this device only (ADR 0027 §7)
+
+    /// Marks the vault as device-only and sets its recovery envelope (base64url).
+    func setLocal(recoveryEnv: String) throws {
+        try call { try core.setLocal(recoveryEnv: recoveryEnv) }
+    }
+
+    /// Creates a device-only vault. The core is unlocked afterwards.
+    func createLocalVault(password: SecretBytes, deviceJSON: String, fastKDF: Bool) throws -> NewLocalVault {
+        var created = try call {
+            try password.withData { try core.createLocalVault(password: $0, deviceJson: deviceJSON, fastKdf: fastKDF) }
+        }
+        defer { created.secretKey.resetBytes(in: 0..<created.secretKey.count) }
+        return NewLocalVault(
+            keys: try LocalKeys(created.state), accountId: created.accountId, secretKey: SecretBytes(created.secretKey),
+            kit: EmergencyKit(secretKeyText: created.secretKeyText, recoveryKeyText: created.recoveryKeyText))
+    }
+
+    /// Opens the vault's own recovery envelope. Next: `prepareRecoverySetup`.
+    func openLocalRecovery(_ recoveryKeyText: SecretBytes) throws {
+        try call { try recoveryKeyText.withData { try core.openLocalRecovery(recoveryKeyText: $0) } }
+    }
+
+    /// What the prepared key change leads to. Changes nothing: store it, then `commitChange`.
+    func localChange() throws -> LocalVaultState { try call { try core.localChange() } }
+
     /// Encrypted export of this device's items (ADR 0017). Needs the vault unlocked.
     public func exportVault(now: Date) throws -> String {
         try call { try core.exportVault(nowMs: Int64(now.timeIntervalSince1970 * 1000)) }
@@ -492,4 +518,12 @@ public actor CoreActor {
             throw UrkeyError.invalid("unencodable item")
         }
     }
+}
+
+/// A new device-only vault: what to store, and the kit to show once.
+struct NewLocalVault: Sendable {
+    let keys: LocalKeys
+    let accountId: String
+    let secretKey: SecretBytes
+    let kit: EmergencyKit
 }

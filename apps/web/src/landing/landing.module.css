@@ -130,8 +130,6 @@
 .homes dl { margin-top: 20px; }
 .homes dl > div { padding: 10px 0; border-top: 1px solid var(--border); font-size: 15px; }
 .homes dt { color: var(--text-2); font-size: 13px; }
-.homes > .planned { border-style: dashed; background: none; }
-.planned .status { border-style: dashed; color: var(--text-2); }
 
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .facts > div { padding: 14px 24px; border-left: 2px solid var(--accent); }

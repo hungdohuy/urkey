@@ -10,10 +10,30 @@ struct LockView: View {
 
     @Bindable var model: LockModel
     @State private var confirmForgot = false
+    #if os(macOS)
+    @State private var deletingVault = false
+    #endif
     @FocusState private var focus: Field?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        #if os(macOS)
+        Group {
+            if let recovery = model.recovery {
+                DeviceRecoveryView(model: recovery) { deletingVault = true }
+            } else {
+                lockScreen
+            }
+        }
+        .sheet(isPresented: $deletingVault) {
+            DeleteVaultSheet(keysAreLost: true) { typed in await model.deleteVault(typed: typed) }
+        }
+        #else
+        lockScreen
+        #endif
+    }
+
+    private var lockScreen: some View {
         ScrollView {
             VStack(spacing: Theme.space4) {
                 // While the password field waits, the throttle notice carries the picture instead.
@@ -23,8 +43,10 @@ struct LockView: View {
                     Text(reason.message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 if model.needsNewSecretKey {
-                    Banner(kind: .warning, text: "Your Secret Key was changed on another device. Enter the new one from your new Emergency Kit.")
-                    SecureField("New Secret Key (UK1-…)", text: $model.secretKeyText)
+                    Banner(kind: .warning, text: model.isDeviceOnly
+                        ? "This \(DeviceWord.name) no longer has your Secret Key. Enter it from your Emergency Kit."
+                        : "Your Secret Key was changed on another device. Enter the new one from your new Emergency Kit.")
+                    SecureField(model.isDeviceOnly ? "Secret Key (UK1-…)" : "New Secret Key (UK1-…)", text: $model.secretKeyText)
                         .textFieldStyle(.roundedBorder).secretEntry()
                         .focused($focus, equals: .secretKey)
                         .accessibilityIdentifier("lock.secretKey")
@@ -45,7 +67,10 @@ struct LockView: View {
                 ThrottleNotice(countdown: model.throttle, identifier: "lock.throttle.message")
                 if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("lock.error") }
                 unlockButton
-                Button("Forgot your password? Use your Recovery Key") { confirmForgot = true }
+                Button("Forgot your password? Use your Recovery Key") {
+                    // A device-only vault is recovered here; nothing is removed, so nothing to confirm.
+                    if model.isDeviceOnly { model.beginDeviceRecovery() } else { confirmForgot = true }
+                }
                     .linkButtonStyle()
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("lock.forgot")

@@ -97,6 +97,33 @@ pub struct BiometricSeal {
     pub unlock_key: Vec<u8>,
 }
 
+/// What a device-only vault stores besides its items (ADR 0027 §7): public data and ciphertext.
+#[derive(uniffi::Record)]
+pub struct LocalVaultState {
+    /// `AccountState` JSON, as for a vault on a server.
+    pub account_json: String,
+    /// The recovery envelope, base64url.
+    pub recovery_env: String,
+}
+
+/// A new device-only vault. No `Debug`: it holds the Emergency Kit.
+#[derive(uniffi::Record)]
+pub struct CreatedLocalVault {
+    pub state: LocalVaultState,
+    pub account_id: String,
+    /// Raw Secret Key for the Keychain; Swift overwrites its copy after storing it.
+    pub secret_key: Vec<u8>,
+    pub secret_key_text: String,
+    pub recovery_key_text: String,
+}
+
+fn local_state(v: &Value) -> Result<LocalVaultState> {
+    Ok(LocalVaultState {
+        account_json: json_of(v, "account")?,
+        recovery_env: text(v, "recovery_env")?,
+    })
+}
+
 fn text(v: &Value, key: &str) -> Result<String> {
     v.get(key)
         .and_then(Value::as_str)
@@ -190,7 +217,13 @@ pub struct Core {
 }
 
 // Holds every key of the unlocked vault: fail the build if it gains `Debug` (O-2).
-client_core::assert_not_debug!(Core, CreatedAccount, PreparedLogin, BiometricSeal);
+client_core::assert_not_debug!(
+    Core,
+    CreatedAccount,
+    CreatedLocalVault,
+    PreparedLogin,
+    BiometricSeal
+);
 
 impl Core {
     fn core(&self) -> Result<MutexGuard<'_, client_core::Core>> {
@@ -531,6 +564,48 @@ impl Core {
         Ok(self
             .core()?
             .prepare_rekey(secret(password)?, expected_vault_seq)?)
+    }
+
+    // ---------------------------------------------------------------- this device only (ADR 0027 §7)
+
+    /// Marks this vault as "this device only" and sets its recovery envelope (base64url).
+    pub fn set_local(&self, recovery_env: String) -> Result<()> {
+        Ok(self.core()?.set_local(&recovery_env)?)
+    }
+
+    /// Creates a vault that lives on this device only. The core is unlocked afterwards.
+    pub fn create_local_vault(
+        &self,
+        password: Vec<u8>,
+        device_json: String,
+        fast_kdf: bool,
+    ) -> Result<CreatedLocalVault> {
+        let password = secret(password)?;
+        let out = self
+            .core()?
+            .create_local_vault(password, &device_json, fast_kdf)?;
+        let v: Value = serde_json::from_str(&out).map_err(|_| failed("invalid: core output"))?;
+        Ok(CreatedLocalVault {
+            state: local_state(&v)?,
+            account_id: text(&v, "account_id")?,
+            secret_key: bytes_of(&v, "secret_key")?,
+            secret_key_text: text(&v, "secret_key_text")?,
+            recovery_key_text: text(&v, "recovery_key_text")?,
+        })
+    }
+
+    /// Opens a device-only vault's own recovery envelope with the Recovery Key.
+    pub fn open_local_recovery(&self, recovery_key_text: Vec<u8>) -> Result<()> {
+        Ok(self
+            .core()?
+            .open_local_recovery(secret(recovery_key_text)?)?)
+    }
+
+    /// The state a prepared key change of a device-only vault leads to. Changes nothing.
+    pub fn local_change(&self) -> Result<LocalVaultState> {
+        let out = self.core()?.local_change()?;
+        let v: Value = serde_json::from_str(&out).map_err(|_| failed("invalid: core output"))?;
+        local_state(&v)
     }
 
     /// Returns the new Secret Key's bytes if this change created one (empty otherwise); Swift

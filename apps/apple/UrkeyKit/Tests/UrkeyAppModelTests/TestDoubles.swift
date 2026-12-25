@@ -152,6 +152,17 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
 
     init(data: FakeData = FakeData()) { self.data = data }
 
+    // This device only (ADR 0027 §7).
+    var isDeviceOnly = false
+    var advice: BackupAdvice = .none
+    lazy var recoveryHere = FakeRecovery(session: self)
+    func backupAdvice() async -> BackupAdvice { advice }
+    func exportSaved() async throws { record("exportSaved") }
+    func beginRecoveryHere(recoveryKeyText: SecretBytes) async throws -> any RecoveryAttempting {
+        record("beginRecoveryHere"); remember(recoveryKeyText)
+        return recoveryHere
+    }
+
     /// The agent this session hands out (nil = the session has none).
     var agent: (any SSHAgentControlling)?
     func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { agent }
@@ -370,6 +381,19 @@ final class FakeAccounts: AccountProviding, @unchecked Sendable {
         lock.withLock { created.append((email, text(password), deviceName, origin, setupCode.map(text))) }
         if let createError { throw createError }
         return (newSession, EmergencyKit(secretKeyText: "UK1-AAAAAA-BBBBB", recoveryKeyText: "UKR1-AAAA-BBBB-CCCC-D3F9"))
+    }
+    private(set) var createdHere: [String] = []
+    private(set) var discarded = 0
+    func createDeviceOnlyVault(password: SecretBytes, deviceName: String) async throws
+        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    {
+        lock.withLock { createdHere.append(text(password)) }
+        if let createError { throw createError }
+        return (newSession, EmergencyKit(secretKeyText: "UK1-AAAAAA-BBBBB", recoveryKeyText: "UKR1-AAAA-BBBB-CCCC-D3F9"))
+    }
+    func discardUnreadableVault() async throws {
+        lock.withLock { discarded += 1 }
+        openError = nil
     }
     func signIn(email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String, origin: String?) async throws
         -> any VaultSessionProviding

@@ -298,6 +298,7 @@ struct TotpView: View {
 
 /// The "Delete this item?" confirmation, shared by the iPhone form and the Mac layout.
 struct DeleteConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var app
     @Binding var isPresented: Bool
     let onDelete: () -> Void
 
@@ -305,7 +306,9 @@ struct DeleteConfirmation: ViewModifier {
         content.confirmationDialog("Delete this item?", isPresented: $isPresented, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: onDelete)
         } message: {
-            Text("It is removed from all your devices the next time they sync.")
+            Text(app.isDeviceOnly
+                ? "It is removed from this \(DeviceWord.name), which has the only copy."
+                : "It is removed from all your devices the next time they sync.")
         }
     }
 }

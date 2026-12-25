@@ -23,6 +23,8 @@ public enum FormProblem: Sendable, Equatable {
 public final class OnboardingModel {
     public enum Step: Sendable, Equatable {
         case welcome, create, signIn, recoverKey, recoverNewPassword
+        /// A vault on this device only (ADR 0027 §7).
+        case createDeviceOnly
     }
 
     public private(set) var step: Step = .welcome
@@ -95,7 +97,7 @@ public final class OnboardingModel {
         guard !isBusy else { return }
         problem = validateEmailAndDevice()
         if problem == nil && usesSetupCode && !setupCodeLooksValid { problem = .setupCodeInvalid }
-        if problem == nil { problem = validateNewPassword(password, confirmPassword) }
+        if problem == nil { problem = Self.validateNewPassword(password, confirmPassword) }
         guard problem == nil else { return }
         let secret = SecretBytes(utf8: password)
         let code = usesSetupCode ? SecretBytes(utf8: setupCode) : nil
@@ -107,6 +109,29 @@ public final class OnboardingModel {
             self.app.completeSetup(session: created.session, kit: created.kit)
         }
     }
+
+    // MARK: this device only (ADR 0027 §7)
+
+    /// Creates a vault that lives on this device only: a master password, no email, no server.
+    public func createDeviceOnly() async {
+        guard !isBusy else { return }
+        problem = Self.validateNewPassword(password, confirmPassword)
+        guard problem == nil else { return }
+        let secret = SecretBytes(utf8: password)
+        clearPasswords()
+        await run {
+            let created = try await self.app.accounts.createDeviceOnlyVault(password: secret, deviceName: self.deviceName)
+            self.app.completeSetup(session: created.session, kit: created.kit)
+        }
+    }
+
+    /// A vault is saved on this device but could not be read: nothing else is offered until it can be
+    /// read again or the user deletes it.
+    public var hasUnreadableVault: Bool { app.launchError != nil }
+
+    public func retryUnreadableVault() async { await app.retryLaunch() }
+
+    public func discardUnreadableVault() async { await run { try await self.app.discardUnreadableVault() } }
 
     // MARK: sign in
 
@@ -147,7 +172,7 @@ public final class OnboardingModel {
     /// Step 2: the new master password. Signs every other device out.
     public func finishRecovery() async {
         guard !isBusy, let recovery else { return }
-        problem = validateNewPassword(newPassword, confirmNewPassword)
+        problem = Self.validateNewPassword(newPassword, confirmNewPassword)
         guard problem == nil else { return }
         let secret = SecretBytes(utf8: newPassword)
         newPassword = ""
@@ -182,8 +207,8 @@ public final class OnboardingModel {
         return nil
     }
 
-    private func validateNewPassword(_ password: String, _ confirmation: String) -> FormProblem? {
-        if password.count < Self.minimumPasswordLength { return .passwordTooShort }
+    static func validateNewPassword(_ password: String, _ confirmation: String) -> FormProblem? {
+        if password.count < minimumPasswordLength { return .passwordTooShort }
         if password != confirmation { return .passwordsDoNotMatch }
         return nil
     }
@@ -234,6 +259,9 @@ public final class KitModel {
 
     /// True once the texts were dropped (confirmed or cancelled): a Settings sheet closes itself.
     public var isDiscarded: Bool { secretKeyText.isEmpty && recoveryKeyText.isEmpty }
+
+    /// The kit belongs to a vault on this device only (its words differ: there is no sign-in).
+    public var isDeviceOnly: Bool { session.isDeviceOnly }
 
     /// Whether this kit shows a Recovery Key to confirm (otherwise a Secret Key).
     public var confirmsRecoveryKey: Bool { !recoveryKeyText.isEmpty }
@@ -297,6 +325,27 @@ public final class LockModel {
     public var reason: LockReason? {
         if case .locked(let reason) = app.phase { return reason }
         return nil
+    }
+
+    /// The vault lives on this device only (ADR 0027 §7).
+    public var isDeviceOnly: Bool { app.isDeviceOnly }
+
+    /// The Recovery Key steps of a device-only vault, while they are shown in place of the lock screen.
+    public private(set) var recovery: DeviceRecoveryModel?
+
+    public func beginDeviceRecovery() {
+        guard isDeviceOnly, !isBusy, recovery == nil, let session = app.session else { return }
+        password = ""
+        error = nil
+        recovery = DeviceRecoveryModel(app: app, session: session) { [weak self] in self?.recovery = nil }
+    }
+
+    /// Deletes a device-only vault from the lock screen, after the user typed the word: the way out when
+    /// both the master password and the Recovery Key are lost.
+    public func deleteVault(typed: String) async {
+        guard isDeviceOnly, VaultDeletion.matches(typed) else { return }
+        recovery = nil
+        do { try await app.removeLocalAccount() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
     }
 
     /// Another device rotated the Secret Key: it must be typed from the new Emergency Kit first.
@@ -386,7 +435,10 @@ public final class LockModel {
 
     /// "Forgot your password?", after the user confirmed: removes the local account (unsynced
     /// changes are lost) and returns to the welcome screen, where recovery starts.
+    ///
+    /// Never for a device-only vault, whose only copy is here: that one opens `recovery` instead.
     public func forgotPassword() async {
+        guard !isDeviceOnly else { return beginDeviceRecovery() }
         do { try await app.removeLocalAccount() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
     }
 }

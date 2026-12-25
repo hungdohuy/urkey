@@ -334,13 +334,24 @@ the sandboxed Application Support folder), directory mode 0700, files 0600, writ
 
 | File | Content | Secret? |
 |------|---------|---------|
-| `profile.json` | `version` 1, `account_id`, `email`, `device_id`, `device_name`, `api_origin`, `account` (the server's `AccountState`), `pending_account` (a vault-key change waiting for the next unlock), `kit_confirmed`, `needs_secret_key`, `revoked` (optional, `false` when absent; set when the server revoked this device so the AutoFill extension can refuse offline) | no |
+| `profile.json` | `version` 1, `account_id`, `email`, `device_id`, `device_name`, `api_origin`, `account` (the server's `AccountState`), `pending_account` (a vault-key change waiting for the next unlock), `kit_confirmed`, `needs_secret_key`, `revoked` (optional, `false` when absent; set when the server revoked this device so the AutoFill extension can refuse offline). Device-only vaults: see below | no |
 | `sync.json` | line 1 `{"format":"urkey-sync","version":1}`, line 2 `SyncState` exactly as the core exports it | no (ciphertext and public metadata) |
 
 The Secret Key and the device key seed are Keychain generic passwords (service `dev.urkey.app`,
 accounts `ask:<account_id>` and `device-seed:<device_id>`, this-device-only, not synchronizable;
 crypto §8.4). The session token is never stored. Settings that are not secret (auto-lock minutes,
 theme, the Quick fill switch) are in `UserDefaults`. Unknown versions of either file are refused with a plain error.
+
+**A vault on this Mac only** (ADR 0027 §7) uses the same files with `profile.json` `version` 2 and these fields. All are public data or ciphertext:
+
+| Field | Content |
+|-------|---------|
+| `storage` | `device` (absent: `server`) |
+| `account`, `recovery_env` | the account state and the recovery envelope (base64url, ciphertext under the Recovery Key) that a server would hold |
+| `next_keys` | `{account, recovery_env}` of a key change with a new Secret Key, written **before** that key is stored and dropped after. Present only if the change was interrupted; unlocking tries both |
+| `exported_at`, `exported_seq` | when the last encrypted export was saved, and the local change counter then (backup reminder) |
+
+A version 2 profile without its envelope, or a `storage` that does not match the version, is refused as damaged.
 
 On iOS the container is the App Group `group.dev.urkey.shared` and the Keychain items live in the shared
 access group `$(AppIdentifierPrefix)dev.urkey.shared`, so the AutoFill extension can read `profile.json`,

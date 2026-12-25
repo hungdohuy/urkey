@@ -43,6 +43,8 @@ public enum SyncUIState: Sendable, Equatable {
     case error
     case updateRequired
     case unknownDevice
+    /// The vault lives on this device only: there is nothing to sync (ADR 0027 §7).
+    case deviceOnly
 }
 
 /// User settings that outlive a run. The app uses `UserDefaults`; tests use memory.
@@ -88,6 +90,10 @@ public final class AppModel {
     /// The vault was opened by biometrics: key changes, export, device revocation and the Secret Key
     /// need the master password first (`passwordRequired` → `PasswordConfirmModel`).
     public private(set) var isVaultOnly = false
+    /// Device-only: whether to ask for an encrypted export (R-STO-14). `none` once the user said "not now",
+    /// until the next unlock.
+    public private(set) var backupAdvice: BackupAdvice = .none
+    private var backupAdviceDismissed = false
     /// Auto-prompt budget of the lock screen: one per lock (biometric-unlock.md §5, Q-N5-8).
     private var autoPromptAvailable = false
 
@@ -103,6 +109,9 @@ public final class AppModel {
     /// Quick fill's writer to the system identity store; `nil` where there is none (macOS).
     public private(set) var quickFill: QuickFillCoordinator?
     private(set) var session: (any VaultSessionProviding)?
+
+    /// The vault lives on this device only: no server, no account (ADR 0027 §7).
+    public var isDeviceOnly: Bool { session?.isDeviceOnly ?? false }
 
     /// The services for the SSH agent; set once by the macOS app (ADR 0023). `nil` = no agent.
     public var sshAgentSetup: SSHAgentSetup?
@@ -169,6 +178,21 @@ public final class AppModel {
         }
     }
 
+    /// The saved vault could not be read: look again (for example after an update).
+    public func retryLaunch() async {
+        guard case .welcome = phase, launchError != nil else { return }
+        launchError = nil
+        phase = .launching
+        await launch()
+    }
+
+    /// Deletes the saved vault that cannot be read, after the user confirmed it.
+    public func discardUnreadableVault() async throws {
+        guard case .welcome = phase, launchError != nil else { return }
+        try await accounts.discardUnreadableVault()
+        launchError = nil
+    }
+
     // MARK: entering the app
 
     /// Account creation or recovery succeeded: show the kit once, then continue unlocked.
@@ -187,7 +211,11 @@ public final class AppModel {
     func secretKeyEntered() async { needsNewSecretKey = false }
 
     /// The kit was confirmed: continue into the unlocked app.
-    func kitConfirmed() async { await enterUnlocked() }
+    func kitConfirmed() async {
+        finishSetupNeeded = false
+        needsNewSecretKey = false
+        await enterUnlocked()
+    }
 
     /// Unlocks the saved account (the lock screen's action). Throws `couldNotUnlock`,
     /// `secretKeyMissing` or a network error; the phase changes only on success.
@@ -265,11 +293,13 @@ public final class AppModel {
         isVaultOnly = !(await session.hasPasswordSession)
         vault = VaultModel(app: self, session: session)
         phase = .unlocked
-        syncState = .synced
+        syncState = isDeviceOnly ? .deviceOnly : .synced
+        backupAdviceDismissed = false
         applyAutoLockSettings()
         autoLock?.start()
         startSyncLoop()
         await vault?.reload()
+        await refreshBackupAdvice()
         await startSSHAgent()
         await quickFill?.refresh()
     }
@@ -330,6 +360,7 @@ public final class AppModel {
                 await agent.stop()
             }
         }
+        backupAdvice = .none
         clipboard.clearIfOwned()
         copyCountdown.end()
         menuBar?.discard()
@@ -442,11 +473,32 @@ public final class AppModel {
     /// back, the app becoming active.
     public func syncNow() async {
         guard case .unlocked = phase, let session else { return }
+        guard !isDeviceOnly else { return await refreshDeviceOnly() }
         syncState = .syncing
         let outcome = await session.sync()
         // Locked or revoked while the cycle ran: its answer no longer matters.
         guard case .unlocked = phase else { return }
         await apply(outcome)
+    }
+
+    /// A device-only vault has nothing to sync: every edit is already final. Only what is shown is refreshed.
+    private func refreshDeviceOnly() async {
+        await vault?.reload()
+        await refreshBackupAdvice()
+    }
+
+    /// Asks again whether a backup is due (after unlocking, an edit or a saved export).
+    func refreshBackupAdvice() async {
+        guard isDeviceOnly, !backupAdviceDismissed, let session else { return backupAdvice = .none }
+        let advice = await session.backupAdvice()
+        guard case .unlocked = phase, !backupAdviceDismissed else { return }
+        backupAdvice = advice
+    }
+
+    /// "Not now": quiet until the next unlock.
+    public func dismissBackupAdvice() {
+        backupAdviceDismissed = true
+        backupAdvice = .none
     }
 
     /// An item was saved or deleted: sync soon, after a short quiet period.
@@ -462,6 +514,7 @@ public final class AppModel {
 
     private func startSyncLoop() {
         syncLoop?.cancel()
+        guard !isDeviceOnly else { return }
         syncLoop = Task { [weak self, clock] in
             while !Task.isCancelled {
                 await self?.syncNow()

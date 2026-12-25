@@ -29,6 +29,7 @@ extension VaultSession {
     /// Sends a step-up operation: a fresh `stepup` challenge for the full session, the core signs
     /// it with the account key, the signed request goes to `path`. Returns the new account state.
     func stepUp(path: String, operation: String, payload: String) async throws -> JSONValue {
+        try requireServer()
         let challengeBody = try AccountService.json(["account_id": profile.accountId, "purpose": "stepup"])
         let challengeData = try await session.send("POST", "/v1/auth/challenge", body: challengeBody)
         let decoder = JSONDecoder()
@@ -84,7 +85,8 @@ extension VaultSession {
     public func rotateSecretKey(password: SecretBytes) async throws -> (result: KeyChangeResult, secretKeyText: String) {
         try await requirePasswordSession(password)
         let prepared = try await core.prepareSecretKeyRotation(password: password)
-        let outcome = try await finishUnlockKeysChange(payload: prepared.payload)
+        let outcome = try await finishUnlockKeysChange(
+            payload: prepared.payload, newSecretKeyText: prepared.secretKeyText)
         return (outcome.result, prepared.secretKeyText)
     }
 
@@ -102,6 +104,7 @@ extension VaultSession {
     /// Rotates the vault key (R-DEV-3): every item is re-encrypted. Syncs first so the server's
     /// sequence number is current, and again afterwards. Returns the new Recovery Key's text.
     public func rotateVaultKey(password: SecretBytes) async throws -> (result: KeyChangeResult, recoveryKeyText: String) {
+        try requireServer()   // it cuts off a removed device; a device-only vault has none (ADR 0027 §7)
         try await requirePasswordSession(password)
         guard case .synced = await sync() else { throw UrkeyError.invalid("sync before changing the vault key") }
         guard let seq = Self.number("vault_seq", in: try await Self.fetchAccount(session)) else {
@@ -118,9 +121,14 @@ extension VaultSession {
 
     // MARK: helpers
 
-    private func finishUnlockKeysChange(payload: String) async throws -> (result: KeyChangeResult, account: JSONValue?) {
+    private func finishUnlockKeysChange(
+        payload: String, newSecretKeyText: String? = nil
+    ) async throws -> (result: KeyChangeResult, account: JSONValue?) {
         let wanted = Self.field("unlock_env", in: payload)
-        return try await commit(path: "/v1/account/unlock-keys", operation: "change_unlock_keys", payload: payload) {
+        return try await commit(
+            path: "/v1/account/unlock-keys", operation: "change_unlock_keys", payload: payload,
+            newSecretKeyText: newSecretKeyText
+        ) {
             $0["unlock_env"]?.stringValue == wanted
         }
     }
@@ -129,8 +137,14 @@ extension VaultSession {
     /// commits (a new Secret Key is stored first), then the account state is cached. A refusal
     /// discards the prepared change.
     private func commit(
-        path: String, operation: String, payload: String, applied: (JSONValue) -> Bool
+        path: String, operation: String, payload: String, newSecretKeyText: String? = nil,
+        applied: (JSONValue) -> Bool
     ) async throws -> (result: KeyChangeResult, account: JSONValue?) {
+        if isDeviceOnly {
+            let account = try await commitDeviceOnly(newSecretKeyText: newSecretKeyText)
+            await resealAfterKeyChange()
+            return (.applied, account)
+        }
         let outcome: (result: KeyChangeResult, account: JSONValue?)
         do {
             outcome = try await keyChange(path: path, operation: operation, payload: payload, applied: applied)
@@ -162,6 +176,7 @@ extension VaultSession {
 
     /// All devices of the account, revoked ones included.
     public func devices() async throws -> [DeviceRecord] {
+        try requireServer()
         let data = try await session.send("GET", "/v1/account")
         struct Body: Decodable { var devices: [DeviceRecord] }
         let decoder = JSONDecoder()
@@ -181,6 +196,7 @@ extension VaultSession {
     }
 
     public func renameDevice(_ deviceId: String, to name: String) async throws {
+        try requireServer()
         let body = try AccountService.json(["device_id": deviceId, "name": name])
         _ = try await session.send("POST", "/v1/devices/rename", body: body)
     }

@@ -37,6 +37,8 @@ extension UrkeyError {
             "The server didn't accept that setup code. Check it, or ask the server's administrator for a new one."
         case .server: "The server refused the request. Try again in a moment."
         case .locked: "UrKey is locked."
+        case .noServer: "This vault is on this \(DeviceWord.name) only, so there is no server to ask."
+        case .vaultExists: "A vault is already saved on this \(DeviceWord.name), and UrKey won't replace it. Reopen UrKey to unlock it."
         case .unconfirmed: "The change could not be confirmed. Both your old and new secret work for now."
         case .invalid(let code) where code.contains("secret key"): "That Secret Key doesn't look right."
         case .invalid(let code) where code.contains("recovery key"): "That Recovery Key doesn't look right."
@@ -101,6 +103,7 @@ extension SyncUIState {
         case .error: "Sync problem"
         case .updateRequired: "Update required to sync"
         case .unknownDevice: "This \(DeviceWord.name) isn't known to the server"
+        case .deviceOnly: "On this \(DeviceWord.name) only"
         }
     }
 }

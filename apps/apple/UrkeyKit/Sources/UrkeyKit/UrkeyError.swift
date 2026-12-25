@@ -25,6 +25,10 @@ public enum UrkeyError: Error, Equatable, Sendable {
     case invalid(String)
     /// A key change whose outcome could not be confirmed.
     case unconfirmed
+    /// The vault lives on this device only (ADR 0027 §7): there is no server to ask.
+    case noServer
+    /// Creating, signing in or recovering would replace a vault already saved on this device.
+    case vaultExists
 
     /// Maps an HTTP failure: `426` needs an update, `429` is a rate limit, `401 device_revoked`
     /// means this device was removed, status 0 is a network failure.

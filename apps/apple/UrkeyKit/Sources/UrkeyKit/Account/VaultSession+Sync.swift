@@ -22,7 +22,12 @@ extension VaultSession {
     // MARK: sync
 
     /// Runs one sync cycle and applies what it found. Never throws: the outcome says what happened.
+    /// A device-only vault has nothing to exchange: it only reports its counts.
     public func sync() async -> SyncOutcome {
+        if isDeviceOnly {
+            guard await core.isUnlocked, let counts = try? await core.status() else { return .failed("locked") }
+            return .synced(counts, needsSecretKey: false)
+        }
         do {
             guard let report = try await syncEngine.run() else { return .coalesced }
             if let pending = report.keysetChange {
@@ -71,6 +76,12 @@ extension VaultSession {
     /// After the Secret Key was rotated on another device, the user types the new one from the new
     /// Emergency Kit. Stored only; the next unlock proves it.
     public func enterNewSecretKey(_ text: SecretBytes) throws {
+        try storeSecretKey(text)
+        profile.needsSecretKey = false
+        try environment.vault.writeProfile(profile)
+    }
+
+    func storeSecretKey(_ text: SecretBytes) throws {
         let bytes: Data
         do {
             bytes = try text.withData { try parseSecretKey(text: $0) }
@@ -80,8 +91,6 @@ extension VaultSession {
         var copy = bytes
         defer { copy.resetBytes(in: 0..<copy.count) }
         try environment.secrets.write(.accountSecretKey(accountId: profile.accountId), SecretBytes(bytes))
-        profile.needsSecretKey = false
-        try environment.vault.writeProfile(profile)
     }
 
     // MARK: unknown device (review N-2, sync.md §7.1)
@@ -90,6 +99,7 @@ extension VaultSession {
     /// Signs in again with the unlocked session's account key, so neither the password nor the
     /// Secret Key is needed, and offers the device's own data back to the server.
     public func reregister() async throws {
+        try requireServer()
         guard await core.isUnlocked else { throw UrkeyError.locked }
         guard let identity = try DeviceIdentity.load(deviceId: profile.deviceId, from: environment.secrets) else {
             throw UrkeyError.revoked
@@ -118,7 +128,11 @@ extension VaultSession {
 
     /// Encrypted export of this device's items: the account's own ciphertext (R-SSH, P7).
     public func exportVault() async throws -> String {
-        try await core.exportVault(now: environment.now())
+        let now = environment.now()
+        let seq = try await core.cursor()
+        let file = try await core.exportVault(now: now)
+        lastExport = (Int64(now.timeIntervalSince1970), seq)
+        return file
     }
 
     /// Adds the items of an export as new items. The export is opened with the password and Secret

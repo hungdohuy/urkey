@@ -19,8 +19,11 @@ struct SettingsView: View {
                     GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
                     SecurityTab().tabItem { Label("Security", systemImage: "lock.shield") }
                     SSHTab().tabItem { Label("SSH", systemImage: "terminal") }
-                    DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
-                    ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                    // Both list what a server knows; a vault on this Mac only has none.
+                    if !app.isDeviceOnly {
+                        DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
+                        ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                    }
                     AboutTab().tabItem { Label("About", systemImage: "info.circle") }
                 }
             } else {
@@ -158,7 +161,7 @@ private struct PasswordPrompt: View {
 
 /// The name to use when the system has not said which biometry this device has.
 #if os(macOS)
-private let fallbackBiometricName = "Touch ID"
+let fallbackBiometricName = "Touch ID"
 #else
 private let fallbackBiometricName = "Face ID"
 #endif
@@ -166,7 +169,7 @@ private let fallbackBiometricName = "Face ID"
 /// "Enter your master password" for the model's `PasswordConfirmModel` (biometric-unlock.md §4): turning
 /// biometric unlock on, and the guarded operations (export, a new Recovery Key, removing a device) that
 /// find a biometric session. A wrong password shows the one unlock message and changes nothing.
-private struct ConfirmPasswordSheet: View {
+struct ConfirmPasswordSheet: View {
     @Bindable var prompt: PasswordConfirmModel
     let biometricName: String
     let onCancel: () -> Void
@@ -225,7 +228,9 @@ private struct ChangePasswordSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text("Change master password").font(.title3.weight(.semibold))
-            Text("Your items stay as they are; only the key that opens them is re-wrapped. Your other devices learn of it when they next sync.")
+            Text(model.isDeviceOnly
+                ? "Your items stay as they are; only the key that opens them is re-wrapped. Copies you exported before still open with the old password."
+                : "Your items stay as they are; only the key that opens them is re-wrapped. Your other devices learn of it when they next sync.")
                 .font(.callout).foregroundStyle(.secondary)
             FieldGroup {
                 #if os(macOS)
@@ -312,7 +317,11 @@ struct SecurityTab: View {
     @State private var kit: KitSheet?
     @State private var restoreFile: String?
     @State private var confirmRemove = false
+    #if os(macOS)
+    @State private var deletingVault = false
+    #endif
     @State private var note: String?
+    @State private var saveFailed = false
 
     private static let defaultBiometricName = fallbackBiometricName
 
@@ -357,7 +366,7 @@ struct SecurityTab: View {
                             .accessibilityIdentifier("settings.biometric.status")
                     }
                     if model.isVaultOnly {
-                        Banner(kind: .warning, text: "You unlocked with \(biometricName(model)). Changing keys, exporting and removing devices ask for your master password.")
+                        Banner(kind: .warning, text: "You unlocked with \(biometricName(model)). Changing keys\(model.isDeviceOnly ? " and exporting" : ", exporting and removing devices") ask for your master password.")
                             .accessibilityIdentifier("settings.biometric.vaultOnly")
                     }
                 }
@@ -365,7 +374,10 @@ struct SecurityTab: View {
                     Button("Change master password…") { showPassword = true }.accessibilityIdentifier("settings.changePassword")
                     Button("Change Secret Key…") { secretKeyPrompt = true }.accessibilityIdentifier("settings.changeSecretKey")
                     Button("Replace Recovery Key…") { recoveryPrompt = true }.accessibilityIdentifier("settings.replaceRecoveryKey")
-                    Button("Change vault key…") { vaultKeyPrompt = true }.accessibilityIdentifier("settings.changeVaultKey")
+                    // It cuts off a removed device; a vault on this Mac only has no other device.
+                    if !model.isDeviceOnly {
+                        Button("Change vault key…") { vaultKeyPrompt = true }.accessibilityIdentifier("settings.changeVaultKey")
+                    }
                     if app.finishSetupNeeded {
                         Banner(kind: .warning, text: "Your Emergency Kit was never confirmed. Replace your Recovery Key and save the new one.")
                     }
@@ -374,15 +386,27 @@ struct SecurityTab: View {
                 Section("Backup") {
                     Button("Export an encrypted copy…") { export(model) }.accessibilityIdentifier("settings.export")
                     Button("Restore from an export…") { chooseExport() }.accessibilityIdentifier("settings.restore")
-                    Text("An export holds only what the server already stores, so it is no more sensitive than a backup of it.")
+                    Text(model.isDeviceOnly
+                        ? "This Mac has the only copy of your vault. Keep an encrypted copy on another disk; it opens with your master password and Secret Key."
+                        : "An export holds only what the server already stores, so it is no more sensitive than a backup of it.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 #endif
-                Section("Account") {
-                    Button("Remove this account from this \(DeviceWord.name)…", role: .destructive) { confirmRemove = true }
-                        .accessibilityIdentifier("settings.remove")
+                if model.isDeviceOnly {
+                    #if os(macOS)
+                    Section("Vault") {
+                        Button("Delete this vault…", role: .destructive) { deletingVault = true }
+                            .accessibilityIdentifier("settings.deleteVault")
+                    }
+                    #endif
+                } else {
+                    Section("Account") {
+                        Button("Remove this account from this \(DeviceWord.name)…", role: .destructive) { confirmRemove = true }
+                            .accessibilityIdentifier("settings.remove")
+                    }
                 }
                 if let note { Banner(kind: .ok, text: note) }
+                if saveFailed { Banner(kind: .error, text: "The export could not be saved there. Choose another place.") }
                 if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("settings.error") }
                 if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }
             }
@@ -408,7 +432,7 @@ struct SecurityTab: View {
                 case .kit(let created): kit = KitSheet(model: created)
                 case .export(let file):
                     #if os(macOS)
-                    save(file)
+                    save(file, model)
                     #endif
                 }
             }
@@ -418,7 +442,9 @@ struct SecurityTab: View {
             if let model {
                 PasswordPrompt(
                     title: "Change Secret Key",
-                    explanation: "A new Secret Key replaces the old one. Your other devices will ask for the new key from your new Emergency Kit.",
+                    explanation: model.isDeviceOnly
+                        ? "A new Secret Key replaces the old one. Copies you exported before still need the old one."
+                        : "A new Secret Key replaces the old one. Your other devices will ask for the new key from your new Emergency Kit.",
                     action: "Change Secret Key"
                 ) { password in kit = await model.rotateSecretKey(password: password).map(KitSheet.init) }
             }
@@ -452,6 +478,9 @@ struct SecurityTab: View {
         .sheet(isPresented: Binding(get: { restoreFile != nil }, set: { if !$0 { restoreFile = nil } })) {
             if let model, let restoreFile { RestoreSheet(model: model, file: restoreFile) }
         }
+        .sheet(isPresented: $deletingVault) {
+            if let model { DeleteVaultSheet { typed in await model.deleteVault(typed: typed) } }
+        }
         #endif
         .confirmationDialog("Remove this account from this \(DeviceWord.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Sign out and remove", role: .destructive) { Task { await model?.removeAccount() } }
@@ -466,19 +495,20 @@ struct SecurityTab: View {
             // A biometric session gets `nil` here and the password sheet; the file arrives later as
             // `promptResult` and is saved by `save`.
             guard let file = await model.exportVault() else { return }
-            save(file)
+            save(file, model)
         }
     }
 
-    private func save(_ file: String) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "urkey-backup.urkey-export"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try file.write(to: url, atomically: true, encoding: .utf8)
+    private func save(_ file: String, _ model: SettingsModel) {
+        saveFailed = false
+        switch ExportPanel.save(file) {
+        case .cancelled: return
+        case .saved:
             note = "Export saved."
-        } catch {
+            Task { await model.exportSaved() }
+        case .failed:
             note = nil
+            saveFailed = true
         }
     }
 
@@ -785,6 +815,8 @@ struct ActivityTab: View {
 // MARK: About
 
 struct AboutTab: View {
+    @Environment(AppModel.self) private var app
+
     var body: some View {
         let info = Bundle.main
         VStack(spacing: Theme.space3) {
@@ -792,10 +824,12 @@ struct AboutTab: View {
             Wordmark(size: 28)
             Text("Version \(info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(info.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
                 .foregroundStyle(.secondary).accessibilityIdentifier("about.version")
-            Text("Your vault is encrypted on this \(DeviceWord.name) before anything is stored or sent. The server holds only ciphertext.")
+            Text(app.isDeviceOnly
+                ? "Your vault is encrypted and kept on this \(DeviceWord.name) only. It is never sent anywhere."
+                : "Your vault is encrypted on this \(DeviceWord.name) before anything is stored or sent. The server holds only ciphertext.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
-            Text("Server: \(info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String ?? "?")")
-                .font(.caption).foregroundStyle(.secondary)
+            if !app.isDeviceOnly { Text("Server: \(info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String ?? "?")")
+                .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("about.server") }
         }
         .padding(Theme.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

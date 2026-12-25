@@ -48,10 +48,13 @@ describe("landing page (screens.md §3.1)", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Everything in UrKey today" })).toBeInTheDocument();
   });
 
-  it("offers four places for the vault and does not present the planned one as available", () => {
+  it("offers four places for the vault, and says that the one without a server is for the Mac and that folder sync is planned", () => {
     render(<Landing creation="setup_code" onStart={() => undefined} />);
     const status = (name: string) => within(screen.getByRole("heading", { level: 3, name }).closest("li")!).getByText(/^(Available|By invitation|Planned)$/).textContent;
-    expect(["Hosted by UrKey", "Your Cloudflare account", "Docker", "This device"].map(status)).toEqual(["By invitation", "Available", "Available", "Planned"]);
+    expect(["Hosted by UrKey", "Your Cloudflare account", "Docker", "This device"].map(status)).toEqual(["By invitation", "Available", "Available", "Available"]);
+    const device = within(screen.getByRole("heading", { level: 3, name: "This device" }).closest("li")!);
+    expect(device.getByText("Mac")).toBeInTheDocument();
+    expect(device.getByText(/only copy.*Dropbox is planned/)).toBeInTheDocument();
   });
 
   it("claims zero knowledge and post-quantum safety for the vault only, and says what is not covered", () => {

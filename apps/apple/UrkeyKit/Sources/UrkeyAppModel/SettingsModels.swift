@@ -212,7 +212,22 @@ public final class SettingsModel {
         return nil
     }
 
+    /// The export was written to the file the user chose: the backup reminder goes (R-STO-14).
+    public func exportSaved() async {
+        do { try await session.exportSaved() } catch let failure as UrkeyError { error = failure } catch { self.error = .invalid("unexpected") }
+        await app.refreshBackupAdvice()
+    }
+
     // MARK: account
+
+    /// The vault lives on this device only (ADR 0027 §7).
+    public var isDeviceOnly: Bool { session.isDeviceOnly }
+
+    /// Deletes a device-only vault, its only copy, after the user typed the word.
+    public func deleteVault(typed: String) async {
+        guard isDeviceOnly, VaultDeletion.matches(typed) else { return }
+        await removeAccount()
+    }
 
     /// Settings › Remove this account: signs out and removes everything local.
     public func removeAccount() async {

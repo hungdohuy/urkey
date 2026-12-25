@@ -55,6 +55,7 @@ struct VaultView: View {
                 .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } content: {
             ItemListView(vault: vault, selection: $selection)
+                .safeAreaInset(edge: .top, spacing: 0) { BackupReminder() }
                 .navigationTitle(vault.filter.fixedTitle)
                 .navigationSubtitle(app.syncState.message)
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
@@ -188,7 +189,7 @@ struct SyncIndicator: View {
 
     private var color: Color {
         switch state {
-        case .synced: Theme.ok
+        case .synced, .deviceOnly: Theme.ok
         case .syncing: Theme.accent
         case .offline, .needsAttention, .updateRequired, .unknownDevice: Theme.warn
         case .error: Theme.danger
@@ -235,6 +236,7 @@ struct SyncStatusButton: View {
     private var symbol: String {
         switch state {
         case .synced: "checkmark.icloud"
+        case .deviceOnly: "lock.laptopcomputer"
         case .syncing: "arrow.triangle.2.circlepath.icloud"
         case .offline: "icloud.slash"
         case .needsAttention: "exclamationmark.icloud"
@@ -245,7 +247,7 @@ struct SyncStatusButton: View {
 
     private var color: Color {
         switch state {
-        case .synced: Theme.ok
+        case .synced, .deviceOnly: Theme.ok
         case .syncing: Theme.accent
         case .offline, .needsAttention, .updateRequired, .unknownDevice: Theme.warn
         case .error: Theme.danger

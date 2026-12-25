@@ -624,6 +624,32 @@ pub fn apply_push_results(
     Ok(report)
 }
 
+/// Settles every pending edit of a vault that has no remote ("this device only", ADR 0027 §7):
+/// there is no server to accept it, so the edit becomes the item's record at the next local
+/// sequence number, under the same revision rules as an accepted push. Returns how many settled.
+pub fn settle_local(state: &mut SyncState, key: &VaultKey) -> Result<usize> {
+    let mut settled = 0;
+    while let Some(req) = prepare_push(state, MAX_PUSH) {
+        let mut seq = state.highest_vault_seq;
+        let results = req
+            .mutations
+            .iter()
+            .map(|_| {
+                seq += 1;
+                PushResult::Applied { seq }
+            })
+            .collect();
+        let report = apply_push_results(state, key, &req, &PushResponse { results })?;
+        if report.applied != req.mutations.len() {
+            return Err(VaultError::Invalid("a local edit was not settled"));
+        }
+        state.highest_vault_seq = seq;
+        state.cursor = seq;
+        settled += report.applied;
+    }
+    Ok(settled)
+}
+
 /// The user's choice for a conflict (sync.md §6.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolution {

@@ -1,9 +1,32 @@
 import Foundation
 
+/// Where a vault lives (ADR 0027 §1).
+public enum VaultStorage: String, Codable, Sendable, Equatable {
+    case server
+    /// On this device only: no server, no email (§7).
+    case device
+}
+
+/// The keys' state of a device-only vault, which a server would otherwise hold: the account state
+/// and the recovery envelope. Public data and ciphertext.
+public struct LocalKeys: Codable, Sendable, Equatable {
+    public var account: JSONValue
+    /// Base64url.
+    public var recoveryEnv: String
+
+    enum CodingKeys: String, CodingKey {
+        case account
+        case recoveryEnv = "recovery_env"
+    }
+}
+
 /// What the app remembers about the signed-in account besides the sync state (design §3).
 /// Public data and ciphertext envelopes only: nothing here is a secret, and no item content.
 public struct Profile: Codable, Sendable, Equatable {
     public static let currentVersion = 1
+    /// The version of a device-only profile: an app that does not know the option refuses it instead
+    /// of treating it as an account on a server (ADR 0027 §7).
+    public static let deviceOnlyVersion = 2
 
     public var version: Int
     public var accountId: String
@@ -32,14 +55,39 @@ public struct Profile: Codable, Sendable, Equatable {
     /// Absent when there is no wrap and in older files.
     public var biometricNotAfter: UInt64?
     public var biometricBootTime: UInt64?
+    /// Where the vault lives. Absent in the file: `server`.
+    public var storage: VaultStorage
+    /// Device-only: the recovery envelope (ciphertext under the Recovery Key, base64url).
+    public var recoveryEnv: String?
+    /// Device-only: the state of a key change that creates a new Secret Key, saved before that key is
+    /// stored. Present only if the change was interrupted; the next unlock settles which one counts.
+    public var nextKeys: LocalKeys?
+    /// Device-only: when the last encrypted export was saved (Unix seconds) and what it contained.
+    public var exportedAt: Int64?
+    public var exportedSeq: UInt64?
+
+    public var isDeviceOnly: Bool { storage == .device }
+
+    /// Device-only: the state in use.
+    var currentKeys: LocalKeys? {
+        guard isDeviceOnly, let account, let recoveryEnv else { return nil }
+        return LocalKeys(account: account, recoveryEnv: recoveryEnv)
+    }
+
+    mutating func adopt(_ keys: LocalKeys) {
+        account = keys.account
+        recoveryEnv = keys.recoveryEnv
+        nextKeys = nil
+    }
 
     public init(
         accountId: String, email: String, deviceId: String, deviceName: String, apiOrigin: String,
         account: JSONValue? = nil, pendingAccount: JSONValue? = nil,
         kitConfirmed: Bool = false, needsSecretKey: Bool = false, revoked: Bool = false,
-        biometricUnlock: Bool = false, biometricNotAfter: UInt64? = nil, biometricBootTime: UInt64? = nil
+        biometricUnlock: Bool = false, biometricNotAfter: UInt64? = nil, biometricBootTime: UInt64? = nil,
+        storage: VaultStorage = .server, recoveryEnv: String? = nil
     ) {
-        self.version = Profile.currentVersion
+        self.version = storage == .device ? Profile.deviceOnlyVersion : Profile.currentVersion
         self.accountId = accountId
         self.email = email
         self.deviceId = deviceId
@@ -53,6 +101,8 @@ public struct Profile: Codable, Sendable, Equatable {
         self.biometricUnlock = biometricUnlock
         self.biometricNotAfter = biometricNotAfter
         self.biometricBootTime = biometricBootTime
+        self.storage = storage
+        self.recoveryEnv = recoveryEnv
     }
 
     public init(from decoder: any Decoder) throws {
@@ -71,6 +121,15 @@ public struct Profile: Codable, Sendable, Equatable {
         biometricUnlock = try c.decodeIfPresent(Bool.self, forKey: .biometricUnlock) ?? false
         biometricNotAfter = try c.decodeIfPresent(UInt64.self, forKey: .biometricNotAfter)
         biometricBootTime = try c.decodeIfPresent(UInt64.self, forKey: .biometricBootTime)
+        storage = try c.decodeIfPresent(VaultStorage.self, forKey: .storage) ?? .server
+        recoveryEnv = try c.decodeIfPresent(String.self, forKey: .recoveryEnv)
+        nextKeys = try c.decodeIfPresent(LocalKeys.self, forKey: .nextKeys)
+        exportedAt = try c.decodeIfPresent(Int64.self, forKey: .exportedAt)
+        exportedSeq = try c.decodeIfPresent(UInt64.self, forKey: .exportedSeq)
+        // A device-only vault without its envelopes could never be recovered: refuse it as damaged.
+        guard (storage == .device) == (version == Self.deviceOnlyVersion), storage == .server || currentKeys != nil else {
+            throw DecodingError.dataCorruptedError(forKey: .storage, in: c, debugDescription: "storage")
+        }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -86,6 +145,11 @@ public struct Profile: Codable, Sendable, Equatable {
         case biometricUnlock = "biometric_unlock"
         case biometricNotAfter = "biometric_not_after"
         case biometricBootTime = "biometric_boot_time"
+        case storage
+        case recoveryEnv = "recovery_env"
+        case nextKeys = "next_keys"
+        case exportedAt = "exported_at"
+        case exportedSeq = "exported_seq"
     }
 
     /// The cached account state as the JSON text the core's `set_account` expects.

@@ -72,7 +72,7 @@ Each screen lists its states; every state must exist in the UI and in tests (R-U
 
 ### 3.1 Welcome
 "Create a new vault" (primary), "Sign in on this device", "Use a Recovery Key". One sentence on
-what urkey is and that nothing readable leaves the device.
+what urkey is and that nothing readable leaves the device. macOS also has "No server? Keep it on this Mac only" (§3.15).
 
 **Web: the landing page** (owner request 2026-12-25, `apps/web/src/landing/`). A browser without an account shows the
 product page with these actions in a panel in its first view; "Sign in" is also in the header and at the end. On a server with
@@ -82,8 +82,8 @@ screen (§3.4), never to the page.
 - Sections: zero knowledge (what the server never gets and what it can see), harvest now / decrypt later, the vault, one-time codes, where it runs, four places for the vault (hosted by UrKey, own Cloudflare, Docker, this device), the SSH agent, facts, recovery,
   a list of every feature by area, the source and release (GitHub links, version, running release hash), three steps to start. A shipped feature is added to that list in the same change. The section rhythm was planned with the owner's reference (a hosting company's home page); its art, text,
   fonts, logos and code are not used (R-UX-4).
-- Each place for the vault shows its status: "By invitation", "Available" or "Planned". "This device" (later a synced folder) stays "Planned"
-  until ADR 0027 §1–§3 is accepted and shipped.
+- Each place for the vault shows its status: "By invitation" or "Available". "This device" is available in the Mac app only and says so; the synced
+  folder is described as planned until ADR 0027 §3 is accepted and shipped.
 - "Zero knowledge" always comes with the list of metadata the server can see (threat model §7). "Post-quantum safe" is said of the vault encryption
   only (T-33), with the note that sign-in is not; that note goes when ADR 0029 ships.
 - Every claim must be true of the shipped code: no testimonials, customer logos or invented numbers. The page says that UrKey is
@@ -234,6 +234,14 @@ the comparison on the Mac). Nothing has a fixed height.
 A menu bar item with quick search and copy of logins, a locked prompt and Lock Now / Open UrKey / Settings / Quit.
 Never shows a secret. Settings › General › Menu bar has its switch, an optional global shortcut and "Open UrKey at
 login". Full spec: [`menu-bar-quick-access.md`](menu-bar-quick-access.md).
+
+### 3.15 A vault on this Mac only (macOS, ADR 0027 §7)
+- **Setup:** a warning that this Mac will have the only copy, then master password and repeat. No email. Then the Emergency Kit (§3.2).
+- **Lock screen:** no email. "Forgot your password?" opens recovery on the Mac: Recovery Key → new password → new kit; every item stays.
+  "I lost my Recovery Key too" leads to deleting the vault.
+- **Vault:** the sync indicator says the vault is on this Mac only. A reminder above the list offers **Save a copy…** and **Not now** (R-STO-14).
+- **Settings:** no Devices or Activity, no "Change vault key". "Delete this vault…" replaces signing out: type DELETE to confirm.
+- **Unreadable vault:** "Try again" or delete it (typed). Setup, sign-in and recovery stay closed, so nothing is overwritten.
 
 ## 4. Global indicators
 

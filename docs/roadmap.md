@@ -231,7 +231,8 @@ Requirements draft: `docs/requirements/v1.2.md`. Decision: ADR 0027 (proposed). 
 - **S1 — Admin-invited users** (R-STO-1…4) — **built 2026-11-29** (owner request): `invitations` table, `urkey-admin`, setup-code check in
   the Worker, setup-code sign-in in the clients. Can be
   pulled forward on its own, since it changes the server only.
-- **S2 — `Remote` abstraction + this device only** (R-STO-6, R-STO-12, R-STO-14).
+- **S2 — `Remote` abstraction + this device only** (R-STO-6, R-STO-12, R-STO-14). "This device only" **built for macOS
+  2026-12-25** (owner request, ADR 0027 §7); the abstraction, the CLI and iOS are open.
 - **S3 — Synced folder** (R-STO-7…11, R-STO-13): Rust protocol with multi-device tests, CLI, then
   the Apple apps (bookmarks, file coordination, iCloud container with the team id, O-18).
 - **S4 — Moving a vault** (R-STO-15…17) and onboarding choice (R-STO-5).

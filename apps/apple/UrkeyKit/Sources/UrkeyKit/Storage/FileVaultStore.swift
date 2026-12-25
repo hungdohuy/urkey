@@ -57,7 +57,7 @@ public final class FileVaultStore: VaultStore, @unchecked Sendable {
             guard let probe = try? JSONDecoder().decode(Probe.self, from: data) else {
                 throw UrkeyError.invalid("profile file")
             }
-            guard probe.version == Profile.currentVersion else { throw UrkeyError.invalid("profile version") }
+            guard [Profile.currentVersion, Profile.deviceOnlyVersion].contains(probe.version) else { throw UrkeyError.invalid("profile version") }
             do {
                 return try JSONDecoder().decode(Profile.self, from: data)
             } catch {

@@ -308,8 +308,8 @@ cmd_uitest() {
 }
 
 # UI screenshots for design review (CLAUDE.md, UI verification): only the safe kinds. mac renders the
-# app's own SwiftUI views offscreen (no window or screen capture; the images are written inside the
-# sandboxed test host's container and copied out); ios drives the app on an iPhone simulator and saves
+# app's own SwiftUI views offscreen (no window or screen capture; the test attaches the images to its
+# result, and they are exported from there); ios drives the app on an iPhone simulator and saves
 # the simulator's screen. Test data only; the outputs go to target/ui-shots/ (git-ignored).
 SHOTS="$ROOT/target/ui-shots"
 
@@ -318,17 +318,25 @@ shots_mac() {
   build_if_needed
   step "macOS offscreen renders (light and dark)"
   rm -rf "$SHOTS/mac" && mkdir -p "$SHOTS/mac"
-  local log
+  local log result="$ROOT/target/apple/shots-mac.xcresult" out="$ROOT/target/apple/shots-mac"
   log=$(mktemp)
+  rm -rf "$result" "$out"
   TEST_RUNNER_URKEY_SCREENSHOT_DIR=1 env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
     xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
     "-only-testing:UrkeyTests/everyScreenRendersInLightAndDark()" \
-    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" >"$log" 2>&1 || { tail -30 "$log" >&2; rm -f "$log"; die "the render test failed"; }
-  local dir
-  dir=$(grep -o 'screens written to [^"]*' "$log" | head -1 | sed 's/^screens written to //; s/ *$//' || true)
+    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" -resultBundlePath "$result" >"$log" 2>&1 || { tail -30 "$log" >&2; rm -f "$log"; die "the render test failed"; }
   rm -f "$log"
-  [[ -n "$dir" && -d "$dir" ]] || die "the render test did not report its output folder"
-  cp "$dir"/*.png "$SHOTS/mac/"
+  xcrun xcresulttool export attachments --path "$result" --output-path "$out" >/dev/null || die "could not export the images"
+  # The manifest maps each exported file to the name the test gave it (plus an index and a UUID).
+  python3 -I - "$out" "$SHOTS/mac" <<'PY' || die "the render test attached no images"
+import json, re, shutil, sys
+out, shots = sys.argv[1:]
+files = [a for t in json.load(open(f"{out}/manifest.json")) for a in t["attachments"]]
+for a in files:
+    name = re.sub(r"_\d+_[0-9A-F-]{36}(?=\.png$)", "", a["suggestedHumanReadableName"])
+    shutil.copy(f"{out}/{a['exportedFileName']}", f"{shots}/{name}")
+sys.exit(not files)
+PY
   ok "$(ls "$SHOTS/mac" | wc -l | tr -d ' ') macOS images in target/ui-shots/mac"
 }
 

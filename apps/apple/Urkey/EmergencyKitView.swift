@@ -40,7 +40,9 @@ struct EmergencyKitView: View {
                 .frame(maxWidth: .infinity)
                 if !model.secretKeyText.isEmpty {
                     keyWell(
-                        title: "Secret Key", detail: "Needed, with your master password, to sign in on a new device.",
+                        title: "Secret Key", detail: model.isDeviceOnly
+                            ? "Needed, with your master password, to open a saved copy of your vault on another Mac."
+                            : "Needed, with your master password, to sign in on a new device.",
                         value: model.secretKeyText, identifier: "kit.secretKey")
                 }
                 if !model.recoveryKeyText.isEmpty {
@@ -170,6 +172,9 @@ struct EmergencyKitView: View {
         var lines = ["UrKey Emergency Kit", ""]
         if !model.secretKeyText.isEmpty { lines += ["Secret Key:   \(model.secretKeyText)"] }
         if !model.recoveryKeyText.isEmpty { lines += ["Recovery Key: \(model.recoveryKeyText)"] }
+        if model.isDeviceOnly {
+            lines += ["", "This vault is on one Mac only: \(AppBootstrap.defaultDeviceName).", "Opening a saved copy of it needs the master password and the Secret Key."]
+        }
         lines += ["", "Keep this offline. Anyone with it can open your vault."]
         return lines.joined(separator: "\n")
     }

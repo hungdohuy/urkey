@@ -30,6 +30,8 @@ extension CoreActor: VaultData {}
 /// One configured account on this device. `VaultSession` is the implementation.
 public protocol VaultSessionProviding: Sendable {
     var data: any VaultData { get }
+    /// The vault lives on this device only: no server, no account (ADR 0027 §7).
+    var isDeviceOnly: Bool { get }
     var profile: Profile { get async }
     var isUnlocked: Bool { get async }
 
@@ -74,12 +76,25 @@ public protocol VaultSessionProviding: Sendable {
     func exportVault() async throws -> String
     func restoreExport(file: String, password: SecretBytes, secretKeyText: SecretBytes) async throws -> Int
 
+    /// Device-only: whether to ask for an encrypted export now (R-STO-14).
+    func backupAdvice() async -> BackupAdvice
+    /// The text of the last `exportVault()` was saved to a file.
+    func exportSaved() async throws
+    /// Device-only, locked: opens the vault's own recovery envelope. Nothing is removed.
+    func beginRecoveryHere(recoveryKeyText: SecretBytes) async throws -> any RecoveryAttempting
+
     /// The SSH agent host for this session (macOS app only; ADR 0023). Fakes return `nil`.
     func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)?
 }
 
 extension VaultSessionProviding {
     public func unlockThrottleSeconds() async -> Int { 0 }
+    public var isDeviceOnly: Bool { false }
+    public func backupAdvice() async -> BackupAdvice { .none }
+    public func exportSaved() async throws {}
+    public func beginRecoveryHere(recoveryKeyText: SecretBytes) async throws -> any RecoveryAttempting {
+        throw UrkeyError.invalid("not a device-only vault")
+    }
     public func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { nil }
 }
 
@@ -90,6 +105,11 @@ extension VaultSession: VaultSessionProviding {
     }
 
     public nonisolated var data: any VaultData { core }
+
+    public func beginRecoveryHere(recoveryKeyText: SecretBytes) async throws -> any RecoveryAttempting {
+        try await beginDeviceOnlyRecovery(recoveryKeyText: recoveryKeyText)
+        return DeviceOnlyRecovery(session: self)
+    }
 }
 
 /// A recovery waiting for the new master password. `RecoveryAttempt` is wrapped by `LiveAccounts`.
@@ -105,6 +125,11 @@ public protocol AccountProviding: Sendable {
     func createAccount(
         email: String, password: SecretBytes, deviceName: String, origin: String?, setupCode: SecretBytes?
     ) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    /// Creates a vault on this device only: nothing is sent anywhere (ADR 0027 §7).
+    func createDeviceOnlyVault(password: SecretBytes, deviceName: String) async throws
+        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    /// Deletes a saved vault that cannot be read, after the user confirmed it.
+    func discardUnreadableVault() async throws
     /// How the server creates accounts (ADR 0027 §4); `setupCode` when unknown.
     func accountCreation(origin: String?) async -> AccountCreation
     func signIn(
@@ -129,6 +154,20 @@ public struct LiveAccounts: AccountProviding {
         let created = try await AccountService(environment: environment)
             .createAccount(email: email, password: password, deviceName: deviceName, origin: origin, setupCode: setupCode)
         return (created.session, created.kit)
+    }
+
+    public func createDeviceOnlyVault(password: SecretBytes, deviceName: String) async throws
+        -> (session: any VaultSessionProviding, kit: EmergencyKit)
+    {
+        let created = try await AccountService(environment: environment)
+            .createDeviceOnlyVault(password: password, deviceName: deviceName)
+        return (created.session, created.kit)
+    }
+
+    public func discardUnreadableVault() async throws {
+        // A vault that opens is removed only through its own session.
+        if (try? environment.vault.readProfile()) != nil { throw UrkeyError.vaultExists }
+        try environment.vault.deleteAll()
     }
 
     public func accountCreation(origin: String?) async -> AccountCreation {

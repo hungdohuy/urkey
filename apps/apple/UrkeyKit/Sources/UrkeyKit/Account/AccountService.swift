@@ -21,6 +21,50 @@ public actor AccountService {
         self.environment = environment
     }
 
+    /// Each flow below starts an empty device: it writes a new profile, and removes the files again if
+    /// it fails. So none may start while a vault is saved here, readable or not: a device-only vault
+    /// has no other copy (ADR 0027 §7).
+    private func requireNoSavedVault() throws {
+        let saved: Profile?
+        do { saved = try environment.vault.readProfile() } catch { throw UrkeyError.vaultExists }
+        guard saved == nil else { throw UrkeyError.vaultExists }
+    }
+
+    // MARK: create on this device only (ADR 0027 §7)
+
+    /// Creates a vault that lives on this device only: no email, no server, nothing sent. The kit is
+    /// shown once, as for an account.
+    public func createDeviceOnlyVault(
+        password: SecretBytes, deviceName: String
+    ) async throws -> (session: VaultSession, kit: EmergencyKit) {
+        try requireNoSavedVault()
+        let identity = try DeviceIdentity.create(in: environment.secrets)
+        var accountId: String?
+        do {
+            let core = CoreActor(deviceId: identity.deviceId, store: environment.vault)
+            let device = try identity.infoJSON(
+                name: deviceName, platform: environment.platform, clientVersion: environment.clientVersion)
+            let made = try await core.createLocalVault(password: password, deviceJSON: device, fastKDF: environment.fastKDF)
+            accountId = made.accountId
+            try environment.secrets.write(.accountSecretKey(accountId: made.accountId), made.secretKey)
+            try await core.saveSyncState()
+            // The profile comes last: once it exists, the vault is complete.
+            let profile = Profile(
+                accountId: made.accountId, email: "", deviceId: identity.deviceId, deviceName: deviceName, apiOrigin: "",
+                account: made.keys.account, kitConfirmed: false, storage: .device, recoveryEnv: made.keys.recoveryEnv)
+            try environment.vault.writeProfile(profile)
+            let session = VaultSession(
+                profile: profile, environment: environment, core: core,
+                session: VaultSession.makeManager(profile: profile, environment: environment))
+            return (session, made.kit)
+        } catch {
+            if let accountId { try? environment.secrets.delete(.accountSecretKey(accountId: accountId)) }
+            try? identity.delete(from: environment.secrets)
+            try? environment.vault.deleteAll()
+            throw error
+        }
+    }
+
     // MARK: create (R-ACC-1/2)
 
     /// Creates an account on `origin` (default: the environment's) and signs in on this device.
@@ -28,6 +72,7 @@ public actor AccountService {
     public func createAccount(
         email: String, password: SecretBytes, deviceName: String, origin: String? = nil, setupCode: SecretBytes? = nil
     ) async throws -> (session: VaultSession, kit: EmergencyKit) {
+        try requireNoSavedVault()
         let origin = origin ?? environment.apiOrigin
         let api = environment.api(origin: origin)
         let email = Self.normalized(email)
@@ -81,6 +126,7 @@ public actor AccountService {
         email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String,
         origin: String? = nil
     ) async throws -> VaultSession {
+        try requireNoSavedVault()
         let origin = origin ?? environment.apiOrigin
         let api = environment.api(origin: origin)
         let email = Self.normalized(email)
@@ -140,6 +186,7 @@ public actor AccountService {
     public func beginRecovery(
         email: String, recoveryKeyText: SecretBytes, deviceName: String, origin: String? = nil
     ) async throws -> RecoveryAttempt {
+        try requireNoSavedVault()
         let origin = origin ?? environment.apiOrigin
         let api = environment.api(origin: origin)
         let email = Self.normalized(email)

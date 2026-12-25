@@ -14,7 +14,7 @@ struct WelcomeView: View {
             ScrollView {
                 VStack(spacing: Theme.space6) {
                     header(showsTagline: true)
-                    choices
+                    if model.hasUnreadableVault { UnreadableVault(model: model) } else { choices }
                 }
                 .frame(maxWidth: 400)
                 .padding(Theme.space6)
@@ -31,6 +31,7 @@ struct WelcomeView: View {
                     header(showsTagline: false)
                     switch model.step {
                     case .create: CreateAccountForm(model: model)
+                    case .createDeviceOnly: CreateDeviceOnlyForm(model: model)
                     case .signIn: SignInForm(model: model)
                     case .recoverKey, .recoverNewPassword: RecoveryForm(model: model)
                     case .welcome: EmptyView()
@@ -44,7 +45,7 @@ struct WelcomeView: View {
                 case .create: CreateAccountForm(model: model)
                 case .signIn: SignInForm(model: model)
                 case .recoverKey, .recoverNewPassword: RecoveryForm(model: model)
-                case .welcome: EmptyView()
+                case .welcome, .createDeviceOnly: EmptyView()   // device-only: the Mac app only
                 }
             }
             .formStyle(.grouped)
@@ -61,7 +62,7 @@ struct WelcomeView: View {
                 Illustration(.welcome)
             } else if model.step == .signIn {
                 Illustration(.sync, size: 112)
-            } else if model.step == .create {
+            } else if model.step == .create || model.step == .createDeviceOnly {
                 Illustration(.create, size: 112)
             } else {
                 Illustration(.recovery, size: 112)   // Recovery Key and the new master password
@@ -96,10 +97,40 @@ struct WelcomeView: View {
                     .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
                     .accessibilityIdentifier("welcome.setupCode")
             }
+            #if os(macOS)
+            Button("No server? Keep it on this Mac only") { model.go(to: .createDeviceOnly) }
+                .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                .accessibilityIdentifier("welcome.deviceOnly")
+            #endif
             Button("I lost my master password") { model.go(to: .recoverKey) }
                 .linkButtonStyle()
                 .padding(.top, Theme.space2)
                 .accessibilityIdentifier("welcome.recover")
+        }
+    }
+}
+
+/// A vault is saved here but could not be read (damaged, or written by a newer UrKey). Nothing else is
+/// offered, so nothing can replace it by accident.
+private struct UnreadableVault: View {
+    let model: OnboardingModel
+    @State private var confirmDelete = false
+
+    var body: some View {
+        VStack(spacing: Theme.space3) {
+            Banner(kind: .warning, text: "UrKey found a vault on this \(DeviceWord.name) but can't read it. A newer version may have made it: update UrKey, then try again. Nothing was changed.")
+                .accessibilityIdentifier("welcome.unreadable")
+            if let error = model.error { Banner(kind: .error, text: error.message) }
+            Button("Try again") { Task { await model.retryUnreadableVault() } }
+                .primaryAction().accessibilityIdentifier("welcome.unreadable.retry")
+            Button("Delete the saved vault…") { confirmDelete = true }
+                .linkButtonStyle().accessibilityIdentifier("welcome.unreadable.delete")
+        }
+        .confirmationDialog("Delete the vault saved on this \(DeviceWord.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete it", role: .destructive) { Task { await model.discardUnreadableVault() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("If it was kept on this \(DeviceWord.name) only, this is its only copy and can't be undone. A vault on a server stays there.")
         }
     }
 }
@@ -236,6 +267,33 @@ private struct MacFormPage<Fields: View, Notes: View>: View {
             }
             .padding(.top, Theme.space2)
         }
+    }
+}
+#endif
+
+#if os(macOS)
+/// A vault on this Mac only (ADR 0027 §6, §7): what it means is said before anything is created. A
+/// master password, no email, no server.
+struct CreateDeviceOnlyForm: View {
+    @Bindable var model: OnboardingModel
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        MacFormPage(
+            model: model, title: "Keep your vault on this Mac only",
+            warning: "This Mac will have the only copy: no server, no sync. If the Mac is lost, erased or breaks, your vault is gone unless you saved an encrypted copy somewhere else.",
+            showsServer: false,
+            actionTitle: model.isBusy ? "Creating your keys…" : "Create my vault", actionIdentifier: "deviceOnly.submit",
+            submit: { Task { await model.createDeviceOnly() } }, backTitle: "Back", back: { model.go(to: .welcome) }
+        ) {
+            SecureField("Master password", text: $model.password, prompt: Text("At least 10 characters"))
+                .textFieldStyle(.roundedBorder).focused($focused).accessibilityIdentifier("deviceOnly.password")
+            SecureField("Repeat password", text: $model.confirmPassword, prompt: Text("Same password"))
+                .textFieldStyle(.roundedBorder).accessibilityIdentifier("deviceOnly.confirm")
+        } notes: {
+            Text("No email or account needed. We can't reset your master password: your Recovery Key can.")
+        }
+        .onAppear { focused = true }
     }
 }
 #endif

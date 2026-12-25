@@ -63,7 +63,7 @@ private let sampleProfile = Profile(
         try Data(text.utf8).write(to: dir.appendingPathComponent(name))
     }
 
-    try put("profile.json", #"{"version":2,"account_id":"A"}"#)
+    try put("profile.json", #"{"version":3,"account_id":"A"}"#)
     #expect(throws: UrkeyError.invalid("profile version")) { try store.readProfile() }
     try put("profile.json", "not json")
     #expect(throws: UrkeyError.invalid("profile file")) { try store.readProfile() }

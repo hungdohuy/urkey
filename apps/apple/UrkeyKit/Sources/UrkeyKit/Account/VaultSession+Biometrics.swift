@@ -40,6 +40,7 @@ extension VaultSession {
     private var biometricPreconditions: Bool {
         profile.biometricUnlock && !profile.needsSecretKey && profile.pendingAccount == nil
             && profile.account != nil && !profile.revoked
+            && profile.nextKeys == nil   // an interrupted key change: the password settles it
     }
 
     /// Turns the setting on. The master password is confirmed first (it unlocks the vault again, so
