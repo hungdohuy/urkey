@@ -154,6 +154,7 @@ enum ItemCmd {
     /// Show one item. Concealed values stay masked unless --reveal or --field is used.
     Get {
         /// Short id or search text that matches exactly one item.
+        #[arg(allow_hyphen_values = true)] // ids are base64url: 1 in 64 starts with "-"
         query: String,
         /// Print only this field: username, password, totp, notes, url.
         #[arg(long)]
@@ -166,6 +167,7 @@ enum ItemCmd {
     /// Copy one field to the clipboard; it is cleared after 30 s if unchanged (R-ITEM-7).
     Copy {
         /// Short id or search text that matches exactly one item.
+        #[arg(allow_hyphen_values = true)] // ids are base64url: 1 in 64 starts with "-"
         query: String,
         /// username, password, totp, notes, url or public_key.
         #[arg(long, default_value = "password")]
@@ -210,6 +212,7 @@ enum DeviceCmd {
     /// Remove a device (needs your master password).
     Revoke {
         /// Device id prefix as shown by `urk device list`.
+        #[arg(allow_hyphen_values = true)] // as for items
         id: String,
         #[arg(long)]
         password_stdin: bool,
@@ -1077,6 +1080,50 @@ mod server_origin_tests {
             "localhost:8787",
         ] {
             assert!(!server_origin_allowed(bad), "{bad}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The id or query and `--password-stdin` as clap read them.
+    fn id_arg(args: &[&str]) -> Option<(String, bool)> {
+        match Cli::try_parse_from([&["urk"], args].concat()).ok()?.command {
+            Command::Device(DeviceCmd::Revoke { id, password_stdin }) => Some((id, password_stdin)),
+            Command::Item(
+                ItemCmd::Get {
+                    query,
+                    password_stdin,
+                    ..
+                }
+                | ItemCmd::Copy {
+                    query,
+                    password_stdin,
+                    ..
+                },
+            ) => Some((query, password_stdin)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn ids_may_start_with_a_dash() {
+        for command in [["device", "revoke"], ["item", "get"], ["item", "copy"]] {
+            // "-hx3Kd9_" and "-pQ81xYz" begin like short flags, "--3Kd9_a" like a long one.
+            for id in ["-aB3xY_z", "-hx3Kd9_", "-pQ81xYz", "--3Kd9_a", "3C2yuzK6"] {
+                let [a, b] = command;
+                let want = |stdin| Some((id.to_owned(), stdin));
+                assert_eq!(id_arg(&[a, b, id]), want(false), "{a} {b} {id}");
+                assert_eq!(id_arg(&[a, b, id, "--password-stdin"]), want(true));
+                assert_eq!(id_arg(&[a, b, "--password-stdin", id]), want(true));
+                assert_eq!(id_arg(&[a, b, "--password-stdin", "--", id]), want(true));
+            }
+            // A known flag is never taken for the id.
+            let [a, b] = command;
+            assert_eq!(id_arg(&[a, b, "--password-stdin"]), None);
+            assert_eq!(id_arg(&[a, b, "--help"]), None);
         }
     }
 }
