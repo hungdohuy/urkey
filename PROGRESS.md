@@ -221,9 +221,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
-- **2026-12-25 (n)** — Landing page art redrawn as vectors at the owner's request (sharp on Retina, no holes in dark mode; `brand.md` §5.2), then also used in the
-  Mac and iPhone apps (welcome, empty vault, sign-in, Emergency Kit, SSH prompt). The other app pictures are still crops of the sheets. **Open:** the app-hosted Mac tests
-  were not re-run after the picture change (a macOS pop-up blocked them): `URKEY_UITEST_ONLY=UrkeyTests scripts/apple.sh uitest`.
+- **2026-12-25 (n)** — All 29 picture sets of the Mac and iPhone apps and the four landing page pictures redrawn as vectors at the owner's request
+  (sharp on Retina, solid cards in dark mode; `brand.md` §5.2, `scripts/brand/vector-art.mjs`). Same scenes, screens and sizes. Owner: check the look.
+  **Open:** the app-hosted Mac tests were not re-run after the picture change (a macOS pop-up blocked them): `URKEY_UITEST_ONLY=UrkeyTests scripts/apple.sh uitest`.
 - **2026-12-25 (m)** — README rewritten for people who find the project (what it is, features, installation, security), with iPhone simulator images in
   `docs/assets/`; branch `main` created. The Docker, Mac app and CLI install steps were run as written, Docker and Mac from a fresh clone. `main` is the default branch.
   The owner chose the **MIT license** (`LICENSE`); the bundled word list and Public Suffix List keep theirs. The landing page links to GitHub in its header.

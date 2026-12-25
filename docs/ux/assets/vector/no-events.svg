@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1100">
+  <title>A shield with a quiet activity line</title>
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3eefd"/></linearGradient>
+    <linearGradient id="tint" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#d3e5fc"/><stop offset="1" stop-color="#a9ccf7"/></linearGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfebfc"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7db4fb" stop-opacity="0.42"/><stop offset="1" stop-color="#7db4fb" stop-opacity="0.16"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b8fe8"/><stop offset="1" stop-color="#3a78d6"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa0ff"/><stop offset="1" stop-color="#2160e0"/></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#19bdf2"/><stop offset="1" stop-color="#1a7bff"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#1f62c9" flood-opacity="0.24"/></filter>
+    <linearGradient id="lilac" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece4ff"/></linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7b80"/><stop offset="1" stop-color="#ee3f4b"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#12a56b"/></linearGradient>
+  </defs>
+  <g fill="#7db4fb" opacity="0.24"><circle cx="190" cy="640" r="140"/><circle cx="400" cy="560" r="150"/><circle cx="720" cy="560" r="160"/><circle cx="920" cy="650" r="130"/><rect x="180" y="620" width="750" height="160"/></g>
+  <path d="M770 150V244M930 190L868 262M990 322L900 344" fill="none" stroke="#1a9bff" stroke-width="30" stroke-linecap="round"/>
+  <g filter="url(#soft)"><path d="M550 220C640 290 730 316 820 322V560C820 742 702 850 550 916C398 850 280 742 280 560V322C370 316 460 290 550 220Z" fill="url(#card)" stroke="url(#cyan)" stroke-width="38" stroke-linejoin="round"/></g>
+  <path d="M400 580H476L520 480L584 680L628 580H700" fill="none" stroke="#2f7be8" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

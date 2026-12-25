@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1100">
+  <title>A page searched with no match</title>
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3eefd"/></linearGradient>
+    <linearGradient id="tint" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#d3e5fc"/><stop offset="1" stop-color="#a9ccf7"/></linearGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfebfc"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7db4fb" stop-opacity="0.42"/><stop offset="1" stop-color="#7db4fb" stop-opacity="0.16"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b8fe8"/><stop offset="1" stop-color="#3a78d6"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa0ff"/><stop offset="1" stop-color="#2160e0"/></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#19bdf2"/><stop offset="1" stop-color="#1a7bff"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#1f62c9" flood-opacity="0.24"/></filter>
+    <linearGradient id="lilac" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece4ff"/></linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7b80"/><stop offset="1" stop-color="#ee3f4b"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#12a56b"/></linearGradient>
+  </defs>
+  <ellipse cx="540" cy="660" rx="450" ry="330" fill="url(#back)"/>
+  <path d="M470 74L494 130M580 44V108M700 84L668 136M960 480L936 540M1034 556L980 584" fill="none" stroke="#1a8cff" stroke-width="18" stroke-linecap="round"/>
+  <g filter="url(#soft)" transform="rotate(-5 440 495)"><rect x="180" y="170" width="520" height="650" rx="60" fill="url(#card)" stroke="#8dbcf6" stroke-width="12"/><circle cx="420" cy="350" r="76" fill="none" stroke="url(#blue)" stroke-width="30"/><path d="M476 406L530 460" stroke="#2160e0" stroke-width="34" stroke-linecap="round"/><path d="M266 540H612M266 618H540M266 696H440" fill="none" stroke="#a3c7f6" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g filter="url(#soft)"><circle cx="740" cy="770" r="220" fill="url(#disc)" stroke="#5b9ff0" stroke-width="9"/></g><circle cx="740" cy="770" r="197" fill="none" stroke="#c9defa" stroke-width="6"/><image href="mark.png" x="620" y="640" width="240" height="260"/>
+</svg>

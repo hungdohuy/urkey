@@ -148,11 +148,17 @@ and new-password steps), **SSHPrompt** (the SSH signing prompt) and better **Gen
 Wired: Create, Recovery, SSHPrompt, Generate (the iPhone Generator tab). **Import** is not wired: the apps have no
 import-passwords screen yet (only the SSH key import), so the picture waits for that feature.
 
-### 5.2 Vector versions of four pictures (2026-12-25)
+### 5.2 Vector versions of every picture (2026-12-25)
 
-Four pictures (`welcome`, `sync`, `kit`, `sshprompt`), used by the landing page and the Mac and iPhone apps, are redrawn as vectors, because the sheets hold only about 300 px of each and
-the enlarged crops were soft on Retina screens, with holes in the kit and SSH pictures in dark mode. Same scenes and palette; sources in
-`docs/ux/assets/landing/*.svg`. The logo in them is still the owner's: it is cut from `brand-sheet.png` at its own size, not redrawn. In `kit` it sits in a round
-badge, like in the other pictures. `node scripts/brand/landing-art.mjs` renders them to `apps/web/src/landing/img/*.webp` at three times the size shown
-and to the app sets `IllustrationWelcome`, `IllustrationEmptyVault`, `IllustrationSync`, `IllustrationKit` and `IllustrationSSHPrompt` (640 px).
-`illustrations.sh` runs it last, so its crops do not replace them. Every other picture in the apps is still a crop of the sheets (§5, §5.1).
+All pictures are redrawn as vectors at the owner's request, because the sheets hold only about 300 px of each (150 px for the small ones) and
+the enlarged crops were soft on Retina screens, with see-through cards in dark mode. Same scenes and palette; the sources are
+`docs/ux/assets/vector/*.svg`, one per picture. **They replace the crops of §5 and §5.1**; which screen shows which picture, and at what size, is
+unchanged. Cards and screens are solid white and only the backdrop is semi-transparent, so one file works in light and dark appearance.
+
+The logo in them is still the owner's: it is cut from `brand-sheet.png` at its own size, never redrawn. In `kit`, `all-clear` and `recovery` it sits in a
+round badge, like in the other pictures.
+
+`node scripts/brand/vector-art.mjs` renders them: 640 px PNG (384 px for the nine small ones) into the `Illustration*` sets of the app and the AutoFill
+extension, and `welcome`, `sync`, `kit` and `sshprompt` also to `apps/web/src/landing/img/*.webp` at three times the size shown. To change a picture,
+edit its SVG and run the script. `illustrations.sh` stays for new sheets from the owner; it runs this script last, so a new picture for
+an existing set needs its SVG removed from the list in `vector-art.mjs`.

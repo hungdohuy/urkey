@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1100">
+  <title>Pages brought into the vault</title>
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3eefd"/></linearGradient>
+    <linearGradient id="tint" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#d3e5fc"/><stop offset="1" stop-color="#a9ccf7"/></linearGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfebfc"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7db4fb" stop-opacity="0.42"/><stop offset="1" stop-color="#7db4fb" stop-opacity="0.16"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b8fe8"/><stop offset="1" stop-color="#3a78d6"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa0ff"/><stop offset="1" stop-color="#2160e0"/></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#19bdf2"/><stop offset="1" stop-color="#1a7bff"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#1f62c9" flood-opacity="0.24"/></filter>
+    <linearGradient id="lilac" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece4ff"/></linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7b80"/><stop offset="1" stop-color="#ee3f4b"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#12a56b"/></linearGradient>
+  </defs>
+  <g fill="#7db4fb" opacity="0.24"><circle cx="215" cy="470" r="150"/><circle cx="420" cy="400" r="170"/><circle cx="650" cy="370" r="185"/><circle cx="870" cy="520" r="160"/><circle cx="180" cy="690" r="125"/><circle cx="925" cy="690" r="130"/><rect x="200" y="560" width="700" height="240"/></g>
+  <ellipse cx="550" cy="930" rx="420" ry="46" fill="#7db4fb" fill-opacity="0.26"/>
+  <path d="M440 96L462 156M556 70V136M668 100L640 154" fill="none" stroke="#19bdf2" stroke-width="18" stroke-linecap="round"/>
+  <g filter="url(#soft)" transform="rotate(10 740 535)"><rect x="560" y="300" width="360" height="470" rx="54" fill="url(#lilac)" stroke="#a98bf3" stroke-width="12"/><path d="M630 420H850M630 490H850M630 560H760" fill="none" stroke="#cbb8f7" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g filter="url(#soft)" transform="rotate(-14 440 540)"><rect x="190" y="240" width="500" height="600" rx="60" fill="url(#card)" stroke="#8dbcf6" stroke-width="12"/><path d="M282 360H598M282 438H540" fill="none" stroke="#a3c7f6" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g filter="url(#soft)"><circle cx="478" cy="640" r="150" fill="url(#disc)"/></g><path d="M478 700V572M426 622L478 570L530 622M400 668V704a28 28 0 0 0 28 28H528a28 28 0 0 0 28-28V668" fill="none" stroke="#2f7be8" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
