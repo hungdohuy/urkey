@@ -65,6 +65,9 @@ values in `apps/apple/Urkey/Theme.swift`.
 - Rounded, soft geometry (the mark's 30° corners): radii from §3.2, no sharp boxes.
 - The gradient appears in a few places only: the mark and the onboarding/lock header. Buttons
   and everything else stay flat (accent colour).
+- Web landing page (`screens.md` §3.1): navy hero and footer in both themes, the gradient as the hero's ribbons, two blue
+  bands (`#1756E6` to navy, so white text keeps 4.5:1). It may show several illustrations, one per section.
+  `node scripts/brand/web-illustrations.mjs` converts them from the asset catalog to WebP (they are in every install: keep them few).
 - Item-type tints, states and the writing style are unchanged (§3.3–3.6).
 - Native apps: the same palette, but the system draws the chrome (Liquid Glass, sidebars, sheets). The
   mark appears on the lock, onboarding and privacy-cover screens only, not in toolbars, the sidebar or the

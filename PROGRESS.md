@@ -220,6 +220,10 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (d)** — Web landing page (owner request; `docs/ux/screens.md` §3.1): a browser without an account now gets the product page
+  with sign-in, setup code and recovery in its first view; a browser with a vault still goes straight to the lock screen. Own art and
+  tokens, light and dark, no third-party request. Owner: check the look and the wording.
+
 - **2026-12-25 (c)** — Deployed to Cloudflare (owner request): D1 (APAC), `urkey-api` and `urkey-app` on custom domains, `scripts/deploy.sh`
   with the private settings in `deploy.env` (the repository is public). Checked live with a throwaway user, removed afterwards: health,
   headers, CORS, no sign-up without a code, wrong/reused/other-email codes refused, create, second-device sign-in, sync. This was also

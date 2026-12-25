@@ -1,0 +1,31 @@
+/** The landing page as served in production (ux/screens.md §3.1, §8): accessible, no overflow, nothing from other origins. */
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`landing page, ${colorScheme}: accessible at every width, own origin only`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ colorScheme, reducedMotion: "reduce", ...(baseURL === undefined ? {} : { baseURL }) });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    const hosts = new Set<string>();
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    page.on("request", (r) => /^https?:/.test(r.url()) && hosts.add(new URL(r.url()).hostname));
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Use a Recovery Key" })).toBeVisible();
+    for (const width of [1280, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow at ${String(width)}`).toBeLessThanOrEqual(0);
+      const axe = await new AxeBuilder({ page }).analyze();
+      expect(axe.violations.map((v) => `${String(width)} ${v.id}`)).toEqual([]);
+    }
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Recovery" }).click();
+    await expect(page.getByRole("heading", { name: /lost phone/ })).toBeInViewport();
+    await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
+    await expect(page.getByLabel("Secret Key")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    expect(errors).toEqual([]);
+    expect([...hosts]).toEqual([new URL(page.url()).hostname]);
+    await context.close();
+  });
+}

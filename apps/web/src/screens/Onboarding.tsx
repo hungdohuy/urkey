@@ -1,8 +1,9 @@
 /** Welcome, account creation with the Emergency Kit, sign-in and recovery (ux/screens.md §3.1–3.5). */
 import { LoaderCircle, Printer } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import { CoreError } from "../core/client";
+import { Landing } from "../landing/Landing";
 import { Actions, Banner, BrandMark, Button, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
 import s from "./screens.module.css";
 
@@ -42,30 +43,15 @@ export function Welcome() {
       live = false;
     };
   }, [call]);
+  // The forms are short and the landing page is long: start each at its top.
+  useLayoutEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [mode]);
   if (mode === "create") return <CreateAccount onBack={() => setMode("choose")} withSetupCode={false} />;
   if (mode === "setup") return <CreateAccount onBack={() => setMode("choose")} withSetupCode />;
   if (mode === "signin") return <SignIn onBack={() => setMode("choose")} />;
   if (mode === "recover") return <Recover onBack={() => setMode("choose")} />;
-  return (
-    <Shell>
-      <h1 className={s.title}>Your passwords, encrypted on your devices</h1>
-      <p className={s.lead}>UrKey encrypts everything before it leaves this device. The server only stores data it can't read.</p>
-      <div className={s.choices}>
-        {creation === "open" && (
-          <Button variant="primary" onClick={() => setMode("create")}>
-            Create a new vault
-          </Button>
-        )}
-        <Button variant={creation === "open" ? "default" : "primary"} onClick={() => setMode("signin")}>
-          Sign in on this device
-        </Button>
-        {creation === "setup_code" && <Button onClick={() => setMode("setup")}>First time on this server? Use a setup code</Button>}
-        <Button variant="ghost" onClick={() => setMode("recover")}>
-          Use a Recovery Key
-        </Button>
-      </div>
-    </Shell>
-  );
+  return <Landing creation={creation} onStart={setMode} />;
 }
 
 export function EmergencyKit({ email, secretKey, recoveryKey, server }: { email: string; secretKey?: string; recoveryKey?: string; server: string }) {

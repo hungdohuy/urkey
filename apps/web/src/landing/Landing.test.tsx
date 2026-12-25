@@ -1,0 +1,59 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { App } from "../App";
+import { fakeClient } from "../test-fake-client";
+import { Landing } from "./Landing";
+
+describe("landing page (screens.md §3.1)", () => {
+  it("opens sign-in, setup and recovery from the page, and Back returns to it", async () => {
+    render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
+    await screen.findByRole("button", { name: "First time on this server? Use a setup code" });
+    for (const [button, heading] of [
+      ["Sign in on this device", "Sign in on this device"],
+      ["Set up your vault", "Set up your account"],
+      ["Use a Recovery Key", "Recover your vault"],
+    ] as const) {
+      fireEvent.click(await screen.findByRole("button", { name: button }));
+      expect(screen.getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    }
+    expect(await screen.findByRole("heading", { level: 2, name: "Open your vault" })).toBeInTheDocument();
+  });
+
+  it("starts account creation without a code only on an open server", () => {
+    const onStart = vi.fn();
+    const { rerender } = render(<Landing creation="open" onStart={onStart} />);
+    fireEvent.click(screen.getByRole("button", { name: "Set up your vault" }));
+    expect(onStart).toHaveBeenLastCalledWith("create");
+    rerender(<Landing creation="setup_code" onStart={onStart} />);
+    fireEvent.click(screen.getByRole("button", { name: "Set up your vault" }));
+    expect(onStart).toHaveBeenLastCalledWith("setup");
+    expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
+  });
+
+  it("links only to its own sections, and says it is for test data", () => {
+    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
+    expect(links.length).toBeGreaterThan(10);
+    for (const href of links) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
+    expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
+  });
+
+  it("opens and closes the phone menu", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const toggle = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Security" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("is not shown to a device that already has a vault", async () => {
+    render(<App client={fakeClient({ phase: "locked", email: "a@example.test" })} />);
+    expect(await screen.findByRole("heading", { name: "Your vault is locked" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Open your vault" })).toBeNull();
+  });
+});

@@ -24,7 +24,7 @@ function Root() {
     };
   }, []);
   useEffect(() => {
-    document.title = state.phase === "unlocked" ? "UrKey" : "UrKey — Locked";
+    document.title = state.phase === "locked" ? "UrKey — Locked" : "UrKey";
   }, [state.phase]);
 
   if (state.phase === "welcome" || (kitHold && state.phase === "unlocked")) return <Welcome key="onboarding" />;

@@ -13,7 +13,6 @@
 .title { margin: 0; font-size: var(--text-xl); }
 .lead { margin: 0; color: var(--text-2); }
 .stack { display: grid; gap: var(--space-4); }
-.choices { display: grid; gap: var(--space-2); }
 .step { font-size: var(--text-s); color: var(--text-3); }
 .linkButton { background: none; border: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .linkButton:hover { text-decoration: underline; }

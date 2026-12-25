@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [
     { name: "dev", testMatch: /(vault|canary|fault|reregister)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: external ?? "http://localhost:5173" } },
     // The production build on the real asset Worker (workerd): CSP, Trusted Types, service worker.
-    { name: "production", testMatch: /production\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: external ?? "http://localhost:4173" } },
+    { name: "production", testMatch: /(production|landing)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: external ?? "http://localhost:4173" } },
   ],
   // SIGTERM, not Playwright's default SIGKILL: `cf dev` runs its server in a new session, so a
   // SIGKILL to the process group orphans it and Playwright then waits forever for its output
