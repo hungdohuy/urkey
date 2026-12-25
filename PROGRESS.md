@@ -11,7 +11,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 |--|--|
 | Last updated | 2026-12-25 |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N5 built; N6 release is the owner's)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
-| Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
+| Branch | `main` (created 2026-12-25 from `claude/youthful-archimedes-v6dhz1`, same history) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
@@ -221,6 +221,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (m)** — README rewritten for people who find the project (what it is, features, installation, security), with iPhone simulator images in
+  `docs/assets/`; branch `main` created. The Docker, Mac app and CLI install steps were run as written, Docker and Mac from a fresh clone. The README says that no
+  license is chosen: without one the project is not open source, only readable.
 - **2026-12-25 (l)** — **"This device only" works in the macOS app** (owner request; ADR 0027 §7, R-STO-14, parts of R-STO-5/6): setup without
   email or server, recovery on the Mac, key changes that survive a crash, typed deletion, backup reminder. Profile version 2, new T-34. Landing page
   updated. Not offered by iOS, the CLI or the web app. The full `scripts/apple.sh uitest` passes, with the flow over the real Keychain.
