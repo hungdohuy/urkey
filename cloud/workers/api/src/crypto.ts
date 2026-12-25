@@ -20,6 +20,14 @@ export async function hmacSha256(key: string, data: string): Promise<Uint8Array>
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode(data)));
 }
 
+/**
+ * Verified against when an account does not exist, so that case costs the same as a real one. A
+ * published test key (RFC 8032 §7.1, test 1): it must be a valid key, and it never grants access.
+ */
+export const STAND_IN_PK = new Uint8Array([
+  0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64, 0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68, 0xf7, 0x07, 0x51, 0x1a,
+]);
+
 /** Strict Ed25519 verification; any malformed input is simply `false`. */
 export async function verifyEd25519(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
   if (publicKey.length !== 32 || signature.length !== 64) return false;

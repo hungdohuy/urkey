@@ -175,8 +175,8 @@ It could already *use* both keys and read an unlocked vault, so this adds little
 - Worker verification: `importKey("raw-public", pq_pk, "ML-DSA-65")` with `compatibilityFlags: ["webcrypto_modern_algorithms"]`, in the Cloudflare
   configuration, the local configuration and the self-host server. If the algorithm is missing at start-up, `GET /v1/health` reports an error and every
   sign-in fails closed. It never falls back to Ed25519 alone.
-- Unknown accounts: verify against a fixed dummy public key, so the work done does not reveal whether an account exists. v1 §10 already
-  asks for this, but `login` and `recoveryLogin` in `handlers/auth.ts` skip the account verification today (found 2026-12-25, O-30).
+- Unknown accounts: verify against a fixed dummy public key, so the work done does not reveal whether an account exists. The Worker
+  does this for suite 1 already (`STAND_IN_PK`); suite 2 needs a stand-in for both halves.
 - Finishing a recovery stays as in v1: authorised by the recovery session, which itself needed both hybrid signatures.
 - D1 migration `0003`: `accounts.suite INTEGER NOT NULL DEFAULT 1`. The key columns are BLOBs already. An account or device row grows by 2–4 KB.
 

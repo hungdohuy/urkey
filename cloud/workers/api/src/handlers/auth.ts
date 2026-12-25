@@ -1,7 +1,7 @@
 /** Account creation and authentication (api.md; crypto §7.1, §7.4, §7.7, §7.9). */
 import { blob, encode, equal } from "../b64";
 import { clientIp, consumeChallenge, createSession, issueChallenge, rateLimit, requireSession } from "../auth";
-import { containerOk, DEFAULT_KDF_PARAMS, hmacSha256, Kind, kdfParamsOk, messages, sha256, verifyEd25519 } from "../crypto";
+import { containerOk, DEFAULT_KDF_PARAMS, hmacSha256, Kind, kdfParamsOk, messages, sha256, STAND_IN_PK, verifyEd25519 } from "../crypto";
 import { activeDeviceCount, eventStatements, loadAccount, loadAccountByEmail, MAX_ACTIVE_DEVICES } from "../db";
 import type { Env } from "../env";
 import { ApiError, empty, json, readJson } from "../http";
@@ -134,6 +134,18 @@ async function enrollDevice(env: Env, accountId: Uint8Array, d: DeviceInfo, via:
   return [insertDevice(env, accountId, d, via, now), ...eventStatements(env, accountId, "device_enrolled", d.deviceId, now)];
 }
 
+/**
+ * Checks the account (or recovery) and device signatures. Both are always verified, against a
+ * stand-in key when the account does not exist, so neither the answer nor the work done tells
+ * whether it does (crypto §10, T-17). Callers read both signatures before calling, so a malformed
+ * one is refused alike for every account id.
+ */
+async function bothSigned(accountPk: Uint8Array | null, sigAccount: Uint8Array, devicePk: Uint8Array, sigDevice: Uint8Array, msg: Uint8Array): Promise<boolean> {
+  const okAccount = await verifyEd25519(accountPk ?? STAND_IN_PK, msg, sigAccount);
+  const okDevice = await verifyEd25519(devicePk, msg, sigDevice);
+  return accountPk !== null && okAccount && okDevice;
+}
+
 export async function login(request: Request, env: Env, now: number): Promise<Response> {
   const o = obj(await readJson(request, 8192));
   const accountId = bytes(o, "account_id", 16);
@@ -141,11 +153,12 @@ export async function login(request: Request, env: Env, now: number): Promise<Re
   await rateLimit(env, `login-acct:${encode(accountId)}`, 10, MINUTE, now);
   const nonce = await consumeChallenge(env, bytes(o, "challenge_id", 16), accountId, "login", now);
   const device = deviceInfo(o["device"]);
+  const sigAccount = bytes(o, "sig_account", 64);
+  const sigDevice = bytes(o, "sig_device", 64);
   const a = await loadAccount(env, accountId);
   const msg = messages.login(accountId, nonce, device.deviceId, device.devicePk, env.API_ORIGIN);
-  const okAccount = a !== null && (await verifyEd25519(a.authPk, msg, bytes(o, "sig_account", 64)));
-  const okDevice = await verifyEd25519(device.devicePk, msg, bytes(o, "sig_device", 64));
-  if (a === null || !okAccount || !okDevice) throw new ApiError(401, "unauthorized");
+  const ok = await bothSigned(a?.authPk ?? null, sigAccount, device.devicePk, sigDevice, msg);
+  if (a === null || !ok) throw new ApiError(401, "unauthorized");
   await env.DB.batch(await enrollDevice(env, accountId, device, "login", now));
   return json(await createSession(env, accountId, device.deviceId, "full", now));
 }
@@ -174,11 +187,12 @@ export async function recoveryLogin(request: Request, env: Env, now: number): Pr
   await rateLimit(env, `recovery-acct:${encode(accountId)}`, 5, MINUTE, now);
   const nonce = await consumeChallenge(env, bytes(o, "challenge_id", 16), accountId, "recovery", now);
   const device = deviceInfo(o["device"]);
+  const sigRecovery = bytes(o, "sig_recovery", 64);
+  const sigDevice = bytes(o, "sig_device", 64);
   const a = await loadAccount(env, accountId);
   const msg = messages.recovery(accountId, nonce, device.devicePk, env.API_ORIGIN);
-  const okRecovery = a !== null && (await verifyEd25519(a.rauthPk, msg, bytes(o, "sig_recovery", 64)));
-  const okDevice = await verifyEd25519(device.devicePk, msg, bytes(o, "sig_device", 64));
-  if (a === null || !okRecovery || !okDevice) throw new ApiError(401, "unauthorized");
+  const ok = await bothSigned(a?.rauthPk ?? null, sigRecovery, device.devicePk, sigDevice, msg);
+  if (a === null || !ok) throw new ApiError(401, "unauthorized");
   await env.DB.batch(await enrollDevice(env, accountId, device, "recovery", now));
   const session = await createSession(env, accountId, device.deviceId, "recovery", now);
   return json({ session, recovery_env: encode(a.recoveryEnv), vmk_id: encode(a.vmkId) });
