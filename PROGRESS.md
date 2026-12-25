@@ -221,13 +221,14 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (c)** — The signed Release Mac app is rebuilt with the new pictures and the device-only option; its profile expires on 2027-01-01.
 - **2026-12-26 (b)** — CLI: `urk device revoke`, `item get` and `item copy` accept an id that starts with `-` (about 1 in 64; it was read as an option, which also failed
   `cli_e2e.sh` at random). Unit test added.
 - **2026-12-26 (a)** — Landing page with pictures instead of text at the owner's request: ten animated diagrams (`apps/web/src/landing/scenes.tsx`), eight illustrations, a pause
   button, nothing moving off screen or with reduced motion (`screens.md` §3.1). Same claims and limits, fewer words.
 - **2026-12-25 (n)** — All 29 picture sets of the Mac and iPhone apps and the four landing page pictures redrawn as vectors at the owner's request
   (sharp on Retina, solid cards in dark mode; `brand.md` §5.2, `scripts/brand/vector-art.mjs`). Same scenes, screens and sizes. Owner: check the look.
-  **Open:** the app-hosted Mac tests were not re-run after the picture change (a macOS pop-up blocked them): `URKEY_UITEST_ONLY=UrkeyTests scripts/apple.sh uitest`.
+  App-hosted Mac tests re-run on 2026-12-26: 15 pass.
 - **2026-12-25 (m)** — README rewritten for people who find the project (what it is, features, installation, security), with iPhone simulator images in
   `docs/assets/`; branch `main` created. The Docker, Mac app and CLI install steps were run as written, Docker and Mac from a fresh clone. `main` is the default branch.
   The owner chose the **MIT license** (`LICENSE`); the bundled word list and Public Suffix List keep theirs. The landing page links to GitHub in its header.
