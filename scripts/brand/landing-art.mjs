@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Renders the landing page art: docs/ux/assets/landing/*.svg -> apps/web/src/landing/img/*.webp at three times
- * the size shown on the page. The logo is cut from the owner's brand sheet (App Icon, Light) at its own
+ * Renders the vector art of docs/ux/assets/landing/*.svg for the landing page (apps/web/src/landing/img/*.webp, three
+ * times the size shown) and for the Mac and iPhone apps (Illustration*.imageset, 640 px PNG). The logo is cut from the owner's brand sheet (App Icon, Light) at its own
  * resolution, never redrawn (docs/ux/brand.md §5.2). Needs the project's Playwright Chromium and `cwebp`.
  *   node scripts/brand/landing-art.mjs
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,8 +14,11 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "../..");
 const { chromium } = createRequire(path.join(root, "apps/web/package.json"))("@playwright/test");
 const assets = path.join(root, "docs/ux/assets");
-/** Shown at 190, 200, 220 and up to 384 CSS px. */
+/** Landing page: shown at 190, 200, 220 and up to 384 CSS px. */
 const SIZES = { welcome: 576, sync: 600, kit: 660, sshprompt: 1152 };
+/** Apps: at most 168 pt, 202 pt with larger text, so 640 px is enough at 3x. */
+const APP_SIZE = 640;
+const APP_SETS = { welcome: ["Welcome", "EmptyVault"], sync: ["Sync"], kit: ["Kit"], sshprompt: ["SSHPrompt"] };
 const uri = (type, data) => `data:${type};base64,${data.toString("base64")}`;
 
 const tmp = mkdtempSync(path.join(tmpdir(), "urkey-art-"));
@@ -43,10 +46,15 @@ try {
 
   for (const [name, size] of Object.entries(SIZES)) {
     const svg = readFileSync(path.join(assets, "landing", `${name}.svg`), "utf8").replace('href="mark.png"', `href="${markUri}"`);
-    await page.setViewportSize({ width: size, height: size });
-    await page.setContent(`<style>body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
     const png = path.join(tmp, `${name}.png`);
-    writeFileSync(png, await page.screenshot({ omitBackground: true }));
+    const render = async (px) => {
+      await page.setViewportSize({ width: px, height: px });
+      await page.setContent(`<style>body{margin:0}svg{display:block;width:${px}px;height:${px}px}</style>${svg}`);
+      writeFileSync(png, await page.screenshot({ omitBackground: true }));
+    };
+    await render(APP_SIZE);
+    for (const set of APP_SETS[name]) copyFileSync(png, path.join(root, `apps/apple/Urkey/Assets.xcassets/Illustration${set}.imageset/illustration.png`));
+    await render(size);
     execFileSync("cwebp", ["-quiet", "-q", "90", "-alpha_q", "100", "-m", "6", "-sharp_yuv", png, "-o", path.join(root, "apps/web/src/landing/img", `${name}.webp`)]);
   }
 } finally {

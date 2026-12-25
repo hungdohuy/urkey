@@ -71,3 +71,6 @@ JSON
   rm -rf "$mwork"
 fi
 echo "illustrations written"
+
+# Welcome, EmptyVault, Sync, Kit and SSHPrompt have sharper vector versions (brand.md §5.2): put them back over the crops.
+node "$root/scripts/brand/landing-art.mjs"
