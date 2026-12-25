@@ -15,7 +15,6 @@
 	root * /srv
 	import /etc/caddy/headers.caddy
 	header -Server
-	try_files {path} /index.html
 	file_server
 }
 

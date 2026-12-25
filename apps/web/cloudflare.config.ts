@@ -13,7 +13,9 @@ export default defineConfig({
     previewUrls: false,
     compatibilityDate: "2026-11-01",
     assets: {
-      notFoundHandling: "single-page-application",
+      // The app has one page and no paths of its own. A missing file must be a 404, never the page: during
+      // a deployment old and new files are mixed for a few seconds.
+      notFoundHandling: "none",
       htmlHandling: "auto-trailing-slash",
     },
   },

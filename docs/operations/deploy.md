@@ -52,6 +52,9 @@ After deploying the app:
 - Publish the `hash` from `apps/web/.cloudflare/output/v1/workers/default/assets/release.json`,
   e.g. in the release notes of the commit (R-SEC-11). Anyone can rebuild the same commit and
   compare it. Two builds of the same commit give the same hash (checked in CI).
+- For a few seconds after a deployment Cloudflare serves a mix of old and new files. A missing file is a `404`, and a release
+  that is not complete is not installed; the browser tries again on a later visit. A first visit in that moment can show an
+  empty page: reload.
 - A browser without a vault gets the new landing page by itself on its next visit (after one reload).
 - On each device with a vault, Settings › About shows the installed release hash. A new release waits behind
   the "Update now" banner until you approve it (R-SEC-12). Before approving, compare the hash

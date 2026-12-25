@@ -17,13 +17,17 @@ test.skip(process.env["URKEY_E2E_APP_URL"] !== undefined, "needs the local build
 let server: Server;
 let origin: string;
 let next: boolean;
+/** What one file of the new release gets instead of its contents, as in a half-finished deployment. */
+let broken: "page" | "404" | null;
 
 test.beforeEach(async () => {
   next = false;
+  broken = null;
   const first = (JSON.parse(readFileSync(join(DIST, "release.json"), "utf8")) as { hash: string }).hash;
   server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const file = path === "/" ? "/index.html" : path;
+    let file = path === "/" ? "/index.html" : path;
+    if (next && broken !== null && file.endsWith(".css")) file = broken === "page" ? "/index.html" : "/missing";
     try {
       let body: Buffer | string = readFileSync(join(DIST, file));
       if (next && (file === "/sw.js" || file === "/release.json")) body = body.toString().replaceAll(first, NEXT);
@@ -122,3 +126,33 @@ test("a browser with a vault asks first, even if a landing page is still open", 
   await page.getByRole("button", { name: "Update now" }).click();
   await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
 });
+
+for (const answer of ["page", "404"] as const) {
+  test(`a half-deployed release is not installed (missing file answers ${answer}), and is taken once it is complete`, async ({ page }) => {
+    await openLanding(page);
+    next = true;
+    broken = answer;
+    const failed = await page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          void navigator.serviceWorker.ready.then((reg) => {
+            reg.addEventListener("updatefound", () => {
+              const worker = reg.installing;
+              worker?.addEventListener("statechange", () => resolve(worker.state));
+            });
+            void reg.update().catch(() => undefined);
+          });
+        }),
+    );
+    expect(failed).toBe("redundant");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Open your vault", exact: true })).toBeVisible();
+    expect(await running(page)).toMatch(/^[0-9a-f]{64}$/);
+    expect(await running(page)).not.toBe(NEXT);
+
+    broken = null;
+    await page.reload();
+    await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
+    await expect(page.getByRole("heading", { name: "Open your vault", exact: true })).toBeVisible();
+  });
+}

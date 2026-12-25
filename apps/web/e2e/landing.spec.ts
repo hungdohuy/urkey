@@ -2,6 +2,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+test("a missing file is a 404, never the page", async ({ request }) => {
+  for (const path of ["/assets/missing.js", "/assets/missing.css", "/missing"]) expect((await request.get(path)).status(), path).toBe(404);
+  expect((await request.get("/")).status()).toBe(200);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`landing page, ${colorScheme}: accessible at every width, own origin only`, async ({ browser, baseURL }) => {
     const context = await browser.newContext({ colorScheme, reducedMotion: "reduce", ...(baseURL === undefined ? {} : { baseURL }) });

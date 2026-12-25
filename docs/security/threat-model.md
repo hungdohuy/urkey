@@ -198,6 +198,9 @@ These must always hold; each has (or will have) a test.
   Without a vault the landing page takes it by itself (R-SEC-12): there is nothing to protect yet, and a
   first visit trusts the current release anyway. The hash is only
   compared when the user does it: nothing checks it against an independent source yet.
+  The service worker checks every file of a release against the SHA-256 it was built with before
+  storing any. This stops half-deployed or altered files from being pinned; it does not stop an attacker
+  who can replace `sw.js` as well.
 - **T-20:** the tests check that storage (IndexedDB, the export file) contains no plaintext,
   and that error messages are fixed strings. A full canary test over console output, DOM
   attributes and URLs is part of the review checklist.

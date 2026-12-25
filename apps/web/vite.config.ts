@@ -83,12 +83,13 @@ function release(): Plugin {
           .map((p) => relative(outDir, p).split("\\").join("/"))
           .filter((p) => !skip.has(p) && !p.startsWith(".vite/"))
           .sort();
-        const lines = served.map((p) => `${createHash("sha256").update(readFileSync(join(outDir, p))).digest("hex")}  ${p}`);
+        const hashes = served.map((p) => [p, createHash("sha256").update(readFileSync(join(outDir, p))).digest("hex")] as const);
+        const lines = hashes.map(([p, h]) => `${h}  ${p}`);
         const hash = createHash("sha256").update(lines.join("\n")).digest("hex");
         writeFileSync(join(outDir, "release.json"), JSON.stringify({ hash, files: served }, null, 2));
         const sw = readFileSync(join(import.meta.dirname, "src/sw/sw.js"), "utf8")
           .replace("__RELEASE_HASH__", hash)
-          .replace("__FILES__", JSON.stringify(served.map((p) => (p === "index.html" ? "/" : `/${p}`))));
+          .replace("__FILES__", JSON.stringify(hashes.map(([p, h]) => [p === "index.html" ? "/" : `/${p}`, h])));
         writeFileSync(join(outDir, "sw.js"), sw);
       },
     },

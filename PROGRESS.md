@@ -221,6 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (k)** — A release installs only if every file matches its hash, and missing files are `404` instead of the page (Cloudflare and Caddy). Found in the
+  live check of (j): in the seconds after a deployment a browser could have pinned a wrong file. The Caddyfile change is not yet run in Docker.
 - **2026-12-25 (j)** — The landing page takes a new release by itself (R-SEC-12 changed at the owner's request, `v1.md` §5); a browser with a vault still asks.
   New `update.spec.ts` covers both, an open form and a vault made in another tab.
 - **2026-12-25 (i)** — Landing page: "Read the code, check the release" with the GitHub links, version and running release hash. GitHub has no release, tag
