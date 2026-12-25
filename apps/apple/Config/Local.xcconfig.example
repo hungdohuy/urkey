@@ -14,3 +14,10 @@ URKEY_APP_GROUP = $(TeamIdentifierPrefix)dev.urkey.shared
 // group.dev.urkey.shared for your team). The simulator needs none of this (see Base.xcconfig).
 URKEY_KEYCHAIN_GROUP[sdk=iphoneos*] = $(AppIdentifierPrefix)dev.urkey.shared
 URKEY_APP_GROUP[sdk=iphoneos*] = group.dev.urkey.shared
+
+// Free Apple account ("Personal Team"): Mac only, and use another bundle id, because an id registered by a free
+// team may be refused to a paid team later. Uncomment these; delete the two [sdk=iphoneos*] lines above.
+// PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*] = dev.urkey.app.personal
+// CODE_SIGN_STYLE[sdk=iphonesimulator*] = Manual
+// CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
+// DEVELOPMENT_TEAM[sdk=iphonesimulator*] =

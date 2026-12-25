@@ -20,12 +20,27 @@ scripts/apple.sh uitest && scripts/apple.sh ios && scripts/apple.sh uitest --ios
    device other than this Mac needs `https`: the apps and the CLI refuse plain `http` to other hosts.
 2. **Invite yourself:** `urkey-admin user add <email>`; the servers have no sign-up (ADR 0027 §4).
 3. **Apple team id (O-18):** copy `apps/apple/Config/Local.xcconfig.example` to `Local.xcconfig`, set the team id and
-   `URKEY_API_ORIGIN` to your server. **A Release build without a team id cannot store its keys** (it never falls back
-   to the login keychain), so it cannot create an account or sign in. Until then use the Debug build
-   (`scripts/dev.sh mac`).
+   `URKEY_API_ORIGIN` to your server, then build (below). **A Release build without a team id cannot store its keys** (it never
+   falls back to the login keychain), so it cannot create an account or sign in.
 4. **Notarize the Mac app / TestFlight for iPhone** (N6, R-REL-2).
 5. **Manual checks:** `docs/operations/manual-test.md` §5, §7, §8, §9, §11.
 6. Use it for two weeks with test data on two devices and the CLI (M1).
+
+## Signed Mac build
+```bash
+xcodebuild build -quiet -project apps/apple/Urkey.xcodeproj -scheme Urkey -configuration Release -destination 'platform=macOS' -derivedDataPath target/apple/DerivedData-Signed -allowProvisioningUpdates -allowProvisioningDeviceRegistration
+```
+The app is `target/apple/DerivedData-Signed/Build/Products/Release/Urkey.app`.
+
+**With a free Apple account ("Personal Team")** this works on your own Mac (checked 2026-12-25: Keychain, App Group, the Touch ID key
+item, create/lock/unlock), with limits:
+- the provisioning profile **expires after 7 days**; build again, or the app no longer opens. The vault data stays;
+- no notarization, no TestFlight, no iPhone AutoFill: those need the paid program;
+- use another bundle id (`PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]`, see the example file), so the free team does not claim
+  `dev.urkey.app`.
+
+A signed build keeps its data and SSH socket in the App Group container, not where the ad-hoc build keeps them: sign in again and
+copy the `IdentityAgent` line from Settings › SSH into `~/.ssh/config` again.
 
 ## Known limits of the alpha
 - The Mac editor cannot change an icon by hand; icons still arrive by themselves (switch in Settings › General).

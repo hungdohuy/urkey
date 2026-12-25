@@ -23,8 +23,8 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 **Alpha (0.1.0), 2026-12-25:** the engineering side is prepared; `docs/operations/alpha.md` is the checklist. What is
 left is the owner's, in this order: a server with `https` (O-8 or self-hosting), an Apple team id and the server origin in
-`Config/Local.xcconfig` (O-18; **a Release Mac build without a team id cannot store its keys**, so it cannot create an account
-or sign in), then the manual checks. Accept or change ADR 0028 (O-29). Engineering, when the owner wants it: bring back the
+`Config/Local.xcconfig` (O-18; the team id is set and the signed Mac build works since 2026-12-25, the origin is still
+`localhost`), then the manual checks. Accept or change ADR 0028 (O-29). Engineering, when the owner wants it: bring back the
 Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.swift` says how).
 
 **V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 and N1 done):
@@ -76,7 +76,7 @@ Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.sw
 | O-9 | Arrange the independent security review | Required before real credentials (M2) | crypto spec §13, threat model §6/§9a |
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
-| O-18 | Apple Developer team id (App Groups, Keychain sharing, AutoFill, signing) | iOS extension on a device, release (N4, N6) | ADR 0020 |
+| O-18 | **Mac part done 2026-12-25** with a free Apple account (Personal Team, `Local.xcconfig` on the owner's Mac): the signed build stores its keys. Its profile expires every 7 days (rebuild: `docs/operations/alpha.md`). **Left:** the paid program for iPhone AutoFill, notarization and TestFlight | iOS extension on a device, release (N4, N6) | ADR 0020 |
 | O-22 | Run the SSH agent from real Terminal `ssh` (manual §7): does macOS ask Terminal for access to another app's data when it connects to the socket in the app container (an unsandboxed test process did not)? If it does, the socket should move to an App Group container (needs the team id, O-18) | R-SSH-5 usability | `docs/architecture/ssh-confirm.md` |
 | O-24 | **Crypto and key-handling review of N5 (required by CLAUDE.md before it counts):** N5.1 (`crypto-core` kind 0x08, vectors; an independent Opus read-through found the format correct), N5.2 (policy, `Full`/`VaultOnly` sessions, `password_required`), the BUK drawn in Rust and returned once (deviation from the design), and **accept or change ADR 0024** (delete BUK + wrap on any failure; the AutoFill extension may delete; profile pre-check copy; stated UI-only threat scope; built as the default). Then run manual §9 on devices (O-18) and note the boot-time prompt rate (risk R-4) | N5 is a crypto change | `docs/decisions/0024-*.md`, `docs/security/cryptographic-design.md` change log, `docs/architecture/biometric-unlock.md` §9 |
 | O-27 | **Recorded, no action needed:** the owner decided on 2026-11-28 that a copied secret is cleared after **30 s** (was 90 s) in every native client, fixed (not a setting). Spec change logged in `docs/requirements/v1.md` §5 (R-ITEM-7, R-MAC-5); `ClipboardService.clearDelay` is the one constant; `urk item copy` changed too (same requirement). The web app cannot clear the clipboard and is unchanged. | Spec change | `docs/requirements/v1.md` |
@@ -191,7 +191,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-NAT-2 | ✅ | `apple-ffi` has no function returning a VMK, DEK, KEK or key; secrets go in as bytes; `reveal` is the only path out for a concealed value |
 | R-NAT-3 | ✅ | Swift tests open the Secret Key vectors and RFC 6238 through the core, on macOS and the iOS simulator |
 | R-MAC-1 | ✅ (almost) | 4 UI tests + unit/e2e tests: create, sign in, recover, unlock, list/search/sort, view, edit, generator, delete, key changes, devices, export/restore. Gaps: TOTP / SSH import / Settings UI tests, undo for delete |
-| R-MAC-2 | 🟡 | Keychain store with the required attributes, tested for failure modes and the debug fallback. **Attribute test needs a team-signed build** (O-18): it skips without one |
+| R-MAC-2 | ✅ | Keychain store with the required attributes, tested for failure modes and the debug fallback. The attribute, access group, App Group and biometric-item tests pass in a team-signed build (2026-12-25) |
 | R-MAC-3 | ✅ (almost) | N5: kind 0x08 wrap + vectors (native/WASM/Python), policy, vault-only sessions, UrkeyKit storage + service, lock screen and Settings, e2e against the real Worker; **crypto/key-handling review by the owner required**; manual §9 (Touch ID Mac, team-signed); macOS UI test `BiometricUITests` passes (2026-11-28) |
 | R-MAC-4 | ✅ | Unit tests for every trigger; UI test: real idle auto-lock; manual: sleep / screen lock / user switch (§7 of the manual checklist) |
 | R-MAC-5 | ✅ (almost) | Unit tests of the clear logic and the `NSPasteboard` adapter, UI test of the copy toast. Manual: a clipboard manager skipping concealed copies |
@@ -221,6 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (b)** — Signed Mac build with the owner's free Apple team: hosted Keychain, App Group and Touch ID item tests pass, UI test
+  create/lock/unlock passes, the Release app starts; the iOS simulator build is unaffected. Bundle id `dev.urkey.app.personal` for it.
 - **2026-12-25** — Alpha preparation (owner goal). **SSH pre-approved applications** built (ADR 0028 proposed, R-SSH-8, O-29);
   the agent's forwarded flag is now sticky (a remote host could clear it with a second `session-bind`). **Mac crash fixed:** it was
   not the editor or the icon but an `.accessibilityLabel` on the selectable website text of the item view, which recursed whenever
