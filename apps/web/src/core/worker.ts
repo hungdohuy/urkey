@@ -71,7 +71,7 @@ async function signWithDevice(message: Uint8Array): Promise<string> {
 async function deviceInfo(name: string, deviceId: string) {
   const pair = await deviceKeys();
   const pk = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)));
-  return { device_id: deviceId, device_pk: encode(pk), name, platform: "web", client_version: "0.1.0" };
+  return { device_id: deviceId, device_pk: encode(pk), name, platform: "web", client_version: __APP_VERSION__ };
 }
 
 async function localWrapKey(): Promise<CryptoKey> {

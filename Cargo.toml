@@ -14,7 +14,7 @@ members = [
 exclude = ["crates/crypto-core/fuzz"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
 license = "UNLICENSED"
@@ -47,6 +47,11 @@ unimplemented = "deny"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# macOS 27.2 refuses to load proc macros that cargo stripped ("mis-aligned LINKEDIT string pool"). They are build
+# tools only, so what ships is still stripped.
+[profile.release.build-override]
+strip = "none"
 
 # Argon2 and BLAKE2 are unusably slow unoptimized; tests and test vectors need them fast.
 [profile.dev.package.argon2]

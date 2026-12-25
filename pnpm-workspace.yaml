@@ -6,3 +6,8 @@ packages:
 onlyBuiltDependencies:
   - esbuild
   - workerd
+
+# miniflare (the self-hosted server) and the Vite plugin pin ws 8.21.0, which a client can exhaust
+# with pings (GHSA-37g9-w4hg-h9qr). Remove this once they ship ws 8.23.0 or later.
+overrides:
+  ws@>=8.0.0 <8.23.0: 8.23.4
