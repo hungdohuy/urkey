@@ -66,6 +66,16 @@ describe("landing page (screens.md §3.1)", () => {
     expect(screen.getByText(/Not post-quantum yet: signing in/)).toBeInTheDocument(); // drop only when ADR 0029 ships
   });
 
+  it("describes every animated diagram, and one button pauses and restarts all motion", () => {
+    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
+    for (const name of [/unreadable bytes/, /quantum computer attacks/, /copies the hidden password/, /counts down 30 seconds/, /One vault in the middle/, /Allow SSH signing/, /Argon2id/]) expect(screen.getByRole("img", { name })).toBeInTheDocument();
+    const page = container.querySelector("#top")!;
+    fireEvent.click(screen.getByRole("button", { name: "Pause animations" }));
+    expect(page).toHaveAttribute("data-paused");
+    fireEvent.click(screen.getByRole("button", { name: "Play animations" }));
+    expect(page).not.toHaveAttribute("data-paused");
+  });
+
   it("opens and closes the phone menu", () => {
     render(<Landing creation="setup_code" onStart={() => undefined} />);
     const toggle = screen.getByRole("button", { name: "Open menu" });

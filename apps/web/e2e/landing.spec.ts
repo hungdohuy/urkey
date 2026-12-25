@@ -34,3 +34,24 @@ for (const colorScheme of ["light", "dark"] as const) {
     await context.close();
   });
 }
+
+test("motion: off screen, paused or reduced, nothing keeps moving", async ({ browser, baseURL }) => {
+  const running = () => document.getAnimations().filter((a) => a.playState === "running" && a.timeline instanceof DocumentTimeline).length;
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    const context = await browser.newContext({ reducedMotion, ...(baseURL === undefined ? {} : { baseURL }) });
+    const page = await context.newPage();
+    await page.goto("/");
+    const ssh = page.getByRole("img", { name: /Allow SSH signing/ });
+    await expect(ssh).not.toHaveAttribute("data-live");
+    await ssh.scrollIntoViewIfNeeded();
+    await expect(ssh).toHaveAttribute("data-live", "true");
+    const pause = page.getByRole("button", { name: "Pause animations" });
+    if (reducedMotion === "reduce") await expect(pause).toBeHidden();
+    else {
+      expect(await page.evaluate(running)).toBeGreaterThan(0);
+      await pause.click();
+    }
+    await expect.poll(() => page.evaluate(running)).toBe(0);
+    await context.close();
+  }
+});

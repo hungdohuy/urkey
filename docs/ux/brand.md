@@ -66,8 +66,8 @@ values in `apps/apple/Urkey/Theme.swift`.
 - The gradient appears in a few places only: the mark and the onboarding/lock header. Buttons
   and everything else stay flat (accent colour).
 - Web landing page (`screens.md` §3.1): navy hero and footer in both themes, the gradient as the hero's ribbons, two blue
-  bands (`#1756E6` to navy, so white text keeps 4.5:1). It may show several illustrations, one per section.
-  `node scripts/brand/web-illustrations.mjs` converts them from the asset catalog to WebP (they are in every install: keep them few).
+  bands (`#1756E6` to navy, so white text keeps 4.5:1). It may show several illustrations and animated diagrams (`apps/web/src/landing/scenes.tsx`).
+  The illustrations are WebP from `scripts/brand/vector-art.mjs` (§5.2; they are in every install: keep them few).
 - Item-type tints, states and the writing style are unchanged (§3.3–3.6).
 - Native apps: the same palette, but the system draws the chrome (Liquid Glass, sidebars, sheets). The
   mark appears on the lock, onboarding and privacy-cover screens only, not in toolbars, the sidebar or the
@@ -159,6 +159,6 @@ The logo in them is still the owner's: it is cut from `brand-sheet.png` at its o
 round badge, like in the other pictures.
 
 `node scripts/brand/vector-art.mjs` renders them: 640 px PNG (384 px for the nine small ones) into the `Illustration*` sets of the app and the AutoFill
-extension, and `welcome`, `sync`, `kit` and `sshprompt` also to `apps/web/src/landing/img/*.webp` at three times the size shown. To change a picture,
+extension, and the eight pictures in its `WEB_SIZES` list also to `apps/web/src/landing/img/*.webp` for the landing page. To change a picture,
 edit its SVG and run the script. `illustrations.sh` stays for new sheets from the owner; it runs this script last, so a new picture for
 an existing set needs its SVG removed from the list in `vector-art.mjs`.

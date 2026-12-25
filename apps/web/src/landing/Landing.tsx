@@ -4,16 +4,21 @@
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import {
-  ArrowRight, Check, Cloud, CloudCog, CloudOff, Code, Container, Eye, EyeOff, Fingerprint, Globe, HardDrive, KeyRound, Laptop, Menu, PanelTop, QrCode, ShieldCheck, Smartphone, SquareTerminal, Tag, TextCursorInput, Unplug, Waypoints, X,
+  ArrowRight, AtSign, Check, ChevronDown, Clock, Cloud, CloudCog, CloudOff, Code, Container, Eye, EyeOff, Fingerprint, Globe, HardDrive, Hash, KeyRound, Laptop, LockKeyhole, Menu, PanelTop, Pause, Play, QrCode, RefreshCw, Search, Server, ShieldCheck, Smartphone, SquareTerminal, Star, Tag, TextCursorInput, Timer, Waypoints, X, type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
+import { useEffect, useState } from "react";
+import { BrandMark, Button, Wordmark } from "../ui/kit";
 import { installedRelease } from "../sw/register";
+import conflictArt from "./img/conflict.webp";
+import createArt from "./img/create.webp";
+import removedArt from "./img/device-removed.webp";
 import kitArt from "./img/kit.webp";
-import sshArt from "./img/sshprompt.webp";
-import syncArt from "./img/sync.webp";
+import lockedArt from "./img/locked.webp";
+import eventsArt from "./img/no-events.webp";
+import waitArt from "./img/wait.webp";
 import welcomeArt from "./img/welcome.webp";
 import s from "./landing.module.css";
+import { BitKey, ClipboardArt, CodesScene, GeneratorScene, Harvest, HomeMap, Hub, Journey, KeyRecipe, MemoryArt, NoExchange, NoTrackersArt, SshScene, VaultScene } from "./scenes";
 
 export type StartMode = "create" | "setup" | "signin" | "recover";
 type Props = { creation: "setup_code" | "open" | null; onStart: (mode: StartMode) => void };
@@ -76,6 +81,11 @@ function Ribbons() {
         <path d="M120 820C380 640 560 800 800 690S1120 520 1480 560" strokeWidth="10" opacity="0.7" />
         <path d="M420 60C640 180 760 20 940 130S1220 260 1480 130" strokeWidth="4" opacity="0.8" />
         <path d="M560 -20C700 120 900 40 1060 150S1300 190 1480 60" strokeWidth="16" opacity="0.35" />
+      </g>
+      <g className={s.sparks}>
+        <path d="M-40 700C240 620 460 720 720 600S1080 400 1480 300" pathLength="100" />
+        <path d="M420 60C640 180 760 20 940 130S1220 260 1480 130" pathLength="100" />
+        <path d="M120 820C380 640 560 800 800 690S1120 520 1480 560" pathLength="100" />
       </g>
     </svg>
   );
@@ -143,191 +153,66 @@ function StartPanel({ creation, onStart }: Props) {
   );
 }
 
-function Checks({ children }: { children: ReactNode[] }) {
+/** Short facts as icon and word, instead of sentences. */
+function Chips({ items }: { items: readonly (readonly [LucideIcon, string])[] }) {
   return (
-    <ul className={s.checks}>
-      {children.map((c, i) => (
-        <li key={i}>
-          <Check size={18} aria-hidden="true" />
-          <span>{c}</span>
+    <ul className={s.chips}>
+      {items.map(([Icon, label]) => (
+        <li key={label}>
+          <Icon size={18} aria-hidden="true" /> {label}
         </li>
       ))}
     </ul>
   );
 }
 
-/** One fake login, readable on the device and as stored by the server. The hex is sample text, not real ciphertext. */
-function TwoViews() {
-  return (
-    <div className={s.views} role="img" aria-label="The same login twice: readable on your device, unreadable bytes on the server.">
-      <div className={s.view}>
-        <span className={s.viewLabel}>On your device</span>
-        <div className={s.viewItem}>
-          <TypeTile type="login" title="Example Bank" />
-          <span>
-            <strong>Example Bank</strong>
-            <span className={s.dim}>alice@example.test</span>
-          </span>
-        </div>
-      </div>
-      <div className={`${s.view} ${s.viewServer}`}>
-        <span className={s.viewLabel}>On the server</span>
-        <code>
-          9f 3c a1 7e 04 d8 5b 62 e7 19 c0 4a 8d f6 23 b5 71 0e dc 98 46 aa 1f 53 c7 e2 08 b9 64 3d f1 87 2a 95 5e c4 d0 7b 16 ea 39 82 6f 0c b3 58 e5 9a 21 74 cd 4f
-        </code>
-      </div>
-    </div>
-  );
-}
-
-/** The countdown of a one-time code, standing still: `left` of 30 seconds. */
-function Ring({ left }: { left: number }) {
-  return (
-    <svg viewBox="0 0 36 36" width="26" height="26">
-      <circle cx="18" cy="18" r="15" className={s.ringBack} />
-      <circle cx="18" cy="18" r="15" className={s.ring} pathLength="30" strokeDasharray={`${String(left)} 30`} />
-    </svg>
-  );
-}
-
-/** Sample codes; none belongs to a real account. */
-function CodesPreview() {
-  const rows = [
-    ["Example Bank", "alice", "318 204"],
-    ["Mail", "alice@example.test", "492 039"],
-    ["Code hosting", "alice-dev", "770 156"],
-  ] as const;
-  return (
-    <div className={s.codes} role="img" aria-label="Three logins, each with its current six-digit code and the time it has left.">
-      {rows.map(([title, sub, code]) => (
-        <div key={title} className={s.codeRow}>
-          <TypeTile type="login" title={title} />
-          <span className={s.codeName}>
-            <strong>{title}</strong>
-            <span className={s.dim}>{sub}</span>
-          </span>
-          <span className={s.code}>
-            {code} <Ring left={21} />
-          </span>
-        </div>
-      ))}
-      <div className={s.codeAdd}>
-        <QrCode size={22} aria-hidden="true" /> Add a code from a setup link or QR image
-      </div>
-    </div>
-  );
-}
-
-function VaultPreview() {
-  const rows = [
-    ["login", "Example Bank", "alice"],
-    ["login", "Mail", "alice@example.test"],
-    ["ssh_key", "Build server", "ssh-ed25519"],
-    ["note", "Wi-Fi at home", "Secure note"],
-  ] as const;
-  return (
-    <div className={s.preview} role="img" aria-label="The vault: a list of logins, SSH keys and notes beside an open login with its hidden password and a one-time code.">
-      <div className={s.previewList}>
-        {rows.map(([type, title, sub]) => (
-          <div key={title} className={`${s.previewRow} ${title === "Mail" ? s.previewOn : ""}`}>
-            <TypeTile type={type} title={title} />
-            <span>
-              <strong>{title}</strong>
-              <span className={s.dim}>{sub}</span>
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className={s.previewDetail}>
-        <strong className={s.previewTitle}>Mail</strong>
-        <span className={s.fieldLabel}>Username</span>
-        <span>alice@example.test</span>
-        <span className={s.fieldLabel}>Password</span>
-        <span className={s.mono}>••••••••••••</span>
-        <span className={s.fieldLabel}>One-time code</span>
-        <span className={s.code}>
-          492 039
-          <Ring left={21} />
-        </span>
-      </div>
-    </div>
-  );
-}
-
-const PLACES = [
-  [Globe, "Web app"],
-  [Laptop, "Mac app"],
-  [Smartphone, "iPhone app"],
-  [TextCursorInput, "iPhone AutoFill"],
-  [PanelTop, "Mac menu bar"],
-  [Fingerprint, "Touch ID, Face ID"],
-  [SquareTerminal, "Command line"],
-  [Waypoints, "SSH agent"],
-  [CloudOff, "Works offline"],
-] as const;
+const FIND = [[Search, "Search"], [Tag, "Tags"], [Star, "Favorites"], [ShieldCheck, "Strength checked on your device"]] as const;
+const CODE_FACTS = [[CloudOff, "Works offline"], [QrCode, "Camera or QR image"], [TextCursorInput, "iPhone AutoFill"], [RefreshCw, "On every device"]] as const;
+const PLACES = [[TextCursorInput, "iPhone AutoFill"], [PanelTop, "Mac menu bar"], [Fingerprint, "Touch ID, Face ID"], [Waypoints, "SSH agent"], [CloudOff, "Works offline"]] as const;
+const SSH_FACTS = [[SquareTerminal, "ssh, git push, signed commits"], [Check, "Approve apps you trust"], [Fingerprint, "Touch ID for chosen keys"]] as const;
 
 /**
  * Where a vault can live. This must match the code: "This device" is in the Mac app only (ADR 0027 §7),
  * and the synced folder (§3) is not built.
  */
 const HOMES = [
+  { kind: "hosted", Icon: Cloud, name: "Hosted by UrKey", status: "By invitation", text: "We run the server.", rows: [["You need", "An invitation with a setup code"], ["Works with", "Web, Mac, iPhone, terminal"]] },
+  { kind: "cloudflare", Icon: CloudCog, name: "Your Cloudflare account", status: "Available", text: "You run it, with the included script.", rows: [["You need", "A Cloudflare account and a domain"], ["Works with", "Web, Mac, iPhone, terminal"]] },
+  { kind: "docker", Icon: Container, name: "Docker", status: "Available", text: "You run it, on your own machine.", rows: [["You need", "Docker, and HTTPS to reach it from other devices"], ["Works with", "Web, Mac, iPhone, terminal"]] },
   {
-    Icon: Cloud,
-    name: "Hosted by UrKey",
-    status: "By invitation",
-    text: "We run the server. You sign in and your devices stay in sync.",
-    rows: [["Run by", "UrKey"], ["You need", "An invitation with a setup code"], ["Works with", "Web, Mac, iPhone, terminal"]],
-  },
-  {
-    Icon: CloudCog,
-    name: "Your Cloudflare account",
-    status: "Available",
-    text: "Deploy the server and the web app to your own account with the included script.",
-    rows: [["Run by", "You, on Cloudflare"], ["You need", "A Cloudflare account and a domain"], ["Works with", "Web, Mac, iPhone, terminal"]],
-  },
-  {
-    Icon: Container,
-    name: "Docker",
-    status: "Available",
-    text: "Run the same server and web app on your own machine with Docker Compose.",
-    rows: [["Run by", "You, on your hardware"], ["You need", "Docker, and HTTPS to reach it from other devices"], ["Works with", "Web, Mac, iPhone, terminal"]],
-  },
-  {
-    Icon: HardDrive,
-    name: "This device",
-    status: "Available",
-    text: "No server, no account, no email. Your Mac has the only copy, so save encrypted copies elsewhere. Sync through iCloud Drive or Dropbox is planned.",
-    rows: [["Run by", "Nobody, it is a local vault"], ["You need", "The Mac app, built from source for now"], ["Works with", "Mac"]],
+    kind: "device", Icon: HardDrive, name: "This device", status: "Available",
+    text: "No server and no account. Your Mac has the only copy, so save encrypted copies elsewhere. Sync through iCloud Drive or Dropbox is planned.",
+    rows: [["You need", "The Mac app, built from source for now"], ["Works with", "Mac"]],
   },
 ] as const;
 
 /** What a server holds and what it never gets (threat model §7). Keep both lists complete and true. */
 const KNOWS = [
-  [EyeOff, "The server never gets", ["Your master password, Secret Key or Recovery Key", "Titles, websites, usernames, passwords and notes", "The secrets behind your one-time codes and SSH keys", "Your tags, favorites and searches"]],
-  [Eye, "The server can see", ["Your email address", "Your devices: name, type and app version", "How many items you have and their rough size", "When you sync or change keys and devices, and your IP address"]],
+  [EyeOff, "The server never gets", [[KeyRound, "Master password, Secret Key, Recovery Key"], [Globe, "Titles, websites, usernames"], [LockKeyhole, "Passwords and notes"], [Timer, "Secrets of one-time codes"], [SquareTerminal, "SSH private keys"], [Tag, "Tags, favorites, searches"]]],
+  [Eye, "The server can see", [[AtSign, "Your email address"], [Laptop, "Device name, type, app version"], [Hash, "Number of items, rough size"], [Clock, "When you sync"], [RefreshCw, "When you change keys or devices"], [Waypoints, "Your IP address"]]],
 ] as const;
 
 /** Vault encryption only. Sign-in is not post-quantum (ADR 0029, proposed), and the page says so. */
 const QUANTUM = [
-  [KeyRound, "256-bit keys", "Every item has its own random key. Against 256 bits, even the best known quantum attack stays out of reach."],
-  [Unplug, "No key exchange to break", "Vault keys never travel under public-key encryption. A recording of your connection doesn't hold a key to your vault."],
-  [ShieldCheck, "More than a password", "A random 128-bit Secret Key is mixed into your password on your device. Guessing your password isn't enough to open a stolen copy of the server's data."],
+  [<BitKey key="a" count={256} />, "256-bit keys", "Every item has its own random key."],
+  [<NoExchange key="b" />, "No key exchange to break", "No public-key encryption protects your vault, so there is none to crack."],
+  [<BitKey key="c" count={128} />, "More than a password", "A random 128-bit Secret Key is mixed in on your device."],
 ] as const;
 
 const FACTS = [
-  ["128-bit", "Secret Key, made on your device and needed on every new one"],
-  ["64 MiB", "of memory for each guess at your master password"],
-  ["30 seconds", "until the Mac app clears a password you copied"],
-  ["Zero", "trackers, ads and third-party scripts"],
+  [<BitKey key="a" count={128} />, "128-bit", "Secret Key, needed on every new device"],
+  [<MemoryArt key="b" />, "64 MiB", "of memory for each guess at your master password"],
+  [<ClipboardArt key="c" />, "30 seconds", "until the Mac app clears a password you copied"],
+  [<NoTrackersArt key="d" />, "Zero", "trackers, ads and third-party scripts"],
 ] as const;
 
 const SAFETY = [
-  "A printable Emergency Kit with your Recovery Key",
-  "Remove a lost device, then change the vault key",
-  "Two edits of one item: compare them and keep either, or both",
-  "An activity list of new devices and key changes",
-  "An auto-lock you set, from one minute to an hour",
-];
+  [kitArt, "Forgot your password?", "Your printed Emergency Kit has a Recovery Key."],
+  [removedArt, "Lost a device?", "Remove it, then change the vault key."],
+  [conflictArt, "Two edits of one item?", "Compare them. Keep either, or both."],
+  [eventsArt, "Something new?", "The activity list shows new devices and key changes."],
+  [waitArt, "Walked away?", "Auto-lock after one minute to an hour."],
+] as const;
 
 /** The release hash of the code running in this browser; "" until the service worker answers. */
 function useRelease(): string {
@@ -353,7 +238,7 @@ function Source() {
       <div className={`${s.container} ${s.split}`}>
         <div>
           <h2 id="source-title">Read the code, check the release</h2>
-          <p>UrKey is open source under the MIT license: the encryption core, the apps, the server and the design documents, including the threat model.</p>
+          <p>UrKey is open source under the MIT license: the apps, the server, the encryption and the threat model.</p>
           <div className={s.sourceLinks}>
             <a className={s.repoButton} href={REPO} rel="noopener noreferrer">
               <Code size={18} aria-hidden="true" /> View on GitHub
@@ -386,7 +271,7 @@ function Source() {
               </dd>
             </div>
           </dl>
-          <p className={s.small}>After you sign in, Settings › About shows the same hash. This page always updates itself. Once your vault is in this browser, a new release waits until you approve it.</p>
+          <p className={s.small}>Settings › About shows the same hash. Once your vault is in this browser, a new release waits until you approve it.</p>
         </div>
       </div>
     </section>
@@ -395,26 +280,36 @@ function Source() {
 
 /** Everything that is built today, by area. Add a line only when the feature ships. */
 const ALL = [
-  ["Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
-  ["Passwords and codes", ["Random passwords, 8 to 64 characters", "Passphrases, 4 to 10 words", "One-time codes with a countdown", "Hidden until you ask, then hidden again"]],
-  ["Sync and devices", ["Edit offline, sync later", "Both versions kept when edits clash", "See and remove your devices", "Notices about new devices and changed keys"]],
-  ["Security", ["Zero-knowledge server", "Post-quantum safe vault encryption", "Master password plus Secret Key", "Auto-lock and lock now", "Change your password, Secret Key, Recovery Key or vault key", "With a vault in it, the web app asks before it updates"]],
-  ["Mac", ["Unlock with Touch ID", "Search and copy from the menu bar", "SSH agent that asks, with apps you approve", "Copied passwords clear after 30 seconds"]],
-  ["iPhone", ["Unlock with Face ID or Touch ID", "AutoFill for passwords and codes", "Scan QR codes with the camera", "Copy countdown on the Lock Screen"]],
-  ["Terminal", ["Find and copy items with urk", "Passwords, codes and public keys", "SSH agent for ssh and git", "Export and restore"]],
-  ["Your server", ["Cloudflare or Docker Compose", "No public sign-up, only setup codes", "Stores data it cannot read", "No trackers and no ads"]],
+  [LockKeyhole, "Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
+  [KeyRound, "Passwords and codes", ["Random passwords, 8 to 64 characters", "Passphrases, 4 to 10 words", "One-time codes with a countdown", "Hidden until you ask, then hidden again"]],
+  [RefreshCw, "Sync and devices", ["Edit offline, sync later", "Both versions kept when edits clash", "See and remove your devices", "Notices about new devices and changed keys"]],
+  [ShieldCheck, "Security", ["Zero-knowledge server", "Post-quantum safe vault encryption", "Master password plus Secret Key", "Auto-lock and lock now", "Change your password, Secret Key, Recovery Key or vault key", "With a vault in it, the web app asks before it updates"]],
+  [Laptop, "Mac", ["Unlock with Touch ID", "Search and copy from the menu bar", "SSH agent that asks, with apps you approve", "Copied passwords clear after 30 seconds"]],
+  [Smartphone, "iPhone", ["Unlock with Face ID or Touch ID", "AutoFill for passwords and codes", "Scan QR codes with the camera", "Copy countdown on the Lock Screen"]],
+  [SquareTerminal, "Terminal", ["Find and copy items with urk", "Passwords, codes and public keys", "SSH agent for ssh and git", "Export and restore"]],
+  [Server, "Your server", ["Cloudflare or Docker Compose", "No public sign-up, only setup codes", "Stores data it cannot read", "No trackers and no ads"]],
 ] as const;
 
 const STEPS = [
-  ["Get a setup code", "UrKey servers have no public sign-up. The person who runs yours sends you a code that works once."],
-  ["Choose a master password", "It never leaves your device, so nobody can reset it for you."],
-  ["Save your Emergency Kit", "Print it or store it offline. It holds the keys for a new device and for a forgotten password."],
+  [createArt, "Get a setup code", "The person who runs your server sends you a code that works once."],
+  [lockedArt, "Choose a master password", "It never leaves your device, so nobody can reset it for you."],
+  [kitArt, "Save your Emergency Kit", "Print it or store it offline. It opens your vault on a new device."],
 ] as const;
+
+/** Moving pictures run for longer than 5 s, so one button stops them all (WCAG 2.2.2). Hidden with reduced motion: nothing moves then. */
+function MotionToggle({ paused, onToggle }: { paused: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" className={s.motion} aria-label={paused ? "Play animations" : "Pause animations"} title={paused ? "Play animations" : "Pause animations"} onClick={onToggle}>
+      {paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
+    </button>
+  );
+}
 
 export function Landing({ creation, onStart }: Props) {
   const first: StartMode = creation === "open" ? "create" : "setup";
+  const [paused, setPaused] = useState(false);
   return (
-    <div className={s.page} id="top">
+    <div className={s.page} id="top" data-paused={paused || undefined}>
       <Header onStart={onStart} />
       <main>
         <div className={s.hero}>
@@ -424,7 +319,7 @@ export function Landing({ creation, onStart }: Props) {
               <h1 className={s.h1}>
                 Only you can open <Phrase />
               </h1>
-              <p className={s.heroLead}>UrKey is a <strong>zero-knowledge</strong> password manager. Your vault is encrypted on this device with <strong>post-quantum safe</strong> encryption, and the server only stores data it can&apos;t read.</p>
+              <p className={s.heroLead}>UrKey is a <strong>zero-knowledge</strong> password manager. Your vault is encrypted on this device with <strong>post-quantum safe</strong> encryption.</p>
               <div className={s.heroLinks}>
                 <a className={s.pill} href="#all">
                   See every feature <ArrowRight size={16} aria-hidden="true" />
@@ -439,60 +334,61 @@ export function Landing({ creation, onStart }: Props) {
         </div>
 
         <section className={`${s.section} ${s.wash}`} id="security" aria-labelledby="security-title">
-          <div className={`${s.container} ${s.split}`}>
-            <div>
-              <h2 id="security-title">Zero knowledge: the server can&apos;t open your vault</h2>
-              <p>Everything in your vault is encrypted on your device. Opening it takes your master password and a Secret Key, and the server never receives either. Whoever runs the server can&apos;t read your vault, and neither can someone who steals its data.</p>
-            </div>
-            <TwoViews />
-          </div>
-          <div className={`${s.container} ${s.knows}`}>
-            {KNOWS.map(([Icon, title, lines]) => (
-              <div key={title}>
-                <h3>
-                  <Icon size={20} aria-hidden="true" /> {title}
-                </h3>
-                <ul>
-                  {lines.map((l) => (
-                    <li key={l}>{l}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
           <div className={s.container}>
+            <div className={s.center}>
+              <h2 id="security-title">Zero knowledge: the server can&apos;t open your vault</h2>
+              <p>Only your devices hold the keys. Whoever runs the server, or steals its data, gets unreadable bytes.</p>
+            </div>
+            <Journey />
+            <div className={s.knows}>
+              {KNOWS.map(([Icon, title, lines]) => (
+                <div key={title}>
+                  <h3>
+                    <Icon size={22} aria-hidden="true" /> {title}
+                  </h3>
+                  <ul>
+                    {lines.map(([LineIcon, l]) => (
+                      <li key={l}>
+                        <LineIcon size={22} aria-hidden="true" /> {l}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
             <p className={s.small}>In a browser, the app itself comes from a server, so you also trust whoever runs that one. The Mac, iPhone and terminal apps don&apos;t load their code that way.</p>
           </div>
         </section>
 
         <section className={`${s.section} ${s.night}`} id="quantum" aria-labelledby="quantum-title">
           <div className={s.container}>
-            <h2 id="quantum-title">Harvest now, decrypt later? Not your vault</h2>
-            <p>Someone can copy encrypted data today and wait for a quantum computer to open it. That threatens public-key encryption, and UrKey doesn&apos;t use any to protect your vault.</p>
+            <div className={s.center}>
+              <h2 id="quantum-title">Harvest now, decrypt later? Not your vault</h2>
+            </div>
+            <Harvest />
             <ul className={s.quantum}>
-              {QUANTUM.map(([Icon, title, text]) => (
+              {QUANTUM.map(([art, title, text]) => (
                 <li key={title}>
-                  <Icon size={28} aria-hidden="true" />
+                  {art}
                   <h3>{title}</h3>
                   <p>{text}</p>
                 </li>
               ))}
             </ul>
             <p className={s.notYet}>
-              <strong>Not post-quantum yet: signing in.</strong> It uses Ed25519 signatures. A future quantum computer could imitate you to the server, but that wouldn&apos;t decrypt your vault. A post-quantum sign-in is designed and not built yet. SSH keys depend on what the servers you connect to support.
+              <strong>Not post-quantum yet: signing in.</strong> A future quantum computer could imitate you to the server, but that wouldn&apos;t decrypt your vault. A post-quantum sign-in is designed and not built yet. SSH keys depend on the servers you connect to.
             </p>
           </div>
         </section>
 
         <section className={s.section} id="features" aria-labelledby="features-title">
-          <div className={`${s.container} ${s.split} ${s.artFirst}`}>
-            <VaultPreview />
+          <div className={`${s.container} ${s.split} ${s.artFirst} ${s.wideArt}`}>
+            <VaultScene />
             <div>
               <h2 id="features-title">Logins, notes and SSH keys in one place</h2>
-              <p>Find an item and copy its password in two steps. Passwords stay hidden until you ask to see them.</p>
-              <Checks>
-                {["Strong passwords and passphrases from the built-in generator", "A strength estimate made on your device, never sent anywhere", "Search, tags and favorites, with a shortcut for each common action"]}
-              </Checks>
+              <p>Find it, copy it, done. Strong passwords are built in.</p>
+              <GeneratorScene />
+              <Chips items={FIND} />
             </div>
           </div>
         </section>
@@ -501,13 +397,11 @@ export function Landing({ creation, onStart }: Props) {
           <div className={`${s.container} ${s.split}`}>
             <div>
               <h2 id="codes-title">Your one-time codes, without a second app</h2>
-              <p>UrKey makes the six-digit codes that sites ask for after your password. Each one sits with its login, shows the time it has left and copies in one step.</p>
-              <Checks>
-                {["Codes work offline and come along to every device", "On the Mac, read the QR code from an image; on iPhone, use the camera", "iPhone AutoFill can fill the code for you"]}
-              </Checks>
-              <p className={s.small}>Keeping codes and passwords together is convenient, but it puts both behind one lock. For your most important accounts, a separate device or a security key is safer.</p>
+              <p>Scan once. The code then sits beside its password.</p>
+              <Chips items={CODE_FACTS} />
+              <p className={s.small}>This puts codes and passwords behind one lock. For your most important accounts, a separate device or a security key is safer.</p>
             </div>
-            <CodesPreview />
+            <CodesScene />
           </div>
         </section>
 
@@ -515,39 +409,28 @@ export function Landing({ creation, onStart }: Props) {
           <div className={`${s.container} ${s.split}`}>
             <div>
               <h2 id="apps-title">Use it where you work</h2>
-              <p>
-                One vault, in sync across your browser, Mac, iPhone and terminal. The command line tool is called <code>urk</code>.
-              </p>
-              <p>The Mac and iPhone apps are still in private testing.</p>
+              <p>One vault, in sync everywhere. The Mac and iPhone apps are still in private testing.</p>
+              <Chips items={PLACES} />
             </div>
-            <ul className={s.tiles}>
-              {PLACES.map(([Icon, label]) => (
-                <li key={label}>
-                  <Icon size={24} aria-hidden="true" />
-                  {label}
-                </li>
-              ))}
-            </ul>
+            <Hub />
           </div>
         </section>
 
         <section className={s.section} id="hosting" aria-labelledby="hosting-title">
           <div className={s.container}>
-            <div className={s.homesHead}>
-              <div>
-                <h2 id="hosting-title">Choose where your vault lives</h2>
-                <p>Use our server, run your own, or use no server at all. The encryption is the same everywhere, and whoever runs the server can't read your vault.</p>
-              </div>
-              <img className={s.homesArt} src={syncArt} width={384} height={384} alt="" loading="lazy" />
+            <div className={s.center}>
+              <h2 id="hosting-title">Choose where your vault lives</h2>
+              <p>The encryption is the same everywhere.</p>
             </div>
             <ul className={s.homes}>
-              {HOMES.map(({ Icon, name, status, text, rows }) => (
+              {HOMES.map(({ kind, Icon, name, status, text, rows }) => (
                 <li key={name}>
-                  <div className={s.homeTop}>
-                    <Icon size={28} aria-hidden="true" />
-                    <span className={s.status}>{status}</span>
-                  </div>
-                  <h3>{name}</h3>
+                  <HomeMap kind={kind} />
+                  <span className={s.status}>{status}</span>
+                  <h3>
+                    <Icon size={20} aria-hidden="true" />
+                    {name}
+                  </h3>
                   <p>{text}</p>
                   <dl>
                     {rows.map(([k, v]) => (
@@ -560,33 +443,35 @@ export function Landing({ creation, onStart }: Props) {
                 </li>
               ))}
             </ul>
-            <p className={s.small}>With a server, every device also keeps an encrypted copy that opens offline. To change servers, make an encrypted export and restore it into the new vault.</p>
+            <p className={s.small}>With a server, every device also keeps an encrypted copy that opens offline. To move, export and restore.</p>
           </div>
         </section>
 
         <section className={`${s.section} ${s.wash}`} id="ssh" aria-labelledby="ssh-title">
           <div className={`${s.container} ${s.split} ${s.artFirst}`}>
-            <img className={s.art} src={sshArt} width={512} height={512} alt="" loading="lazy" />
+            <SshScene />
             <div>
               <h2 id="ssh-title">An SSH agent that asks first</h2>
-              <p>Keep SSH keys in the vault instead of in a folder. On the Mac, UrKey shows which app wants which key before it signs.</p>
-              <Checks>
-                {["Works with ssh, git push and signed commits", "Approve the apps you trust, so they stop asking", "Require Touch ID for the keys that matter most"]}
-              </Checks>
+              <p>On the Mac, you see which app wants which key before UrKey signs.</p>
+              <Chips items={SSH_FACTS} />
             </div>
           </div>
         </section>
 
         <section className={s.section} aria-labelledby="facts-title">
-          <div className={`${s.container} ${s.split}`}>
-            <div>
+          <div className={s.container}>
+            <div className={s.center}>
               <h2 id="facts-title">Hard to guess, quiet by design</h2>
-              <p>A stolen copy of the server&apos;s data is useless without your Secret Key. UrKey uses published algorithms: Argon2id, XChaCha20-Poly1305 and Ed25519.</p>
+              <p>Two secrets make the key, with published algorithms.</p>
             </div>
+            <KeyRecipe />
             <dl className={s.facts}>
-              {FACTS.map(([value, text]) => (
+              {FACTS.map(([art, value, text]) => (
                 <div key={value}>
-                  <dt>{value}</dt>
+                  <dt>
+                    {art}
+                    {value}
+                  </dt>
                   <dd>{text}</dd>
                 </div>
               ))}
@@ -595,19 +480,20 @@ export function Landing({ creation, onStart }: Props) {
         </section>
 
         <section className={`${s.section} ${s.wash}`} id="recovery" aria-labelledby="recovery-title">
-          <div className={`${s.container} ${s.split} ${s.artFirst}`}>
-            <ul className={s.ruled}>
-              {SAFETY.map((t) => (
-                <li key={t}>
-                  <Check size={18} aria-hidden="true" /> {t}
+          <div className={s.container}>
+            <div className={s.center}>
+              <h2 id="recovery-title">Ready for a lost phone or a forgotten password</h2>
+              <p>Nobody can reset your vault for you, so you get the means to do it yourself.</p>
+            </div>
+            <ul className={s.safety}>
+              {SAFETY.map(([art, title, text]) => (
+                <li key={title}>
+                  <img src={art} width={400} height={400} alt="" loading="lazy" />
+                  <h3>{title}</h3>
+                  <p>{text}</p>
                 </li>
               ))}
             </ul>
-            <div>
-              <h2 id="recovery-title">Ready for a lost phone or a forgotten password</h2>
-              <p>Nobody can reset your vault for you, so UrKey gives you the means to do it yourself.</p>
-              <img className={s.artSmall} src={kitArt} width={512} height={512} alt="" loading="lazy" />
-            </div>
           </div>
         </section>
 
@@ -615,15 +501,22 @@ export function Landing({ creation, onStart }: Props) {
           <div className={s.container}>
             <h2 id="all-title">Everything in UrKey today</h2>
             <div className={s.all}>
-              {ALL.map(([area, lines]) => (
-                <div key={area}>
-                  <h3>{area}</h3>
+              {ALL.map(([Icon, area, lines]) => (
+                <details key={area}>
+                  <summary>
+                    <Icon size={26} aria-hidden="true" />
+                    <span>
+                      <strong>{area}</strong>
+                      <span className={s.dim}>{lines.length} features</span>
+                    </span>
+                    <ChevronDown size={18} aria-hidden="true" />
+                  </summary>
                   <ul>
                     {lines.map((l) => (
                       <li key={l}>{l}</li>
                     ))}
                   </ul>
-                </div>
+                </details>
               ))}
             </div>
           </div>
@@ -634,13 +527,14 @@ export function Landing({ creation, onStart }: Props) {
         <section className={s.startSection} id="start" aria-labelledby="start-title">
           <div className={s.startPanel}>
             <h2 id="start-title">Start in three steps</h2>
-            <p>Setting up takes a few minutes and one sheet of paper.</p>
+            <p>A few minutes and one sheet of paper.</p>
             <button type="button" className={s.solid} onClick={() => onStart(first)}>
               Set up your vault
             </button>
             <ol className={s.steps}>
-              {STEPS.map(([title, text]) => (
+              {STEPS.map(([art, title, text]) => (
                 <li key={title}>
+                  <img src={art} width={400} height={400} alt="" loading="lazy" />
                   <h3>{title}</h3>
                   <p>{text}</p>
                 </li>
@@ -660,6 +554,8 @@ export function Landing({ creation, onStart }: Props) {
           </div>
         </section>
       </main>
+
+      <MotionToggle paused={paused} onToggle={() => setPaused(!paused)} />
 
       <footer className={s.footer}>
         <div className={s.container}>

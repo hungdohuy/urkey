@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * Renders the vector art of docs/ux/assets/vector/ for the Mac and iPhone apps (every Illustration*.imageset, also the
- * two in the AutoFill extension) and, for four of them, the landing page (WebP in apps/web/src/landing/img, three
- * times the size shown). The logo is cut from the owner's brand sheet (App Icon, Light) at its own resolution, never
+ * two in the AutoFill extension) and, for the ones in WEB_SIZES, the landing page (WebP in apps/web/src/landing/img). The logo is cut from the owner's brand sheet (App Icon, Light) at its own resolution, never
  * redrawn (docs/ux/brand.md §5.2). Needs the project's Playwright Chromium and `cwebp`.
  *   node scripts/brand/vector-art.mjs
  */
@@ -15,8 +14,8 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "../..");
 const { chromium } = createRequire(path.join(root, "apps/web/package.json"))("@playwright/test");
 const assets = path.join(root, "docs/ux/assets");
-/** Landing page: shown at 190, 200, 220 and up to 384 CSS px. */
-const WEB_SIZES = { welcome: 576, sync: 600, kit: 660, sshprompt: 1152 };
+/** Landing page: twice to three times the size shown. They are in every install of the web app, so keep them few. */
+const WEB_SIZES = { welcome: 576, locked: 480, kit: 480, create: 400, "device-removed": 400, conflict: 400, "no-events": 400, wait: 400 };
 /** Apps: full pictures are at most 168 pt and small ones 96 pt, 20 % more with larger text, shown at up to 3x. */
 const FULL = 640;
 const SPOT = 384;

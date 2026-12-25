@@ -93,7 +93,12 @@ screen (§3.4), never to the page.
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
   Marketing content shares the vault's origin, so nothing may be added here that the vault itself could not have.
 - New releases: the page updates itself, with one reload and no question (R-SEC-12); the "Update now" banner is only for a browser that holds a vault.
-- Motion: the headline changes four times and stops within 5 s; none with reduced motion.
+- **Pictures before words** (owner request 2026-12-26): each section leads with a diagram or picture (`scenes.tsx`), with one or two short sentences beside it. Diagrams:
+  an item's way from the Mac through the server to the iPhone; recorded data and the quantum computer; copying from the vault; the generator; scanning a QR code and
+  the 30-second countdown; one vault between the apps; a small map for each place; the SSH question; how the key is made (crypto §4.1). The limits stay in words:
+  what the server can see, what is not post-quantum, codes and passwords behind one lock, the alpha note. The feature list opens area by area.
+- Motion: the headline changes four times and stops within 5 s. A diagram moves only while it is on screen, and one button (bottom left) pauses all of them (WCAG 2.2.2).
+  With reduced motion nothing moves and each diagram shows its finished state. Plain CSS, no library. Each diagram has a text description. Sample data only.
 
 ### 3.2 Create account wizard (R-ACC-1, R-ACC-2)
 1. **Email** — what it is used for (sign-in only, no marketing).
