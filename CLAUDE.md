@@ -172,10 +172,14 @@ scripts/apple.sh ios [--debug]    # build the iOS app + AutoFill extension for a
 scripts/apple.sh uitest --ios      # the 3 iOS UI tests on an iPhone simulator (~2.5 min), against a local Worker; no screenshots
 scripts/apple.sh shots [mac|ios|all]  # light+dark UI screenshots in target/ui-shots/{mac,ios}/: macOS offscreen render of our own views, iOS simulator screen; test data only (see UI verification)
 
+# Cloudflare deployment (owner only; settings in the git-ignored deploy.env, docs/operations/deploy.md)
+scripts/deploy.sh check                      # dry run of both Workers with the real settings; changes nothing
+scripts/deploy.sh migrate|api|app            # LIVE: only when the owner asks for it in the current task
+scripts/deploy.sh admin user add <email>     # LIVE: invite a user, prints a one-time setup code
+
 # Self-hosting (ADR 0018, docs/operations/selfhost.md)
 docker compose up -d --build                 # Caddy on :8080 (app) / :8787 (API), API in workerd, D1 in a volume
 docker compose exec api urkey-admin user add <email>   # no sign-up (ADR 0027 §4): prints a one-time setup code; also list/reissue/cancel
-(cd cloud/workers/api && pnpm admin user add <email> --cloudflare <d1 id> --dry-run)  # same for the owner's Cloudflare D1 (owner only; drop --dry-run to run)
 URKEY_E2E_APP_URL=http://localhost:8080 pnpm --filter web exec playwright test --trace off   # e2e against it (since ADR 0027 §4 the self-hosted server has no sign-up, so tests that create accounts fail there)
 
 # End to end (need OpenSSH client + server; Playwright uses the preinstalled Chromium)

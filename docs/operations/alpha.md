@@ -16,11 +16,10 @@ scripts/apple.sh uitest && scripts/apple.sh ios && scripts/apple.sh uitest --ios
 ```
 
 ## Owner steps, in order
-1. **Server:** self-host (`docs/operations/selfhost.md`) or deploy to Cloudflare (`docs/operations/deploy.md`, O-8). Any
-   device other than this Mac needs `https`: the apps and the CLI refuse plain `http` to other hosts.
-2. **Invite yourself:** `urkey-admin user add <email>`; the servers have no sign-up (ADR 0027 §4).
+1. **Server: done 2026-12-25** (Cloudflare, `docs/operations/deploy.md`). Self-hosting stays possible (`docs/operations/selfhost.md`).
+2. **Invite yourself:** `scripts/deploy.sh admin user add <email>`; the servers have no sign-up (ADR 0027 §4).
 3. **Apple team id (O-18):** copy `apps/apple/Config/Local.xcconfig.example` to `Local.xcconfig`, set the team id and
-   `URKEY_API_ORIGIN` to your server, then build (below). **A Release build without a team id cannot store its keys** (it never
+   `URKEY_API_ORIGIN[config=Release]` to your server, then build (below); Debug builds keep the local API. **A Release build without a team id cannot store its keys** (it never
    falls back to the login keychain), so it cannot create an account or sign in.
 4. **Notarize the Mac app / TestFlight for iPhone** (N6, R-REL-2).
 5. **Manual checks:** `docs/operations/manual-test.md` §5, §7, §8, §9, §11.

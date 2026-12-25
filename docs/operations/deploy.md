@@ -1,10 +1,10 @@
 # Deploying urkey to Cloudflare (owner runbook)
 
-Status: **prepared and dry-run only.** Nothing has been deployed. Deploying needs the owner's
-Cloudflare account, a domain and an API token (PROGRESS.md O-8). Real credentials must not be
-stored before M2.
+Status: **live since 2026-12-25** on the owner's account (test data only: real credentials must not be stored
+before M2). The addresses and ids are not in this public repository; they are in the git-ignored `deploy.env`.
 
-`scripts/dev.sh check` (and CI, when it is run on demand) runs `cf deploy --dry-run` for both Workers; no credentials are needed for that.
+`scripts/dev.sh check` (and CI, when it is run on demand) runs `cf deploy --dry-run` for both Workers with placeholder
+addresses; no credentials are needed for that.
 
 ## What gets deployed
 
@@ -17,52 +17,35 @@ Separate hosts are required (R-SEC-13). The app's CSP `connect-src` allows only 
 
 ## One-time setup
 
-1. **Domain.** Pick two hostnames on a zone in your Cloudflare account, e.g.
-   `app.example.com` and `api.example.com`.
-2. **Origins.** Edit `cloud/workers/api/cloudflare.config.ts` and replace the placeholder
-   production origins `https://api.urkey.example` and `https://app.urkey.example` with the real
-   ones. Login and recovery messages sign `API_ORIGIN`, so it must be the exact origin clients
-   use. Then attach each Worker to its hostname as a custom domain. The Cloudflare dashboard (Workers › Settings › Domains) is the simplest way; for the CLI, run `cf cli search "attach a custom domain to a worker"`.
-3. **API token.** Create a token scoped to the account with *Workers Scripts: Edit*,
-   *D1: Edit* and, if routes are used, *Zone: Workers Routes: Edit*. Export it as
-   `CLOUDFLARE_API_TOKEN` in your shell only; never commit it.
-4. **Database.**
+1. **Login:** `cd cloud/workers/api && pnpm exec cf auth login` (the owner does this; `cf auth whoami` lists the accounts).
+2. **Database:** `CLOUDFLARE_ACCOUNT_ID=<id> pnpm exec cf d1 create --name urkey`.
+3. **Settings:** copy `deploy.env.example` to `deploy.env` and fill in the account id, the D1 id and two hostnames on a zone of that
+   account. Logins are signed for the API origin, so choose it for good: a change means signing in again on every device.
+4. **First deploy:**
    ```bash
-   cd cloud/workers/api
-   CF_SEND_TELEMETRY=false pnpm exec cf d1 create urkey
+   scripts/deploy.sh check          # dry run of both Workers with your settings
+   scripts/deploy.sh migrate
+   scripts/deploy.sh api --first    # also creates PRELOGIN_SECRET (T-11); never printed or kept
+   scripts/deploy.sh app
    ```
-   Put the returned id in `cloudflare.config.ts` (production `DB` binding), then apply the
-   migrations remotely:
+   Use `--first` once only: a new secret changes the fake answers for unknown emails. The custom domains are created by
+   the deploy; `workers.dev` and preview addresses are off. A name you looked up before it existed can stay unknown to your
+   computer for up to 30 minutes.
+5. **Users (no sign-up, ADR 0027 §4):**
    ```bash
-   CF_SEND_TELEMETRY=false pnpm exec cf d1 migrations apply <database id>
+   scripts/deploy.sh admin user add you@example.com     # prints a one-time setup code
    ```
-   (Without `--local`, `cf` targets the real database. Read `--help` first.)
-5. **Prelogin secret.** Set a random secret of 32 bytes or more (fake prelogin responses, T-11):
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # copy the output
-   CF_SEND_TELEMETRY=false pnpm exec cf workers secrets update PRELOGIN_SECRET
-   ```
-   (`cf workers secrets update --help` shows how it takes the value. Never put the value in a
-   file in the repository.)
-6. **Users (no sign-up, ADR 0027 §4).** Production sets `ACCOUNT_CREATION=setup_code`, so nobody
-   can create an account from the apps. Invite each user, yourself first, from your machine:
-   ```bash
-   cd cloud/workers/api
-   pnpm admin user add you@example.com --cloudflare <database id> --dry-run   # shows the request only
-   pnpm admin user add you@example.com --cloudflare <database id>             # prints the setup code
-   ```
-   It runs `cf d1 query` with your Cloudflare login against the remote D1 (only the code's hash
-   is sent). The user chooses **Sign in → Use a setup code** in UrKey. `user list`, `reissue` and
-   `cancel` work the same way.
+   It runs `cf d1 query` with your Cloudflare login (only the code's hash is sent). In UrKey choose **Sign in**, then **Use a
+   setup code**. `user list`, `user reissue <email>` and `user cancel <email>` work the same way.
+6. **Recommended:** turn on *SSL/TLS › Edge Certificates › Always Use HTTPS* for the zone. Without it both hosts also answer plain
+   `http`. UrKey's own clients never use it and the app sends HSTS, but a first visit typed as `http://` is not redirected. The
+   setting covers the whole zone, so check your other sites first.
 
 ## Each release
 
 ```bash
-# 1. API
-(cd cloud/workers/api && CF_SEND_TELEMETRY=false pnpm exec cf deploy --dry-run && CF_SEND_TELEMETRY=false pnpm exec cf deploy)
-# 2. App, built against the real API origin
-pnpm wasm
-(cd apps/web && VITE_API_ORIGIN=https://api.example.com CF_SEND_TELEMETRY=false pnpm exec cf deploy)
+scripts/deploy.sh check && scripts/deploy.sh migrate && scripts/deploy.sh api
+scripts/deploy.sh app        # builds for your API origin and prints the release hash
 ```
 
 After deploying the app:
@@ -72,7 +55,9 @@ After deploying the app:
 - On each device, Settings › About shows the installed release hash. A new release waits behind
   the "Update now" banner until you approve it (R-SEC-12). Before approving, compare the hash
   with the one you published.
-- Check `https://api.example.com/v1/health` and the response headers of the app (`cf` does not
+- The page must be served unchanged: Cloudflare's automatic Web Analytics is kept out by `Cache-Control: no-transform`
+  (`vite.config.ts`). If the browser console ever shows `cloudflareinsights.com`, that header is missing.
+- Check `<your API origin>/v1/health` and the response headers of the app (`cf` does not
   rewrite `_headers`).
 
 ## Rollback

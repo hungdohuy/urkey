@@ -14,17 +14,16 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Branch | `claude/youthful-archimedes-v6dhz1` (no PR yet) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
-| V1 requirements | 46 of 48 done, 2 partly done (R-SSH-2 needs the launchd check on a Mac, R-SEC-13 needs deployment); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
+| V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
 | Version | `0.1.0` (alpha): CLI, web and Apple apps |
-| Data | **Test data only** until M2. Nothing is deployed. |
+| Data | **Test data only** until M2. Deployed to the owner's Cloudflare account since 2026-12-25 (`docs/operations/deploy.md`). |
 
 ## Resume here (next steps, in order)
 
-**Alpha (0.1.0), 2026-12-25:** the engineering side is prepared; `docs/operations/alpha.md` is the checklist. What is
-left is the owner's, in this order: a server with `https` (O-8 or self-hosting), an Apple team id and the server origin in
-`Config/Local.xcconfig` (O-18; the team id is set and the signed Mac build works since 2026-12-25, the origin is still
-`localhost`), then the manual checks. Accept or change ADR 0028 (O-29). Engineering, when the owner wants it: bring back the
+**Alpha (0.1.0), 2026-12-25:** ready to use with test data; `docs/operations/alpha.md` is the checklist. The server is live on
+Cloudflare (O-8) and the signed Mac build points to it (O-18). Left for the owner: invite yourself, then the manual checks (M1).
+Accept or change ADR 0028 (O-29). Engineering, when the owner wants it: bring back the
 Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.swift` says how).
 
 **V1.1, native apps** (roadmap "V1.1", stages N0–N6; N0 and N1 done):
@@ -72,7 +71,7 @@ Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.sw
 | O-4 | Measure unlock time on an iPhone PWA | Confirms Argon2id defaults (D-10) | crypto spec §4.2 |
 | O-5 | Decide snapshot DEK wrapping (Q-5) | Blocks R2 snapshots only; export does not need it (ADR 0017) | crypto spec §14 |
 | O-6 | Test the CLI on a real Mac. **Done 2026-11-27:** `tests/integration/cli_e2e.sh` passes on macOS (Keychain storage, agent, `ssh` through the agent, lock, revoke, export/restore). **Left:** what the Keychain prompt looks like, `urk agent install` (launchd) surviving log out/in, real `pbcopy` clearing (manual checklist §5) | P6 gate | `crates/cli`, `crates/ssh-agent` |
-| O-8 | Deploy: domain, origins, Cloudflare token, D1, `PRELOGIN_SECRET` | P7 / M1 | `docs/operations/deploy.md` |
+| O-8 | **Done 2026-12-25:** API, app and D1 are live on the owner's Cloudflare account (`scripts/deploy.sh`, settings in the git-ignored `deploy.env`). **Left:** invite yourself; decide *Always Use HTTPS* for the zone | M1 | `docs/operations/deploy.md` |
 | O-9 | Arrange the independent security review | Required before real credentials (M2) | crypto spec §13, threat model §6/§9a |
 | O-12 | Check layouts on a real phone and tablet (Playwright covers desktop Chrome) | R-UX-1 | `docs/ux/screens.md` §8 |
 | O-13 | Decide the remaining 2026-11-27 review finding: M-2 (before deploying to Cloudflare, check whether its request logs record the Authorization header; if so turn request logging off). M-1 was accepted on 2026-11-27 (threat model T-17); L-1 and L-2 are fixed | Review follow-up | `docs/security/reviews/2026-11-27-zero-knowledge-review.md` |
@@ -85,7 +84,7 @@ Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.sw
 | O-25 | **Accept or change ADR 0025 (unlock attempt throttling; built on its proposed defaults: 5 free wrong passwords, then 30 s, 1, 2, 5, 15 min cap; biometric unlock stays available and does not reset the counter; the AutoFill extension writes only `unlock-throttle.json`)**, then run manual §10 on the Mac and iPhone | Owner request 2026-11-28; adds a narrow write exception to ADR 0022 | `docs/decisions/0025-*.md`, threat model T-31 |
 | O-23 | On a real iPhone (needs O-18): measure the AutoFill extension's unlock time and memory headroom (Argon2id 64 MiB) and run the manual §8 rows (Safari/app fill, Quick fill, app-switcher cover). If the extension is killed or too slow, ADR 0022's fallback applies (biometric-only in the extension, N5) | R-IOS-2/3 evidence | `docs/operations/manual-test.md` §8, `docs/architecture/ios-app.md` §6.3 |
 | O-21 | Check the UrKey brand visually (web light/dark, macOS app, Dock icon) and, if you want sharper icons, add a 1024 px or vector master and rerun `scripts/brand/icons.sh` (today's icons are scaled up from about 300 px of the brand sheet). Also rerun `scripts/apple.sh uitest` while the screen is unlocked (2026-11-28 it could not activate the app: screen locked) | Visual check is yours (no UI capture); brand.md §2 | `docs/ux/brand.md` |
-| O-28 | **Accept or change ADR 0027 (vault storage options), the V1.2 requirements draft and the folder protocol draft.** Three options (UrKey server, synced folder, this device only); folder for macOS + CLI + iOS/AutoFill; vaults can move; folder/local build in V1.2. Key trade-off to accept: a folder vault cannot cut off a lost device. Open questions: `folder-sync.md` §9. **§4 (no sign-up; admin-invited users with setup codes) is built** (2026-11-29, your "build it now"): please (1) review the Worker change (`handlers/auth.ts` `createAccount`, migration 0002) and `urkey-admin` (`cloud/workers/api/admin/`); (2) run `urkey-admin --cloudflare <id>` once against your real D1 when you deploy: only `--dry-run` was tested and the remote answer format of `cf d1 query` is assumed; (3) note the self-hosted Playwright run (`URKEY_E2E_APP_URL=…:8080`) can no longer create accounts. Both `http` findings of the review are fixed: the CLI (2026-11-29) and the Apple apps (2026-12-25) accept plain `http` only for this machine. | Owner request 2026-11-29 | `docs/decisions/0027-vault-storage-options.md`, `docs/requirements/v1.2.md`, `docs/architecture/folder-sync.md`, `docs/architecture/api.md` §Account creation, `docs/operations/selfhost.md` |
+| O-28 | **Accept or change ADR 0027 (vault storage options), the V1.2 requirements draft and the folder protocol draft.** Three options (UrKey server, synced folder, this device only); folder for macOS + CLI + iOS/AutoFill; vaults can move; folder/local build in V1.2. Key trade-off to accept: a folder vault cannot cut off a lost device. Open questions: `folder-sync.md` §9. **§4 (no sign-up; admin-invited users with setup codes) is built** (2026-11-29, your "build it now"): please (1) review the Worker change (`handlers/auth.ts` `createAccount`, migration 0002) and `urkey-admin` (`cloud/workers/api/admin/`); (2) `urkey-admin --cloudflare` against the real D1: done 2026-12-25, works; (3) note the self-hosted Playwright run (`URKEY_E2E_APP_URL=…:8080`) can no longer create accounts. Both `http` findings of the review are fixed: the CLI (2026-11-29) and the Apple apps (2026-12-25) accept plain `http` only for this machine. | Owner request 2026-11-29 | `docs/decisions/0027-vault-storage-options.md`, `docs/requirements/v1.2.md`, `docs/architecture/folder-sync.md`, `docs/architecture/api.md` §Account creation, `docs/operations/selfhost.md` |
 | O-15 | Decide whether to close the restore finding **N-1** at the protocol level: a rollback is not always detected (other devices' writes can raise `vault_seq` back past what a device saw); proposed: a per-account epoch in the change feed that a restore cannot reproduce. Today: a manual resync (web, CLI) is the documented repair. (N-2, the web app re-registering a device after a restore, is fixed) | Review finding N-1 | zero-knowledge review §7, `docs/operations/selfhost.md`, `docs/architecture/sync.md` §7.1 |
 
 ## Phases
@@ -100,7 +99,7 @@ Mac editor's icon control (`IconEditorHeader`; the comment in `ItemEditorView.sw
 | P5 Recovery + rotation | 🟡 | Implemented and fault-injection tested; gate needs the owner review (O-3) |
 | P6 CLI + SSH agent (macOS) | 🟡 | Implemented, real-sshd e2e on Linux, macOS CI build; real-Mac test is O-6 |
 | P7 Hardening + release | 🟡 | CSP/TT, SW pinning, reproducible hash, export/restore, CI, runbook done; R2 snapshots (O-5), deploy (O-8), review (O-9) |
-| M1 Personal testing | ⏸ | After O-8 |
+| M1 Personal testing | ⏸ | Server is live (O-8); starts when the owner signs in |
 | M2 Real credentials | ⏸ | After P7, closed review findings (O-9) and owner approval |
 
 ## V1 requirements
@@ -173,7 +172,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 | R-SEC-10 | Strict CSP, no third-party scripts | ✅ | `_headers`; Playwright production checks for violations |
 | R-SEC-11 | Reproducible web build + published hash | ✅ | CI builds twice; About shows the hash (publishing is part of O-8) |
 | R-SEC-12 (S) | Service worker bundle pinning | ✅ | `src/sw/sw.js`; update needs approval |
-| R-SEC-13 | Separate app and API hosts | 🟡 | two Workers and origins configured; real hosts with O-8 |
+| R-SEC-13 | Separate app and API hosts | ✅ | two Workers on their own custom domains, `workers.dev` off; CORS and CSP checked on the live hosts (2026-12-25) |
 
 ### UX
 | ID | Requirement | Status | Evidence |
@@ -221,6 +220,12 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (c)** — Deployed to Cloudflare (owner request): D1 (APAC), `urkey-api` and `urkey-app` on custom domains, `scripts/deploy.sh`
+  with the private settings in `deploy.env` (the repository is public). Checked live with a throwaway user, removed afterwards: health,
+  headers, CORS, no sign-up without a code, wrong/reused/other-email codes refused, create, second-device sign-in, sync. This was also
+  the first real run of `urkey-admin --cloudflare` (O-28). The live web app
+  passes in Chromium (service worker, offline). Found and fixed there: Cloudflare injected its Web Analytics script into the page (the CSP
+  blocked it); `no-transform` on the page stops it, and the live page is now byte-identical to the build.
 - **2026-12-25 (b)** — Signed Mac build with the owner's free Apple team: hosted Keychain, App Group and Touch ID item tests pass, UI test
   create/lock/unlock passes, the Release app starts; the iOS simulator build is unaffected. Bundle id `dev.urkey.app.personal` for it.
 - **2026-12-25** — Alpha preparation (owner goal). **SSH pre-approved applications** built (ADR 0028 proposed, R-SSH-8, O-29);

@@ -44,8 +44,12 @@ export function securityHeaders(apiOrigin: string): string {
     "  Cache-Control: no-cache",
     "/release.json",
     "  Cache-Control: no-cache",
+    // no-transform: Cloudflare otherwise adds its Web Analytics script to the page. The CSP blocks it, but the
+    // page would no longer be the released file (R-SEC-11).
+    "/",
+    "  Cache-Control: no-cache, no-transform",
     "/index.html",
-    "  Cache-Control: no-cache",
+    "  Cache-Control: no-cache, no-transform",
     "",
   ].join("\n");
 }

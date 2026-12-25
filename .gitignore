@@ -42,3 +42,6 @@ apps/apple/**/.swiftpm/
 apps/apple/Config/Local.xcconfig
 *.xcuserstate
 xcuserdata/
+
+# The owner's Cloudflare deployment (this repository is public)
+/deploy.env

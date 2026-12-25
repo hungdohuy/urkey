@@ -21,3 +21,6 @@ URKEY_APP_GROUP[sdk=iphoneos*] = group.dev.urkey.shared
 // CODE_SIGN_STYLE[sdk=iphonesimulator*] = Manual
 // CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
 // DEVELOPMENT_TEAM[sdk=iphonesimulator*] =
+
+// Your server, for Release builds only (Debug keeps the local test API). `//` starts a comment, hence the `$()`.
+// URKEY_API_ORIGIN[config=Release] = https:/$()/api.example.com
