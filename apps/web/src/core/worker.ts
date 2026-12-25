@@ -372,6 +372,8 @@ const handlers: { [M in Method]: (p: Methods[M]["params"]) => Promise<Methods[M]
     return setState({ phase: "locked", email: config.email, deviceName: config.deviceName, lockReason: keysChanged ? "keys_changed" : null });
   },
 
+  hasVault: async () => config !== null || (await idb.get("kv", "config")) !== undefined,
+
   async serverInfo() {
     // Unknown (offline, old server) counts as `setup_code`: the setup-code path also works on an open server.
     try {

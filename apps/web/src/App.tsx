@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { registerServiceWorker, type UpdateInfo } from "./sw/register";
+import { registerServiceWorker, useWaitingUpdate } from "./sw/register";
 import { AppProvider, useApp } from "./app/context";
 import { createWorkerClient, type CoreClient } from "./core/client";
 import { LockScreen, Revoked, Welcome } from "./screens/Onboarding";
@@ -42,22 +42,34 @@ function Root() {
 
 let defaultClient: CoreClient | null = null;
 
-/** Announces a new release waiting in the service worker; activation needs user approval (R-SEC-12). */
+const STUCK_MS = 5000;
+
+/**
+ * Announces a new release waiting in the service worker; with a vault in this browser, activation needs
+ * the user's approval (R-SEC-12). Without one (`welcome`) the landing page takes it by itself, so there
+ * is nothing to ask. A release that never gets past loading can still be replaced.
+ */
 function UpdateBanner() {
-  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const { state } = useApp();
+  const update = useWaitingUpdate();
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(registerServiceWorker, []);
   useEffect(() => {
-    registerServiceWorker(setUpdate);
-  }, []);
-  if (update === null) return null;
+    if (state.phase !== "loading") return;
+    const timer = setTimeout(() => setStuck(true), STUCK_MS);
+    return () => clearTimeout(timer);
+  }, [state.phase]);
+  if (update === null || update.release === dismissed || state.phase === "welcome" || (state.phase === "loading" && !stuck)) return null;
   return (
     <div role="alert" style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 60, background: "var(--warn-bg)", color: "var(--warn)", padding: "var(--space-2) var(--space-4)", display: "flex", gap: "var(--space-3)", alignItems: "center", flexWrap: "wrap" }}>
       <span>
-        A new version of urkey&apos;s code is available (release <code>{update.release.slice(0, 12)}</code>). Check it matches the published release hash before updating.
+        A new version of UrKey&apos;s code is available (release <code>{update.release.slice(0, 12)}</code>). Check it matches the published release hash before updating.
       </span>
       <button type="button" onClick={update.activate}>
         Update now
       </button>
-      <button type="button" onClick={() => setUpdate(null)}>
+      <button type="button" onClick={() => setDismissed(update.release)}>
         Not now
       </button>
     </div>

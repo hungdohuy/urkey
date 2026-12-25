@@ -86,6 +86,8 @@ export interface Methods {
   init: { params: undefined; result: AppState };
   /** How this server creates accounts (ADR 0027 §4): `setup_code` = no sign-up, admin-issued codes only. */
   serverInfo: { params: undefined; result: { accountCreation: "setup_code" | "open" } };
+  /** Whether this browser holds a vault now, read from storage: another tab may have made one. */
+  hasVault: { params: undefined; result: boolean };
   createAccount: { params: { email: string; password: string; deviceName: string; setupCode?: string }; result: { secretKeyText: string; recoveryKeyText: string } };
   signIn: { params: { email: string; secretKey: string; password: string; deviceName: string }; result: AppState };
   unlock: { params: { password: string }; result: AppState };

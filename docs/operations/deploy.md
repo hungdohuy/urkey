@@ -52,7 +52,8 @@ After deploying the app:
 - Publish the `hash` from `apps/web/.cloudflare/output/v1/workers/default/assets/release.json`,
   e.g. in the release notes of the commit (R-SEC-11). Anyone can rebuild the same commit and
   compare it. Two builds of the same commit give the same hash (checked in CI).
-- On each device, Settings › About shows the installed release hash. A new release waits behind
+- A browser without a vault gets the new landing page by itself on its next visit (after one reload).
+- On each device with a vault, Settings › About shows the installed release hash. A new release waits behind
   the "Update now" banner until you approve it (R-SEC-12). Before approving, compare the hash
   with the one you published.
 - The page must be served unchanged: Cloudflare's automatic Web Analytics is kept out by `Cache-Control: no-transform`

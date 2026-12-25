@@ -194,7 +194,9 @@ These must always hold; each has (or will have) a test.
   `<style>` elements, so it was replaced by a CSSOM-only shim instead of weakening `style-src`.
 - **T-3:** the release hash (SHA-256 over the served files) is reproducible, which CI checks.
   It is shown in Settings › About and published in `release.json`. The service worker pins the
-  cached release; a new release waits for the user's approval in a banner. The hash is only
+  cached release; once a vault is in the browser, a new release waits for the user's approval in a banner.
+  Without a vault the landing page takes it by itself (R-SEC-12): there is nothing to protect yet, and a
+  first visit trusts the current release anyway. The hash is only
   compared when the user does it: nothing checks it against an independent source yet.
 - **T-20:** the tests check that storage (IndexedDB, the export file) contains no plaintext,
   and that error messages are fixed strings. A full canary test over console output, DOM

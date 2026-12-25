@@ -92,6 +92,7 @@ screen (§3.4), never to the page.
   "public source", not "open source", until the owner chooses a license, and lists no download until one is published.
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
   Marketing content shares the vault's origin, so nothing may be added here that the vault itself could not have.
+- New releases: the page updates itself, with one reload and no question (R-SEC-12); the "Update now" banner is only for a browser that holds a vault.
 - Motion: the headline changes four times and stops within 5 s; none with reduced motion.
 
 ### 3.2 Create account wizard (R-ACC-1, R-ACC-2)

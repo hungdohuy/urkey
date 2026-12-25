@@ -51,7 +51,7 @@ Use a second browser or a private window as "device 2".
 - [ ] DevTools › Console shows no CSP or Trusted Types errors while you use the app **(auto)**
 - [ ] Settings › About shows a release hash, and it matches `apps/web/.cloudflare/output/v1/workers/default/assets/release.json`
 - [ ] Turn the network off and reload: the app loads and unlocks offline; items are readable **(auto)**
-- [ ] Rebuild after a code change and reload: an "Update now" banner waits for your approval (R-SEC-12)
+- [ ] Rebuild after a code change and reload, with a vault in the browser: an "Update now" banner waits for your approval (R-SEC-12)
 
 ## 5. CLI and SSH agent (macOS: also covers O-6)
 

@@ -1,9 +1,10 @@
 /** Welcome, account creation with the Emergency Kit, sign-in and recovery (ux/screens.md §3.1–3.5). */
 import { LoaderCircle, Printer } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import { CoreError } from "../core/client";
 import { Landing } from "../landing/Landing";
+import { useLatestRelease } from "../sw/register";
 import { Actions, Banner, BrandMark, Button, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
 import s from "./screens.module.css";
 
@@ -43,6 +44,8 @@ export function Welcome() {
       live = false;
     };
   }, [call]);
+  // Only while the landing page itself is showing: a reload must not interrupt a form or the Emergency Kit.
+  useLatestRelease(mode === "choose", useCallback(() => call("hasVault", undefined), [call]));
   // The forms are short and the landing page is long: start each at its top.
   useLayoutEffect(() => {
     document.documentElement.scrollTop = 0;
