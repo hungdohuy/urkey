@@ -39,6 +39,13 @@ describe("landing page (screens.md §3.1)", () => {
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
   });
 
+  it("presents one-time codes as a feature of their own", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 2, name: /one-time codes/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Codes" })[0]).toHaveAttribute("href", "#codes");
+    expect(screen.getByRole("heading", { level: 2, name: "Everything in UrKey today" })).toBeInTheDocument();
+  });
+
   it("opens and closes the phone menu", () => {
     render(<Landing creation="setup_code" onStart={() => undefined} />);
     const toggle = screen.getByRole("button", { name: "Open menu" });

@@ -79,14 +79,14 @@ product page with these actions in a panel in its first view; "Sign in" is also 
 setup codes the first action is replaced by "First time on this server? Use a setup code" (ADR 0027 §4). The forms
 (§3.2–3.5) open as their own screens and Back returns to the page. A browser that already holds a vault goes straight to the lock
 screen (§3.4), never to the page.
-- Sections: what the server can see, the vault, where it runs, where the data lives, the SSH agent, facts, recovery, three
-  steps to start. The section rhythm was planned with the owner's reference (a hosting company's home page); its art, text,
+- Sections: what the server can see, the vault, one-time codes, where it runs, where the data lives, the SSH agent, facts, recovery,
+  a list of every feature by area, three steps to start. A shipped feature is added to that list in the same change. The section rhythm was planned with the owner's reference (a hosting company's home page); its art, text,
   fonts, logos and code are not used (R-UX-4).
 - Every claim must be true of the shipped code: no testimonials, customer logos or invented numbers. The page says that UrKey is
   an alpha for test data only; remove that at M2, not before.
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
   Marketing content shares the vault's origin, so nothing may be added here that the vault itself could not have.
-- Motion: the headline changes three times and stops within 5 s; none with reduced motion.
+- Motion: the headline changes four times and stops within 5 s; none with reduced motion.
 
 ### 3.2 Create account wizard (R-ACC-1, R-ACC-2)
 1. **Email** — what it is used for (sign-in only, no marketing).

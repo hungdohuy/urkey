@@ -4,7 +4,7 @@
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import {
-  AppWindow, ArrowRight, Check, CloudOff, FileLock2, Fingerprint, Globe, HardDrive, Laptop, Menu, PanelTop, Server, Smartphone, SquareTerminal, TextCursorInput, Waypoints, X,
+  AppWindow, ArrowRight, Check, CloudOff, FileLock2, Fingerprint, Globe, HardDrive, Laptop, Menu, PanelTop, QrCode, Server, Smartphone, SquareTerminal, TextCursorInput, Waypoints, X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
@@ -19,6 +19,7 @@ type Props = { creation: "setup_code" | "open" | null; onStart: (mode: StartMode
 
 const NAV = [
   ["Features", "#features"],
+  ["Codes", "#codes"],
   ["Security", "#security"],
   ["Apps", "#apps"],
   ["SSH", "#ssh"],
@@ -26,8 +27,8 @@ const NAV = [
   ["Get started", "#start"],
 ] as const;
 
-const PHRASES = ["your passwords", "your SSH keys", "your secure notes", "your vault"] as const;
-const PHRASE_MS = 1400;
+const PHRASES = ["your passwords", "your one-time codes", "your SSH keys", "your notes", "your vault"] as const;
+const PHRASE_MS = 1150;
 
 /** Runs through the phrases once and stops: motion ends within 5 s (WCAG 2.2.2) and never starts with reduced motion. */
 function Phrase() {
@@ -171,6 +172,44 @@ function TwoViews() {
   );
 }
 
+/** The countdown of a one-time code, standing still: `left` of 30 seconds. */
+function Ring({ left }: { left: number }) {
+  return (
+    <svg viewBox="0 0 36 36" width="26" height="26">
+      <circle cx="18" cy="18" r="15" className={s.ringBack} />
+      <circle cx="18" cy="18" r="15" className={s.ring} pathLength="30" strokeDasharray={`${String(left)} 30`} />
+    </svg>
+  );
+}
+
+/** Sample codes; none belongs to a real account. */
+function CodesPreview() {
+  const rows = [
+    ["Example Bank", "alice", "318 204"],
+    ["Mail", "alice@example.test", "492 039"],
+    ["Code hosting", "alice-dev", "770 156"],
+  ] as const;
+  return (
+    <div className={s.codes} role="img" aria-label="Three logins, each with its current six-digit code and the time it has left.">
+      {rows.map(([title, sub, code]) => (
+        <div key={title} className={s.codeRow}>
+          <TypeTile type="login" title={title} />
+          <span className={s.codeName}>
+            <strong>{title}</strong>
+            <span className={s.dim}>{sub}</span>
+          </span>
+          <span className={s.code}>
+            {code} <Ring left={21} />
+          </span>
+        </div>
+      ))}
+      <div className={s.codeAdd}>
+        <QrCode size={22} aria-hidden="true" /> Add a code from a setup link or QR image
+      </div>
+    </div>
+  );
+}
+
 function VaultPreview() {
   const rows = [
     ["login", "Example Bank", "alice"],
@@ -197,13 +236,10 @@ function VaultPreview() {
         <span>alice@example.test</span>
         <span className={s.fieldLabel}>Password</span>
         <span className={s.mono}>••••••••••••</span>
-        <span className={s.fieldLabel}>One-time password</span>
+        <span className={s.fieldLabel}>One-time code</span>
         <span className={s.code}>
           492 039
-          <svg viewBox="0 0 36 36" width="26" height="26">
-            <circle cx="18" cy="18" r="15" className={s.ringBack} />
-            <circle cx="18" cy="18" r="15" className={s.ring} pathLength="100" />
-          </svg>
+          <Ring left={21} />
         </span>
       </div>
     </div>
@@ -244,6 +280,18 @@ const SAFETY = [
   "An auto-lock you set, from one minute to an hour",
 ];
 
+/** Everything that is built today, by area. Add a line only when the feature ships. */
+const ALL = [
+  ["Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
+  ["Passwords and codes", ["Random passwords, 8 to 64 characters", "Passphrases, 4 to 10 words", "One-time codes with a countdown", "Hidden until you ask, then hidden again"]],
+  ["Sync and devices", ["Edit offline, sync later", "Both versions kept when edits clash", "See and remove your devices", "Notices about new devices and changed keys"]],
+  ["Security", ["Master password plus Secret Key", "Auto-lock and lock now", "Change your password, Secret Key, Recovery Key or vault key", "The web app asks before it updates itself"]],
+  ["Mac", ["Unlock with Touch ID", "Search and copy from the menu bar", "SSH agent that asks, with apps you approve", "Copied passwords clear after 30 seconds"]],
+  ["iPhone", ["Unlock with Face ID or Touch ID", "AutoFill for passwords and codes", "Scan QR codes with the camera", "Copy countdown on the Lock Screen"]],
+  ["Terminal", ["Find and copy items with urk", "Passwords, codes and public keys", "SSH agent for ssh and git", "Export and restore"]],
+  ["Your server", ["Cloudflare or Docker Compose", "No public sign-up, only setup codes", "Stores data it cannot read", "No trackers and no ads"]],
+] as const;
+
 const STEPS = [
   ["Get a setup code", "UrKey servers have no public sign-up. The person who runs yours sends you a code that works once."],
   ["Choose a master password", "It never leaves your device, so nobody can reset it for you."],
@@ -265,8 +313,8 @@ export function Landing({ creation, onStart }: Props) {
               </h1>
               <p className={s.heroLead}>UrKey is a password manager that encrypts everything before it leaves this device. The server only stores data it can&apos;t read.</p>
               <div className={s.heroLinks}>
-                <a className={s.pill} href="#features">
-                  See the features <ArrowRight size={16} aria-hidden="true" />
+                <a className={s.pill} href="#all">
+                  See every feature <ArrowRight size={16} aria-hidden="true" />
                 </a>
                 <a className={s.quietLink} href="#security">
                   How it stays private
@@ -294,9 +342,23 @@ export function Landing({ creation, onStart }: Props) {
               <h2 id="features-title">Logins, notes and SSH keys in one place</h2>
               <p>Find an item and copy its password in two steps. Passwords stay hidden until you ask to see them.</p>
               <Checks>
-                {["Strong passwords and passphrases from the built-in generator", "One-time codes next to the login they belong to", "Search, tags and favorites, with a shortcut for each common action"]}
+                {["Strong passwords and passphrases from the built-in generator", "A strength estimate made on your device, never sent anywhere", "Search, tags and favorites, with a shortcut for each common action"]}
               </Checks>
             </div>
+          </div>
+        </section>
+
+        <section className={`${s.section} ${s.wash}`} id="codes" aria-labelledby="codes-title">
+          <div className={`${s.container} ${s.split}`}>
+            <div>
+              <h2 id="codes-title">Your one-time codes, without a second app</h2>
+              <p>UrKey makes the six-digit codes that sites ask for after your password. Each one sits with its login, shows the time it has left and copies in one step.</p>
+              <Checks>
+                {["Codes work offline and come along to every device", "On the Mac, read the QR code from an image; on iPhone, use the camera", "iPhone AutoFill can fill the code for you"]}
+              </Checks>
+              <p className={s.small}>Keeping codes and passwords together is convenient, but it puts both behind one lock. For your most important accounts, a separate device or a security key is safer.</p>
+            </div>
+            <CodesPreview />
           </div>
         </section>
 
@@ -383,6 +445,24 @@ export function Landing({ creation, onStart }: Props) {
               <h2 id="recovery-title">Ready for a lost phone or a forgotten password</h2>
               <p>Nobody can reset your vault for you, so UrKey gives you the means to do it yourself.</p>
               <img className={s.artSmall} src={kitArt} width={512} height={512} alt="" loading="lazy" />
+            </div>
+          </div>
+        </section>
+
+        <section className={s.section} id="all" aria-labelledby="all-title">
+          <div className={s.container}>
+            <h2 id="all-title">Everything in UrKey today</h2>
+            <div className={s.all}>
+              {ALL.map(([area, lines]) => (
+                <div key={area}>
+                  <h3>{area}</h3>
+                  <ul>
+                    {lines.map((l) => (
+                      <li key={l}>{l}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           </div>
         </section>
