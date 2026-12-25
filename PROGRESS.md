@@ -223,8 +223,9 @@ Newest first. One short entry per session: what changed, where it stopped.
 
 - **2026-12-25 (l)** — **"This device only" works in the macOS app** (owner request; ADR 0027 §7, R-STO-14, parts of R-STO-5/6): setup without
   email or server, recovery on the Mac, key changes that survive a crash, typed deletion, backup reminder. Profile version 2, new T-34. Landing page
-  updated. Not offered by iOS, the CLI or the web app. **Open:** `DeviceOnlyUITests` (clicks through the real app) and the flow over the real Keychain
-  have not run, because the Mac's screen was locked; the same flow passes in the app with an in-memory key store. Run `scripts/apple.sh uitest` with the screen unlocked.
+  updated. Not offered by iOS, the CLI or the web app. The full `scripts/apple.sh uitest` passes, with the flow over the real Keychain.
+  Its first run found two bugs, both fixed: the backup reminder pushed the vault out of the window, and after deleting a vault the app showed the last form
+  instead of Welcome. The full run makes 11 accounts and the Worker allows 10 an hour, so the script now starts a fresh Worker for the last class.
 - **2026-12-25 (k)** — A release installs only if every file matches its hash, and missing files are `404` instead of the page (Cloudflare and Caddy). Found in the
   live check of (j): in the seconds after a deployment a browser could have pinned a wrong file. The Caddyfile was run in Docker in session (l): works.
 - **2026-12-25 (j)** — The landing page takes a new release by itself (R-SEC-12 changed at the owner's request, `v1.md` §5); a browser with a vault still asks.

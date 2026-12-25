@@ -36,6 +36,8 @@ final class DeviceOnlyUITests: XCTestCase {
         app.buttons["editor.save"].click()
         XCTAssertTrue(app.staticTexts["Example"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["backup.save"].waitForExistence(timeout: 10), "the backup reminder did not appear")
+        // The reminder once pushed the whole vault up out of the window.
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(app.descendants(matching: .any)["backup.reminder"].firstMatch.frame))
         app.descendants(matching: .any)["backup.later"].firstMatch.click()
         XCTAssertTrue(app.buttons["backup.save"].waitForNonExistence(timeout: 5))
 

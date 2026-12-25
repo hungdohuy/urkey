@@ -224,6 +224,9 @@ public final class OnboardingModel {
         defer { isBusy = false }
         do {
             try await work()
+            // Set up: the screens go on without this model. If the vault is removed later, start at Welcome
+            // again, not at the form used last.
+            if app.phase != .welcome { step = .welcome }
         } catch let failure as UrkeyError {
             error = failure
         } catch {

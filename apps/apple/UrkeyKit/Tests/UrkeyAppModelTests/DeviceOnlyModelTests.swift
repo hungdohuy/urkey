@@ -33,12 +33,13 @@ import Testing
     m.password = "test-only password"
     m.confirmPassword = "something else!"
     await m.createDeviceOnly()
-    #expect(m.problem == .passwordsDoNotMatch && h.accounts.createdHere.isEmpty)
+    #expect(m.problem == .passwordsDoNotMatch && h.accounts.createdHere.isEmpty && m.step == .createDeviceOnly)
 
     m.confirmPassword = "test-only password"
     await m.createDeviceOnly()
     #expect(h.accounts.createdHere == ["test-only password"] && h.accounts.created.isEmpty)
     #expect(m.password.isEmpty && m.confirmPassword.isEmpty)
+    #expect(m.step == .welcome)   // where the app starts again once this vault is deleted
     guard case .emergencyKit(let kit) = h.app.phase else { Issue.record("no kit"); return }
     #expect(kit.isDeviceOnly)
     kit.confirmationInput = "d3f9"

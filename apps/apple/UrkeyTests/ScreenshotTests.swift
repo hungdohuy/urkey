@@ -327,7 +327,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(WelcomeView(model: createHere), named: "37-this-mac-create", appearance: appearance, into: directory)
         try render(EmergencyKitView(model: hereKit), named: "38-this-mac-kit", appearance: appearance, into: directory)
         try render(LockView(model: hereLock), named: "39-this-mac-recovery", appearance: appearance, into: directory)
-        try render(ItemListView(vault: hereVault, selection: .constant(nil)).safeAreaInset(edge: .top, spacing: 0) { BackupReminder() }.environment(hereApp), named: "40-this-mac-vault", appearance: appearance, size: NSSize(width: 360, height: 520), into: directory)
+        try render(VaultView(vault: hereVault).environment(hereApp).environment(toast), named: "40-this-mac-vault", appearance: appearance, size: NSSize(width: 1100, height: 680), into: directory)
         try render(SecurityTab().environment(hereApp), named: "41-this-mac-security", appearance: appearance, size: NSSize(width: 560, height: 760), into: directory)
         try render(DeleteVaultSheet { _ in }, named: "42-this-mac-delete", appearance: appearance, size: NSSize(width: 460, height: 320), into: directory)
         try render(AboutTab().environment(hereApp), named: "43-this-mac-about", appearance: appearance, size: NSSize(width: 560, height: 420), into: directory)

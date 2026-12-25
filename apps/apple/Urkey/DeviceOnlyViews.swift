@@ -124,7 +124,9 @@ struct BackupReminder: View {
                     systemImage: "externaldrive.badge.exclamationmark")
                     .font(.callout.weight(.semibold)).foregroundStyle(Theme.warn)
                 Text("Save an encrypted copy somewhere else, so losing this Mac doesn't lose your passwords.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // No fixedSize here: measured at the column's minimum width it makes the split view taller than
+                    // the window, which pushes the whole vault up out of sight.
+                    .font(.caption).foregroundStyle(.secondary)
                 if let error = model?.error, error != .passwordRequired {
                     Banner(kind: .error, text: error.message)
                 }

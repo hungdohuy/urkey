@@ -155,6 +155,8 @@ stop_e2e_worker() {
   [[ -n "$E2E_PID" ]] && pkill -P "$E2E_PID" 2>/dev/null || true
   # cf dev runs vite in a child of a child: stop whatever still listens on the port we started.
   lsof -ti "tcp:$E2E_PORT" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true
+  local i
+  for ((i = 0; i < 20; i++)); do lsof -ti "tcp:$E2E_PORT" -sTCP:LISTEN >/dev/null 2>&1 || break; sleep 0.5; done
   [[ -n "$E2E_LOG" ]] && rm -f "$E2E_LOG" || true
 }
 
@@ -274,10 +276,11 @@ cmd_ios() {
 # UI tests drive the real app through the accessibility API. macOS asks once to let the test runner
 # control the computer (System Settings › Privacy & Security › Accessibility). With --ios they run
 # on an iPhone simulator instead (UrkeyUITests/iOS), with the Simulator window opened so you can watch; no screenshots are taken or attached either way.
+# The Worker allows 10 new accounts an hour and the full macOS run makes 11, so its last class runs against a fresh Worker.
 cmd_uitest() {
   start_worker
   build_if_needed
-  local destination derived result only=()
+  local destination derived result only=() last=UrkeyUITests/VaultUITests
   if [[ $IOS -eq 1 ]]; then
     local sim
     sim=$(simulator_id) || die "no iPhone simulator available (Xcode › Settings › Components)"
@@ -296,15 +299,28 @@ cmd_uitest() {
   fi
   # URKEY_UITEST_ONLY=UrkeyUITests/IOSUITests/testName narrows the run while debugging a test.
   [[ -n "${URKEY_UITEST_ONLY:-}" ]] && only=(-only-testing:"$URKEY_UITEST_ONLY")
+  if [[ $IOS -eq 0 && -z "${URKEY_UITEST_ONLY:-}" ]]; then
+    run_app_tests "$destination" "$derived" "$result" "-skip-testing:$last"
+    stop_e2e_worker
+    start_worker
+    result="${result%.xcresult}-2.xcresult"; only=("-only-testing:$last")
+  fi
+  run_app_tests "$destination" "$derived" "$result" ${only[@]+"${only[@]}"}
+  if [[ $IOS -eq 1 ]]; then ok "iOS UI tests passed"; else ok "app-hosted tests and UI tests passed"; fi
+}
+
+# run_app_tests <destination> <derived data> <result bundle> [xcodebuild test selection...]
+run_app_tests() {
+  local destination=$1 derived=$2 result=$3
+  shift 3
   rm -rf "$result"
   # TEST_RUNNER_ variables reach the UI test runner with the prefix removed.
   TEST_RUNNER_URKEY_UITEST_API="http://localhost:$E2E_PORT" \
     env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
-    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug ${only[@]+"${only[@]}"} \
+    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug "$@" \
     -destination "$destination" -derivedDataPath "$derived" -resultBundlePath "$result" 2>&1 \
     | grep -E 'Test (Case|Suite).*(passed|failed|skipped)|✔ Test|✘ Test|➜ Test|error:|XCTSkip|Executed [0-9]+ test|TEST (SUCCEEDED|FAILED)' \
     && [[ ${PIPESTATUS[0]} -eq 0 ]] || die "app tests failed"
-  if [[ $IOS -eq 1 ]]; then ok "iOS UI tests passed"; else ok "app-hosted tests and UI tests passed"; fi
 }
 
 # UI screenshots for design review (CLAUDE.md, UI verification): only the safe kinds. mac renders the
