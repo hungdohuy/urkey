@@ -31,11 +31,13 @@ describe("landing page (screens.md §3.1)", () => {
     expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
   });
 
-  it("links only to its own sections, and says it is for test data", () => {
+  it("links only to its own sections and the GitHub repository, and says it is for test data", () => {
     const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
     expect(links.length).toBeGreaterThan(10);
-    for (const href of links) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
+    const outside = links.filter((h) => !h.startsWith("#"));
+    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", "https://github.com/hungdohuy/urkey/releases"]));
+    for (const href of links.filter((h) => h.startsWith("#"))) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
   });
 

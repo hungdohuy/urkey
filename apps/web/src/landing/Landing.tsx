@@ -4,10 +4,11 @@
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import {
-  ArrowRight, Check, Cloud, CloudCog, CloudOff, Container, Eye, EyeOff, Fingerprint, Globe, HardDrive, KeyRound, Laptop, Menu, PanelTop, QrCode, ShieldCheck, Smartphone, SquareTerminal, TextCursorInput, Unplug, Waypoints, X,
+  ArrowRight, Check, Cloud, CloudCog, CloudOff, Code, Container, Eye, EyeOff, Fingerprint, Globe, HardDrive, KeyRound, Laptop, Menu, PanelTop, QrCode, ShieldCheck, Smartphone, SquareTerminal, Tag, TextCursorInput, Unplug, Waypoints, X,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
+import { installedRelease } from "../sw/register";
 import kitArt from "./img/kit.webp";
 import sshArt from "./img/sshprompt.webp";
 import syncArt from "./img/sync.webp";
@@ -27,6 +28,9 @@ const NAV = [
   ["Recovery", "#recovery"],
   ["Get started", "#start"],
 ] as const;
+
+/** The only links that leave this origin. Plain links: nothing is loaded from GitHub (R-SEC-11). */
+const REPO = "https://github.com/hungdohuy/urkey";
 
 const PHRASES = ["your passwords", "your one-time codes", "your SSH keys", "your notes", "your vault"] as const;
 const PHRASE_MS = 1150;
@@ -322,6 +326,67 @@ const SAFETY = [
   "An auto-lock you set, from one minute to an hour",
 ];
 
+/** The release hash of the code running in this browser; "" until the service worker answers. */
+function useRelease(): string {
+  const [release, setRelease] = useState("");
+  useEffect(() => {
+    let on = true;
+    const read = () => void installedRelease().then((r) => on && setRelease(r));
+    read();
+    if (!("serviceWorker" in navigator)) return () => void (on = false);
+    navigator.serviceWorker.addEventListener("controllerchange", read); // the first visit installs it
+    return () => {
+      on = false;
+      navigator.serviceWorker.removeEventListener("controllerchange", read);
+    };
+  }, []);
+  return release;
+}
+
+function Source() {
+  const release = useRelease();
+  return (
+    <section className={`${s.section} ${s.wash}`} id="source" aria-labelledby="source-title">
+      <div className={`${s.container} ${s.split}`}>
+        <div>
+          <h2 id="source-title">Read the code, check the release</h2>
+          <p>The source of UrKey is public on GitHub: the encryption core, the apps, the server and the design documents, including the threat model.</p>
+          <div className={s.sourceLinks}>
+            <a className={s.repoButton} href={REPO} rel="noopener noreferrer">
+              <Code size={18} aria-hidden="true" /> View on GitHub
+            </a>
+            <a className={s.repoLink} href={`${REPO}/releases`} rel="noopener noreferrer">
+              Releases
+            </a>
+          </div>
+        </div>
+        <div className={s.release}>
+          <h3>
+            <Tag size={20} aria-hidden="true" /> This release
+          </h3>
+          <dl>
+            <div>
+              <dt>Version</dt>
+              <dd>{__APP_VERSION__}, alpha</dd>
+            </div>
+            <div>
+              <dt>Downloads</dt>
+              <dd>None yet. You build the Mac, iPhone and terminal apps from source.</dd>
+            </div>
+            <div>
+              <dt>Release hash of this web app</dt>
+              <dd>
+                <code>{release === "" ? "Reading…" : release}</code>
+              </dd>
+            </div>
+          </dl>
+          <p className={s.small}>After you sign in, Settings › About shows the same hash. A new release waits until you approve it.</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Everything that is built today, by area. Add a line only when the feature ships. */
 const ALL = [
   ["Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
@@ -558,6 +623,8 @@ export function Landing({ creation, onStart }: Props) {
           </div>
         </section>
 
+        <Source />
+
         <section className={s.startSection} id="start" aria-labelledby="start-title">
           <div className={s.startPanel}>
             <h2 id="start-title">Start in three steps</h2>
@@ -599,6 +666,10 @@ export function Landing({ creation, onStart }: Props) {
                 {label}
               </a>
             ))}
+            <a href="#source">Releases</a>
+            <a href={REPO} rel="noopener noreferrer">
+              GitHub
+            </a>
           </nav>
           <p>Version {__APP_VERSION__}, alpha. For test data only until the independent review is done.</p>
         </div>

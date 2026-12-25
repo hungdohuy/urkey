@@ -221,6 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-25 (i)** — Landing page: "Read the code, check the release" with the GitHub links, version and running release hash. GitHub has no release, tag
+  or license yet, and the page says there are no downloads. The branch was pushed at the owner's request (first push since V1.1 began).
 - **2026-12-25 (h)** — Checked "harvest now, decrypt later" against the spec and code: the vault is safe, no public-key encryption is involved (new T-33 and
   threat model §6a; self-review). Landing page: zero-knowledge and post-quantum sections, with what the server can see and what is not covered.
   New draft rule R-PQ-10, mainly for QR device approval (R-DEV-4).

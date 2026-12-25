@@ -80,7 +80,7 @@ setup codes the first action is replaced by "First time on this server? Use a se
 (§3.2–3.5) open as their own screens and Back returns to the page. A browser that already holds a vault goes straight to the lock
 screen (§3.4), never to the page.
 - Sections: zero knowledge (what the server never gets and what it can see), harvest now / decrypt later, the vault, one-time codes, where it runs, four places for the vault (hosted by UrKey, own Cloudflare, Docker, this device), the SSH agent, facts, recovery,
-  a list of every feature by area, three steps to start. A shipped feature is added to that list in the same change. The section rhythm was planned with the owner's reference (a hosting company's home page); its art, text,
+  a list of every feature by area, the source and release (GitHub links, version, running release hash), three steps to start. A shipped feature is added to that list in the same change. The section rhythm was planned with the owner's reference (a hosting company's home page); its art, text,
   fonts, logos and code are not used (R-UX-4).
 - Each place for the vault shows its status: "By invitation", "Available" or "Planned". "This device" (later a synced folder) stays "Planned"
   until ADR 0027 §1–§3 is accepted and shipped.
@@ -88,6 +88,8 @@ screen (§3.4), never to the page.
   only (T-33), with the note that sign-in is not; that note goes when ADR 0029 ships.
 - Every claim must be true of the shipped code: no testimonials, customer logos or invented numbers. The page says that UrKey is
   an alpha for test data only; remove that at M2, not before.
+- The GitHub repository and its releases page are the only outside links; they are plain links, so nothing loads from GitHub. The page says
+  "public source", not "open source", until the owner chooses a license, and lists no download until one is published.
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
   Marketing content shares the vault's origin, so nothing may be added here that the vault itself could not have.
 - Motion: the headline changes four times and stops within 5 s; none with reduced motion.

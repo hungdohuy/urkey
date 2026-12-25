@@ -146,6 +146,19 @@
 .all h3 { padding-bottom: 12px; border-bottom: 2px solid var(--accent); font-size: 18px; }
 .all li { padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 15.5px; }
 
+.sourceLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 28px; }
+.page .repoButton { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.page .repoButton:hover { background: var(--accent-hover); }
+.page .repoLink { display: inline-flex; align-items: center; min-height: 48px; color: var(--text-1); font-weight: 600; text-decoration: underline !important; text-underline-offset: 4px; }
+.release { min-width: 0; padding: 28px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); box-shadow: var(--shadow-1); }
+.release h3 { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -0.01em; }
+.release h3 svg { color: var(--accent); }
+.release dl { margin-top: 16px; }
+.release dl > div { padding: 12px 0; border-top: 1px solid var(--border); }
+.release dt { color: var(--text-2); font-size: 14px; }
+.release code { display: block; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.release .small { margin-top: 12px; }
+
 .startSection { padding: 0 24px 96px; }
 .startPanel { max-width: 1600px; margin: 0 auto; padding: 96px 40px; border: 1px solid var(--border); border-radius: 20px; background: radial-gradient(60% 90% at 0 0, var(--info-bg), transparent), radial-gradient(60% 90% at 100% 100%, var(--info-bg), transparent), var(--surface-0); text-align: center; }
 .startPanel > h2 { margin: 0 auto !important; }
