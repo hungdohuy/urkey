@@ -147,3 +147,11 @@ and new-password steps), **SSHPrompt** (the SSH signing prompt) and better **Gen
 (these replace the first sheet's two). `scripts/brand/illustrations.sh` cuts them (`illustrations.swift --missing`).
 Wired: Create, Recovery, SSHPrompt, Generate (the iPhone Generator tab). **Import** is not wired: the apps have no
 import-passwords screen yet (only the SSH key import), so the picture waits for that feature.
+
+### 5.2 Landing page art (2026-12-25)
+
+The four pictures of the landing page (`welcome`, `sync`, `kit`, `sshprompt`) are redrawn as vectors, because the sheets hold only about 300 px of each and
+the enlarged crops were soft on Retina screens, with holes in the kit and SSH pictures in dark mode. Same scenes and palette; sources in
+`docs/ux/assets/landing/*.svg`. The logo in them is still the owner's: it is cut from `brand-sheet.png` at its own size, not redrawn. In `kit` it sits in a round
+badge, like in the other pictures. `node scripts/brand/landing-art.mjs` renders them to `apps/web/src/landing/img/*.webp` at three times the size shown.
+The apps still use the crops of §5.

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1100">
+  <title>A terminal, a key and a signed approval</title>
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3eefd"/></linearGradient>
+    <linearGradient id="tint" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#d3e5fc"/><stop offset="1" stop-color="#a9ccf7"/></linearGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfebfc"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7db4fb" stop-opacity="0.42"/><stop offset="1" stop-color="#7db4fb" stop-opacity="0.16"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4b8fe8"/><stop offset="1" stop-color="#3a78d6"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa0ff"/><stop offset="1" stop-color="#2160e0"/></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#19bdf2"/><stop offset="1" stop-color="#1a7bff"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#1f62c9" flood-opacity="0.24"/></filter>
+  </defs>
+  <g fill="#7db4fb" opacity="0.24"><circle cx="160" cy="390" r="102"/><circle cx="195" cy="650" r="170"/><circle cx="420" cy="460" r="180"/><circle cx="570" cy="405" r="180"/><circle cx="760" cy="450" r="170"/><circle cx="905" cy="630" r="170"/><rect x="195" y="560" width="710" height="238"/></g>
+  <ellipse cx="548" cy="856" rx="430" ry="50" fill="#7db4fb" fill-opacity="0.26"/>
+  <g fill="none" stroke-linecap="round" stroke="#1a8cff" stroke-width="16"><path d="M748 208L770 242M837 184L831 236M914 216L890 246"/></g>
+  <g filter="url(#soft)"><rect x="175" y="362" width="718" height="454" rx="56" fill="url(#bar)"/></g>
+  <path d="M202 462H866V758a30 30 0 0 1-30 30H232a30 30 0 0 1-30-30Z" fill="url(#card)"/><path d="M202 462V418a32 32 0 0 1 32-32H834a32 32 0 0 1 32 32V462Z" fill="#7fb2f4"/>
+  <g fill="#fff"><circle cx="248" cy="424" r="17"/><circle cx="304" cy="424" r="17"/><circle cx="360" cy="424" r="17"/></g>
+  <path d="M267 523L305 557L267 591M347 595H408" fill="none" stroke="#3a78d6" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <g filter="url(#soft)"><rect x="630" y="291" width="409" height="274" rx="80" fill="url(#card)" stroke="#8dbcf6" stroke-width="10"/></g>
+  <path d="M697 440C688 474 722 486 744 456C772 418 812 390 806 370C798 348 764 376 746 440C738 474 744 470 760 448C780 420 792 422 782 446C774 468 796 460 812 440C830 418 846 424 842 442C840 458 862 460 880 450" fill="none" stroke="url(#blue)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M779 503H975" stroke="#8dbcf6" stroke-width="17" stroke-linecap="round"/>
+  <g transform="translate(893 447) rotate(-49)"><path d="M0 0L30-22V22Z" fill="#2160e0" stroke="#2160e0" stroke-width="4" stroke-linejoin="round"/><rect x="30" y="-22" width="78" height="44" fill="url(#cyan)"/><path d="M116-22H130a10 10 0 0 1 10 10V12a10 10 0 0 1-10 10H116Z" fill="#19bdf2"/></g>
+  <g filter="url(#soft)"><circle cx="628" cy="693" r="137" fill="#fff"/></g><circle cx="628" cy="693" r="113" fill="url(#blue)"/>
+  <g transform="translate(666 655) rotate(135) scale(0.74)" fill="#fff"><path d="M0-44a44 44 0 1 1 0 88a44 44 0 0 1 0-88zM0-16a16 16 0 1 0 0 32a16 16 0 0 0 0-32z" fill-rule="evenodd"/><path d="M36-14H176a10 10 0 0 1 10 10V18a6 6 0 0 1-6 6H164V38a5 5 0 0 1-5 5H146a5 5 0 0 1-5-5V24H128V32a5 5 0 0 1-5 5H112a5 5 0 0 1-5-5V24H36z"/></g>
+</svg>
