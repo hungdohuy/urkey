@@ -33,6 +33,7 @@ Accepted ADRs are binding; change one only with a new ADR that supersedes it.
 | [0026](0026-item-icons.md) | Item icons (one-button favicon fetch, stored in the item) | V1.1 | Proposed |
 | [0027](0027-vault-storage-options.md) | Vault storage options: UrKey server (admin-invited users with setup codes, no sign-up), synced folder, this device only; moving between them | V1.2 draft, T-17 | Proposed |
 | [0028](0028-ssh-preapproved-applications.md) | Pre-approved applications for the SSH agent (identified by code signature; amends 0023) | R-SSH-8 | Proposed |
+| [0029](0029-post-quantum-authentication.md) | Post-quantum sign-in and a 256-bit Secret Key | R-PQ-* (draft) | Proposed |
 
 D-10, D-11, D-12, D-14, D-15 and D-18 are recorded in the documents named in
 `docs/architecture/overview.md` §11 rather than as separate ADRs.

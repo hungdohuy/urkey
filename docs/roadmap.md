@@ -236,6 +236,12 @@ Requirements draft: `docs/requirements/v1.2.md`. Decision: ADR 0027 (proposed). 
   the Apple apps (bookmarks, file coordination, iCloud container with the team id, O-18).
 - **S4 — Moving a vault** (R-STO-15…17) and onboarding choice (R-STO-5).
 
+## Post-quantum sign-in (proposed, not approved)
+
+ADR 0029 and `docs/security/cryptographic-design-v2.md` (both drafts, 2026-12-25): hybrid Ed25519 + ML-DSA-65 signatures and a 256-bit
+Secret Key. Stages PQ-1…PQ-5 are in the draft §12. Proposed **before M2**, so the independent review covers the final design and no real data
+has to be moved.
+
 ## After V1.1 (candidates)
 Enrollment approval from an existing device (R-DEV-4), recovery delay (D-11), attachments and
 more item types, RSA signing (D-7), iOS SSH agent, browser extension.
