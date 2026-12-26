@@ -221,6 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (m)** — Installer for the Mac, served by the web app at `/install.sh` (owner request): `… | sh -s -- app` installs the Mac app, `… | sh` installs `urk`. `scripts/release/cli.sh` builds the `urk` download; the test runs in `dev.sh check`. `/agent-install.md` and a message to copy (README, each guide on the landing page) let an AI agent do the installation without seeing passwords, keys or codes. **For the owner:** the threat model (§10, T-3) now says that installing this way trusts the site once. `urk` installs once `urk-0.1.2-macos.tar.gz` is on the 0.1.2 release.
+- **2026-12-26 (l)** — Landing page (owner request): the Mac download moved to the first view, GitHub's mark on the repository link in the top bar, and the note "Not post-quantum yet: signing in" removed. The claim still names the vault only (a test checks it); `README.md` keeps the limit.
 - **2026-12-26 (k)** — Mac and iPhone apps: the welcome screen shows the version at the bottom, right on the Mac and centered on iPhone (owner request). Not in 0.1.2.
 - **2026-12-26 (j)** — Apple apps: the server comes from the build (`URKEY_API_ORIGIN`; the DMG takes it from `deploy.env`) and is not shown.
   "Use my own server" in the create, sign-in and recovery forms replaces it; the address is tidied and checked before anything is sent

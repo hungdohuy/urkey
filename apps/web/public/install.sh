@@ -1,0 +1,136 @@
+#!/bin/sh
+# Installs UrKey on a Mac. Every UrKey web app serves this file at /install.sh:
+#
+#   curl -fsSL https://YOUR_URKEY_SITE/install.sh | sh               the terminal command, urk
+#   curl -fsSL https://YOUR_URKEY_SITE/install.sh | sh -s -- app     the Mac app
+#   curl -fsSL https://YOUR_URKEY_SITE/install.sh | sh -s -- app urk both
+#
+# It downloads the files of one GitHub release and checks them against the checksums below. It asks for nothing, never uses
+# sudo, and writes only UrKey.app and urk. Settings (environment):
+#   URKEY_APP_DIR        folder for UrKey.app (default: /Applications, or ~/Applications if that is not writable)
+#   URKEY_INSTALL_DIR    folder for urk (default: ~/.local/bin)
+#   URKEY_DOWNLOAD_BASE  another place for the downloads, e.g. a mirror; the checksums stay the same
+#
+# The version and checksums are set with each release (docs/operations/release.md in the source code).
+VERSION=0.1.2
+URK_SHA256=d109c62fe30d725d6e086b173c48ed72d80238b6f130b714e1b4b7311ac6697e
+APP_SHA256=4a9aad614a973517ec211f7c559862d6b510b70f8f32d2db3f9a5af16c7766a3
+
+set -eu
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'UrKey: %s\n' "$*" >&2; exit 1; }
+
+cleanup() {
+  [ -z "${mounted:-}" ] || hdiutil detach -quiet "$tmp/dmg" || hdiutil detach -quiet -force "$tmp/dmg" || true
+  [ -z "${new:-}" ] || rm -rf "$new"
+  [ -z "${tmp:-}" ] || { rm -f "$tmp/urk" "$tmp"/*.tar.gz "$tmp"/*.dmg; rmdir "$tmp/dmg" "$tmp" 2>/dev/null || true; }
+}
+
+# fetch <file> <sha256>: into $tmp, or stop
+fetch() {
+  curl -fsSL --proto '=https,file' --proto-redir '=https' --tlsv1.2 -o "$tmp/$1" "$base/$1" || die "the download failed: $base/$1"
+  got=$(shasum -a 256 "$tmp/$1" | cut -d ' ' -f 1)
+  [ "$got" = "$2" ] || die "the checksum of $1 is wrong, so it was not installed. Expected $2, got $got"
+}
+
+bundle() { plutil -extract "$2" raw "$1/Contents/Info.plist" 2>/dev/null || true; }
+
+install_app() {
+  major=$(sw_vers -productVersion | cut -d . -f 1)
+  [ "$major" -ge 26 ] || die "the Mac app needs macOS 26 or newer"
+  dir="${URKEY_APP_DIR:-/Applications}"
+  [ -n "${URKEY_APP_DIR:-}" ] || [ -w "$dir" ] || dir="$HOME/Applications"
+  case "$dir" in /*) ;; *) die "URKEY_APP_DIR must be a full path" ;; esac
+  app="$dir/UrKey.app"
+  if [ -e "$app" ] || [ -L "$app" ]; then
+    # Replace UrKey only, never something else with its name.
+    [ ! -L "$app" ] && [ "$(bundle "$app" CFBundleIdentifier)" = dev.urkey.app ] || die "$app is not UrKey; move it away first"
+    ! pgrep -qf "^$app/Contents/MacOS/" || die "UrKey is open. Quit it (also from the menu bar) and run this again"
+  fi
+
+  say "Downloading UrKey $VERSION for Mac…"
+  fetch "UrKey-$VERSION.dmg" "$APP_SHA256"
+  mkdir "$tmp/dmg"
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/dmg" "$tmp/UrKey-$VERSION.dmg" </dev/null || die "the DMG does not open"
+  mounted=1
+  codesign --verify --deep --strict "$tmp/dmg/UrKey.app" 2>/dev/null || die "the app in the DMG is damaged"
+  [ "$(bundle "$tmp/dmg/UrKey.app" CFBundleShortVersionString)" = "$VERSION" ] || die "the DMG has another version"
+
+  mkdir -p "$dir" || die "cannot create $dir"
+  new="$dir/.UrKey-new-$$.app"
+  ditto "$tmp/dmg/UrKey.app" "$new" || die "cannot write to $dir"
+  if [ -e "$app" ]; then
+    # The vault is not in the app, so it stays.
+    rm -rf "$app" || die "macOS did not let this terminal replace $app. Move it to the Trash yourself and run this again"
+  fi
+  mv "$new" "$app"
+  new=
+  hdiutil detach -quiet "$tmp/dmg" && mounted=
+  say "Installed UrKey $VERSION: $app (checksum verified)."
+  say "This alpha is not notarized by Apple. If macOS blocks it: System Settings › Privacy & Security › Open Anyway."
+  say "Open it with:"
+  say "  open \"$app\""
+}
+
+install_urk() {
+  dir="${URKEY_INSTALL_DIR:-$HOME/.local/bin}"
+  case "$dir" in /*) ;; *) die "URKEY_INSTALL_DIR must be a full path" ;; esac
+  [ ! -d "$dir/urk" ] || die "$dir/urk is a folder; choose another place with URKEY_INSTALL_DIR"
+
+  say "Downloading urk $VERSION…"
+  fetch "urk-$VERSION-macos.tar.gz" "$URK_SHA256"
+  tar -xzf "$tmp/urk-$VERSION-macos.tar.gz" -C "$tmp" urk
+  [ "$("$tmp/urk" --version)" = "urk $VERSION" ] || die "the downloaded urk does not start on this Mac; it was not installed"
+
+  mkdir -p "$dir" || die "cannot create $dir"
+  new="$dir/.urk-new-$$"
+  cp "$tmp/urk" "$new" || die "cannot write to $dir"
+  chmod 755 "$new"
+  mv -f "$new" "$dir/urk" # in one step: an urk that is running is not disturbed
+  new=
+  say "Installed urk $VERSION: $dir/urk (checksum verified)."
+
+  found=$(command -v urk || true)
+  if [ -z "$found" ]; then
+    say ""
+    say "Your shell does not look in that folder yet. Add this line to ~/.zshrc and open a new terminal:"
+    say "  export PATH=\"$dir:\$PATH\""
+  elif [ "$found" != "$dir/urk" ]; then
+    say ""
+    say "Note: your shell finds another urk first: $found"
+  fi
+  if [ -f "$HOME/Library/LaunchAgents/dev.urkey.agent.plist" ]; then
+    say ""
+    say "If your SSH agent runs from this urk, restart it to use the new version:"
+    say "  launchctl kickstart -k gui/$(id -u)/dev.urkey.agent"
+  fi
+  say ""
+  say "Next:"
+  say "  urk init --server https://YOUR_SERVER        the address of its API"
+  say "  urk login --email you@example.com            if you have an account"
+  say "  urk account create --email you@example.com   if you have a setup code"
+}
+
+# Everything is in functions that the last line calls, so a download that stops halfway runs nothing.
+main() {
+  [ $# -gt 0 ] || set -- urk
+  for part; do
+    case "$part" in app | urk) ;; *) die "unknown part: $part. Use app, urk or both" ;; esac
+  done
+  # Elsewhere urk keeps its keys in a plain file, which is for development only.
+  [ "$(uname -s)" = Darwin ] || die "this installer is for macOS. On Linux urk is for development only: build it from source, see https://github.com/hungdohuy/urkey#command-line"
+  : "${HOME:?HOME is not set}"
+  base="${URKEY_DOWNLOAD_BASE:-https://github.com/hungdohuy/urkey/releases/download/v$VERSION}"
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/urkey-install.XXXXXX")
+  trap cleanup EXIT
+  trap 'exit 1' HUP INT TERM
+
+  for part; do
+    "install_$part"
+    say ""
+  done
+  say "UrKey is an alpha: use test data only."
+}
+
+main "$@"

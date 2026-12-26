@@ -50,6 +50,9 @@
 .pill:hover { background: rgb(7 11 34 / 0.6); border-color: rgb(238 243 255 / 0.6); }
 .pill svg { transition: transform var(--duration-normal) ease-out; }
 .pill:hover svg { transform: translateX(3px); }
+.page .download { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: #2cc5ff; color: #03122e; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.page .download:hover { background: #63d4ff; }
+.page .downloadNote { margin-top: 14px; color: var(--on-navy-2); font-size: 14px; }
 .quietLink { padding: 12px 0; font-size: 16px; text-decoration: underline !important; text-decoration-color: rgb(238 243 255 / 0.4) !important; text-underline-offset: 4px; }
 .quietLink:hover { text-decoration-color: currentColor !important; }
 
@@ -96,7 +99,6 @@
 .quantum li { display: grid; grid-template-rows: 160px auto auto; align-content: start; }
 .quantum h3 { margin-top: 20px; font-size: 22px; letter-spacing: -0.01em; }
 .quantum p { margin-top: 8px; font-size: 17px; }
-.section .notYet { max-width: none; margin-top: 56px; padding: 20px 24px; border: 1px dashed rgb(238 243 255 / 0.35); border-radius: 14px; font-size: 16px; }
 
 .blue { background: linear-gradient(135deg, #1756e6, #2338b8 45%, #0c1332); color: #fff; }
 .blue p { color: #e3eaff; }
@@ -144,8 +146,6 @@
 .all li { padding: 10px 0; border-top: 1px solid var(--border); color: var(--text-2); font-size: 15.5px; }
 
 .sourceLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 28px; }
-.page .repoButton { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
-.page .repoButton:hover { background: var(--accent-hover); }
 .page .repoLink { display: inline-flex; align-items: center; min-height: 48px; color: var(--text-1); font-weight: 600; text-decoration: underline !important; text-underline-offset: 4px; }
 .release { min-width: 0; padding: 28px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); box-shadow: var(--shadow-1); }
 .release h3 { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -0.01em; }
@@ -230,7 +230,6 @@
   .quantum { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .quantum li { grid-template-rows: auto; }
   .quantum { margin-top: 32px !important; }
-  .section .notYet { margin-top: 32px; padding: 16px; }
   .facts { gap: 10px; }
   .facts > div { padding: 18px 16px; }
   .facts dt > :first-child { margin-bottom: 8px; }

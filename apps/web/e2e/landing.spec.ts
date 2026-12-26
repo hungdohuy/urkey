@@ -1,10 +1,19 @@
 /** The landing page as served in production (ux/screens.md §3.1, §8): accessible, no overflow, nothing from other origins. */
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("a missing file is a 404, never the page", async ({ request }) => {
   for (const path of ["/assets/missing.js", "/assets/missing.css", "/missing"]) expect((await request.get(path)).status(), path).toBe(404);
   expect((await request.get("/")).status()).toBe(200);
+});
+
+test("the installer and the page for AI agents are served as they are in the source", async ({ request }) => {
+  for (const file of ["install.sh", "agent-install.md"]) {
+    const got = await request.get(`/${file}`);
+    expect(got.status(), file).toBe(200);
+    expect(await got.text(), file).toBe(readFileSync(`public/${file}`, "utf8"));
+  }
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

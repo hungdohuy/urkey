@@ -85,16 +85,20 @@ screen (§3.4), never to the page.
 - Each place for the vault shows its status: "By invitation" or "Available". "This device" is available in the Mac app only and says so; the synced
   folder is described as planned until ADR 0027 §3 is accepted and shipped.
 - Under the four places, "Set it up, step by step" (owner request 2026-12-26, `landing/guides.tsx`): one tab per place with numbered steps, commands to
-  copy, what you need, limits and a link to the full guide. Commands and button names must match `README.md`, `docs/operations/` and the apps.
+  copy, what you need, limits and a link to the full guide. Each guide starts with "Let your AI agent do it" (owner request 2026-12-26): a message to copy that points to
+  `/agent-install.md` on the same site, which keeps passwords, keys and codes away from the agent. The one-line installer (`/install.sh`, also from the same site, never a raw GitHub address)
+  installs the Mac app and, in guides with a server, `urk`. Commands and button names must match `README.md`, `docs/operations/` and the apps.
 - **On a phone** (owner request 2026-12-26, `landing/PhoneLanding.tsx`; up to 639 px wide, or a touch screen up to 480 px high) the page has its own layout, about five screens
   long instead of 22. The words are the same (`landing/content.tsx`), so a claim or limit is never on one layout only. The first screen has all actions and the alpha note.
-  Cards swipe sideways with the next one showing at the edge; details (what the server knows, how the key is made, post-quantum limits, every feature, the steps for each place, the release)
+  Cards swipe sideways with the next one showing at the edge; details (what the server knows, how the key is made, why recorded data stays shut, every feature, the steps for each place, the release)
   open in a bottom sheet that closes with its button, a tap outside, a pull down, Escape or the phone's Back. After the first scroll a bar at the bottom shows Privacy, Features, Hosting, the
-  pause button and "Sign in". "Not post-quantum yet: signing in" stays on the page itself, not only in the sheet. Sheets use the browser's own `<dialog>`: no inline styles (CSP).
+  pause button and "Sign in". Sheets use the browser's own `<dialog>`: no inline styles (CSP).
 - "Zero knowledge" always comes with the list of metadata the server can see (threat model §7). "Post-quantum safe" is said of the vault encryption
-  only (T-33), with the note that sign-in is not; that note goes when ADR 0029 ships.
+  only (T-33), never of UrKey as a whole or of signing in, until ADR 0029 ships. The note that sign-in is not post-quantum was removed from the page
+  (owner request 2026-12-26); `README.md` and the threat model still say it.
 - Every claim must be true of the shipped code: no testimonials, customer logos or invented numbers. The page says that UrKey is
   an alpha for test data only; remove that at M2, not before.
+- The Mac download is in the first view, on both layouts (owner request 2026-12-26). Links to the repository in the top bar carry GitHub's own mark, drawn inline.
 - The GitHub repository (header, source section, footer), the current release with its Mac download, its license and the three setup guides in `docs/operations/` are the only outside links; they are plain links, so nothing loads from GitHub. The page says
   UrKey is open source under the MIT license (`LICENSE`, owner decision 2026-12-25), and shows the version, size and SHA-256 of the published Mac download (`landing/download.json`; a test keeps its version equal to the web app's).
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
@@ -103,7 +107,7 @@ screen (§3.4), never to the page.
 - **Pictures before words** (owner request 2026-12-26): each section leads with a diagram or picture (`scenes.tsx`), with one or two short sentences beside it. Diagrams:
   an item's way from the Mac through the server to the iPhone; recorded data and the quantum computer; copying from the vault; the generator; scanning a QR code and
   the 30-second countdown; one vault between the apps; a small map for each place; the SSH question; how the key is made (crypto §4.1). The limits stay in words:
-  what the server can see, what is not post-quantum, codes and passwords behind one lock, the alpha note. The feature list opens area by area.
+  what the server can see, codes and passwords behind one lock, the alpha note. The feature list opens area by area.
 - Motion: the headline changes four times and stops within 5 s. A diagram moves only while it is on screen, and one button (bottom left; in the bar on a phone) pauses all of them (WCAG 2.2.2).
   With reduced motion nothing moves and each diagram shows its finished state. Plain CSS, no library. Each diagram has a text description. Sample data only.
 

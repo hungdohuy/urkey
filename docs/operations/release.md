@@ -1,4 +1,4 @@
-# Mac download (GitHub release)
+# Mac downloads (GitHub release)
 
 The DMG on the [releases page](https://github.com/hungdohuy/urkey/releases) is an alpha for **test data only** (M2).
 
@@ -25,11 +25,29 @@ After an update macOS may ask for your Mac password so that the new version can 
 
 The checksum shows that the file is the one published here. It does not replace notarization or a review.
 
+## The installer
+`apps/web/public/install.sh` is served by every UrKey web app at `/install.sh` (owner decision 2026-12-26), and is part of its release hash:
+- `curl -fsSL https://<app host>/install.sh | sh -s -- app` puts the Mac app into Applications. It stops if UrKey is open, and replaces only UrKey.
+- `curl -fsSL https://<app host>/install.sh | sh` puts `urk` into `~/.local/bin`; `sh -s -- app urk` does both.
+
+It has the version and both checksums inside, so a file changed on the releases page alone is refused. It uses no `sudo` and never edits a shell profile.
+Two things to know:
+- Whoever runs the site can change the script, so installing this way trusts the site once, as the web app does each time (T-3).
+- A file from `curl` has no quarantine mark, so macOS usually opens the app without its "not notarized" warning. The checksum is then the only check.
+
+`scripts/release/cli.sh` builds the `urk` download from the release's tag: Apple silicon and
+Intel, ad-hoc signed, hardened runtime, with the licenses. `tests/integration/install_sh.sh` tests the installer. There is no Linux download: `urk` keeps
+its secrets in a plain file there (development only). After an update macOS may ask for the login password, as for the app.
+
+[`agent-install.md`](../../apps/web/public/agent-install.md), served at `/agent-install.md`, is what an AI agent follows when a person asks it to install UrKey. Keep it in step with the README and the website.
+
 ## Publish a version (owner, or at the owner's request)
 1. Raise the version in the three places named in `alpha.md`, run the checks there, commit.
 2. `scripts/apple.sh dmg` writes `target/release-mac/UrKey-<version>.dmg` and `SHA256SUMS`.
 3. Open the DMG and the app once.
 4. Tag **the commit the DMG was built from** as `v<version>`, push the tag, and create the release with both files:
    `gh release create v<version> --verify-tag --prerelease --title "UrKey <version> (alpha)" --notes-file <file> <dmg> SHA256SUMS`.
-5. Put the version, size and checksum into `apps/web/src/landing/download.json`. A test fails while its version differs from the web app's.
-6. Deploy the web app after the release is public, so its download link works.
+5. `scripts/release/cli.sh` builds `urk` from that tag and writes its version and checksum into `apps/web/public/install.sh`. Put the checksum of the DMG there too (`APP_SHA256`). Add the file to the release:
+   `gh release upload v<version> target/release-cli/urk-<version>-macos.tar.gz`. Push and deploy only after that.
+6. Put the version, size and checksum into `apps/web/src/landing/download.json`. A test fails while its version differs from the web app's.
+7. Deploy the web app after the release is public, so its download link works.

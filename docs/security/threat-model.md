@@ -211,7 +211,8 @@ These must always hold; each has (or will have) a test.
 
 ## 10. Residual risks for the owner to accept
 
-1. **T-3** — the web app is only as trustworthy as its delivery path.
+1. **T-3** — the web app is only as trustworthy as its delivery path. The same holds once for a Mac app or `urk` installed with
+   the site's `/install.sh`: whoever controls the site controls that script.
 2. **T-12** — anyone holding the Recovery Key can take over the vault.
 3. **T-9** — the server can hide recent changes from a device that never saw them.
 4. **T-14** — data already on a revoked device stays exposed.

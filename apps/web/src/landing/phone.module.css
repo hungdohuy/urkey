@@ -15,7 +15,10 @@
 .actions button { min-height: 52px; padding: 0 16px; border: 0; border-radius: 14px; font: 600 17px/1.2 var(--font-ui); cursor: pointer; }
 .main { background: #2cc5ff; color: #03122e; }
 .second { background: rgb(238 243 255 / 0.14); color: var(--on-navy); }
-.actions .third { min-height: 44px; background: none; color: var(--on-navy); font-size: 16px; }
+.top { display: flex; align-items: center; justify-content: space-between; }
+.top a { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -10px -6px 0; }
+.more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+.actions .third { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; background: none; color: var(--on-navy); font: 600 16px/1.2 var(--font-ui); white-space: nowrap; }
 .actions button:active, .rows button:active, .bar button:active { opacity: 0.7; }
 .phone .alpha { margin-top: 12px; color: var(--on-navy-2); font-size: 14px; text-align: center; text-wrap: balance; }
 

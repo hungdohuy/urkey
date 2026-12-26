@@ -3,10 +3,11 @@
  * Plain React and CSS from our own origin: no third-party request, no tracking (R-SEC-11, CSP).
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
-import { ArrowRight, Check, ChevronDown, CloudOff, Code, Download, Fingerprint, Menu, PanelTop, Pause, Play, QrCode, RefreshCw, Search, ShieldCheck, SquareTerminal, Star, Tag, TextCursorInput, Waypoints, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CloudOff, Download, Fingerprint, Menu, PanelTop, Pause, Play, QrCode, RefreshCw, Search, ShieldCheck, SquareTerminal, Star, Tag, TextCursorInput, Waypoints, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark, Button, Wordmark } from "../ui/kit";
-import { ALL, DMG, FACTS, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props, type StartMode } from "./content";
+import { ALL, DMG, FACTS, GitHubMark, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props, type StartMode } from "./content";
+import download from "./download.json";
 import { Guides } from "./guides";
 import welcomeArt from "./img/welcome.webp";
 import s from "./landing.module.css";
@@ -46,7 +47,7 @@ function Header({ onStart }: Pick<Props, "onStart">) {
       </nav>
       <div className={s.headerActions}>
         <a className={s.github} href={REPO} rel="noopener noreferrer">
-          <Code size={18} aria-hidden="true" /> <span>GitHub</span>
+          <GitHubMark /> <span>GitHub</span>
         </a>
         <button type="button" className={s.signIn} onClick={() => onStart("signin")}>
           Sign in
@@ -112,9 +113,6 @@ function Source() {
           <h2 id="source-title">Read the code, check the release</h2>
           <p>UrKey is open source under the MIT license: the apps, the server, the encryption and the threat model.</p>
           <div className={s.sourceLinks}>
-            <a className={s.repoButton} href={DMG} rel="noopener noreferrer">
-              <Download size={18} aria-hidden="true" /> Download for Mac
-            </a>
             <a className={s.repoLink} href={REPO} rel="noopener noreferrer">
               View on GitHub
             </a>
@@ -172,6 +170,9 @@ function WideLanding({ creation, onStart }: Props) {
               </h1>
               <p className={s.heroLead}>UrKey is a <strong>zero-knowledge</strong> password manager. Your vault is encrypted on this device with <strong>post-quantum safe</strong> encryption.</p>
               <div className={s.heroLinks}>
+                <a className={s.download} href={DMG} rel="noopener noreferrer">
+                  <Download size={18} aria-hidden="true" /> Download for Mac
+                </a>
                 <a className={s.pill} href="#all">
                   See every feature <ArrowRight size={16} aria-hidden="true" />
                 </a>
@@ -179,6 +180,9 @@ function WideLanding({ creation, onStart }: Props) {
                   How it stays private
                 </a>
               </div>
+              <p className={s.downloadNote}>
+                Version {download.version} for macOS 26 or newer, {download.megabytes} MB
+              </p>
             </div>
             <StartPanel creation={creation} onStart={onStart} />
           </div>
@@ -207,7 +211,7 @@ function WideLanding({ creation, onStart }: Props) {
                 </div>
               ))}
             </div>
-            <p className={s.small}>In a browser, the app itself comes from a server, so you also trust whoever runs that one. The Mac, iPhone and terminal apps don&apos;t load their code that way.</p>
+            <p className={s.small}>In a browser, the app itself comes from a server, so you also trust whoever runs that one. The Mac, iPhone and terminal apps load no code from it once they are installed.</p>
           </div>
         </section>
 
@@ -226,9 +230,6 @@ function WideLanding({ creation, onStart }: Props) {
                 </li>
               ))}
             </ul>
-            <p className={s.notYet}>
-              <strong>Not post-quantum yet: signing in.</strong> A future quantum computer could imitate you to the server, but that wouldn&apos;t decrypt your vault. A post-quantum sign-in is designed and not built yet. SSH keys depend on the servers you connect to.
-            </p>
           </div>
         </section>
 

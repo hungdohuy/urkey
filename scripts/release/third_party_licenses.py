@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""License texts of every Rust crate linked into the Mac app, for the DMG.
+"""License texts of every Rust crate linked into the Mac app (apple-ffi) or urk (urkey-cli), for the downloads.
 
-usage: third_party_licenses.py <repo root> <output file>
+usage: third_party_licenses.py <repo root> <output file> [crate, default apple-ffi]
 """
 import json
 import pathlib
@@ -9,10 +9,11 @@ import subprocess
 import sys
 
 root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+crate = sys.argv[3] if len(sys.argv) > 3 else "apple-ffi"
 meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"], cwd=root))
 packages = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-todo = [i for i, p in packages.items() if p["name"] == "apple-ffi"]
+todo = [i for i, p in packages.items() if p["name"] == crate]
 seen = set()
 while todo:
     i = todo.pop()

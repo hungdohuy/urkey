@@ -69,11 +69,21 @@ You choose where the vault lives:
 
 ## Installation
 
-The Mac app has a [ready-made download](#mac-app). Everything else is built from source, so first get the code:
+The [Mac app](#mac-app) and the [terminal command](#command-line) have ready-made downloads. The rest is built from source, so
+first get the code:
 
 ```bash
 git clone https://github.com/hungdohuy/urkey.git
 cd urkey
+```
+
+### With an AI agent
+
+Paste this into your coding agent. It does the steps below and leaves passwords, keys and codes to you
+([what it will do](apps/web/public/agent-install.md)):
+
+```text
+Install UrKey for me. First read https://github.com/hungdohuy/urkey/blob/main/apps/web/public/agent-install.md and keep to its rules. Ask me which part I want: the terminal command, the Mac app, or my own server with Docker or Cloudflare. Never ask me for a password, key or setup code: tell me when to type them myself.
 ```
 
 ### Server and web app with Docker
@@ -105,14 +115,23 @@ API, the database and the web app to your account. Follow the [Cloudflare guide]
 
 ### Mac app
 
-You need macOS 26 or newer. Download `UrKey-0.1.2.dmg` and `SHA256SUMS` from the
+You need macOS 26 or newer. In the folder with the code, this downloads UrKey, checks it and puts it into Applications:
+
+```bash
+sh apps/web/public/install.sh app
+```
+
+Every UrKey web app serves the same script, so without the code use its address, for example the one from Docker:
+`curl -fsSL http://localhost:8080/install.sh | sh -s -- app`. Run it again to update; your vault stays.
+
+**By hand:** download `UrKey-0.1.2.dmg` and `SHA256SUMS` from the
 [0.1.2 release](https://github.com/hungdohuy/urkey/releases/tag/v0.1.2) into the same folder, and check the file there:
 
 ```bash
 shasum -a 256 -c SHA256SUMS
 ```
 
-Open the DMG and drag UrKey to Applications. This alpha is not notarized by Apple, so macOS blocks it the first time you open it.
+Open the DMG and drag UrKey to Applications. This alpha is not notarized by Apple, so macOS can block it the first time you open it.
 If the checksum matched, go to System Settings › Privacy & Security and choose **Open Anyway**.
 
 To use it without a server, choose **No server? Keep it on this Mac only** on the first screen. That Mac then has the only copy
@@ -138,10 +157,16 @@ paid Apple Developer Program.
 
 ### Command line
 
-You need [Rust](https://rustup.rs). `urk` works with a server, not with a vault kept on one Mac only.
+On a Mac, the [same script](apps/web/public/install.sh) installs `urk` into `~/.local/bin`, for Apple silicon or Intel. It checks a checksum and needs no `sudo`:
 
 ```bash
-cargo install --path crates/cli --locked
+sh apps/web/public/install.sh
+```
+
+Or from a web app: `curl -fsSL http://localhost:8080/install.sh | sh`. Run it again to update.
+`urk` works with a server, not with a vault kept on one Mac only:
+
+```bash
 urk init --server http://localhost:8787
 urk login --email you@example.com
 ```
@@ -154,6 +179,9 @@ urk item copy "Example"       # copy a password; cleared after 30 s
 urk agent install             # macOS: run the SSH agent and show the SSH settings
 urk unlock                    # load your SSH keys into the agent
 ```
+
+**From source**, with [Rust](https://rustup.rs): `cargo install --path crates/cli --locked`. On Linux this is for development only: `urk`
+keeps its keys in a plain file there.
 
 ## Security
 

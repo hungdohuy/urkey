@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -37,7 +38,7 @@ describe("landing page (screens.md §3.1)", () => {
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
     expect(links.length).toBeGreaterThan(10);
     const outside = links.filter((h) => !h.startsWith("#"));
-    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", `https://github.com/hungdohuy/urkey/releases/tag/v${download.version}`, `https://github.com/hungdohuy/urkey/releases/download/v${download.version}/${download.file}`, "https://github.com/hungdohuy/urkey/blob/main/LICENSE", ...["deploy", "selfhost", "release"].map((d) => `https://github.com/hungdohuy/urkey/blob/main/docs/operations/${d}.md`)]));
+    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", `https://github.com/hungdohuy/urkey/releases/tag/v${download.version}`, `https://github.com/hungdohuy/urkey/releases/download/v${download.version}/${download.file}`, "https://github.com/hungdohuy/urkey/blob/main/LICENSE", ...["docs/operations/deploy", "docs/operations/selfhost", "docs/operations/release", "apps/web/public/agent-install"].map((d) => `https://github.com/hungdohuy/urkey/blob/main/${d}.md`)]));
     expect(within(screen.getByRole("banner")).getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/hungdohuy/urkey");
     for (const href of links.filter((h) => h.startsWith("#"))) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
@@ -66,7 +67,25 @@ describe("landing page (screens.md §3.1)", () => {
     expect(download.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(screen.getByText(`${download.version}, alpha`)).toBeInTheDocument();
     expect(screen.getAllByText(download.sha256)).toHaveLength(2); // the release card and the Mac guide
-    expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", expect.stringContaining(`/v${download.version}/${download.file}`));
+    const link = screen.getByRole("link", { name: "Download for Mac" });
+    expect(link.closest("div:has(h1)")).not.toBeNull(); // in the first view
+    expect(link).toHaveAttribute("href", expect.stringContaining(`/v${download.version}/${download.file}`));
+  });
+
+  it("offers the installer from its own address, for the same release, and a message for an AI agent that keeps secrets out of it", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const installer = readFileSync("public/install.sh", "utf8");
+    expect(installer).toContain(`\nVERSION=${download.version}\n`);
+    expect(installer).toContain(`\nAPP_SHA256=${download.sha256}\n`);
+    expect(installer).toMatch(/\nURK_SHA256=[0-9a-f]{64}\n/);
+    const line = `curl -fsSL ${window.location.origin}/install.sh | sh`;
+    for (const tab of ["Hosted by UrKey", "Cloudflare", "Docker", "This Mac only"]) {
+      fireEvent.click(screen.getByRole("tab", { name: tab }));
+      const guide = within(screen.getByRole("tabpanel"));
+      expect(guide.getByRole("group", { name: "For your AI agent" })).toHaveTextContent(/agent-install\.md .*Never ask me for a password, key or setup code/);
+      expect(guide.queryAllByText(line)).toHaveLength(tab === "This Mac only" ? 0 : 1); // urk needs a server
+      expect(guide.queryAllByText(`${line} -s -- app`)).toHaveLength(tab === "Cloudflare" ? 0 : 1);
+    }
   });
 
   it("presents one-time codes as a feature of their own", () => {
@@ -85,12 +104,15 @@ describe("landing page (screens.md §3.1)", () => {
     expect(device.getByText(/only copy.*Dropbox is planned/)).toBeInTheDocument();
   });
 
-  it("claims zero knowledge and post-quantum safety for the vault only, and says what is not covered", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+  it("claims zero knowledge and post-quantum safety for the vault only, never for signing in", () => {
+    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
     expect(screen.getByRole("heading", { level: 2, name: /zero knowledge/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "The server can see" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: /harvest now, decrypt later/i })).toBeInTheDocument();
-    expect(screen.getByText(/Not post-quantum yet: signing in/)).toBeInTheDocument(); // drop only when ADR 0029 ships
+    // Signing in is not post-quantum until ADR 0029 ships, so every such claim must name the vault or its encryption.
+    const claims = [...container.querySelectorAll("p, li, h2, h3")].filter((el) => /post-quantum/i.test(el.textContent) && el.querySelector("p, li") === null);
+    expect(claims.length).toBeGreaterThan(0);
+    for (const el of claims) expect(el.textContent).toMatch(/vault/i);
   });
 
   it("describes every animated diagram, and one button pauses and restarts all motion", () => {

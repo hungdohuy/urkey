@@ -5,7 +5,7 @@
 import { ArrowRight, ChevronRight, Cloud, Eye, KeyRound, LayoutGrid, LockKeyhole, Pause, Play, ShieldCheck, Smartphone, Sparkles, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
-import { ALL, DMG, FACTS, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props } from "./content";
+import { ALL, DMG, FACTS, GitHubMark, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props } from "./content";
 import { GuideSheet, guideTitle } from "./guides";
 import s from "./landing.module.css";
 import p from "./phone.module.css";
@@ -293,7 +293,7 @@ function SheetContent({ id, onSetup }: { id: SheetId; onSetup: () => void }) {
             </ul>
           </section>
         ))}
-        <p>In a browser, the app itself comes from a server, so you also trust whoever runs that one. The Mac, iPhone and terminal apps don&apos;t load their code that way.</p>
+        <p>In a browser, the app itself comes from a server, so you also trust whoever runs that one. The Mac, iPhone and terminal apps load no code from it once they are installed.</p>
       </>
     );
   if (id === "quantum")
@@ -305,10 +305,6 @@ function SheetContent({ id, onSetup }: { id: SheetId; onSetup: () => void }) {
             <p>{text}</p>
           </section>
         ))}
-        <section>
-          <h3>Not post-quantum yet: signing in</h3>
-          <p>A future quantum computer could imitate you to the server, but that wouldn&apos;t decrypt your vault. A post-quantum sign-in is designed and not built yet. SSH keys depend on the servers you connect to.</p>
-        </section>
       </>
     );
   if (id === "recipe")
@@ -347,7 +343,6 @@ function SheetContent({ id, onSetup }: { id: SheetId; onSetup: () => void }) {
           <a href={REPO} rel="noopener noreferrer">View on GitHub</a>
           <a href={RELEASE} rel="noopener noreferrer">Release notes</a>
           <a href={`${REPO}/blob/main/LICENSE`} rel="noopener noreferrer">License</a>
-          <a href={DMG} rel="noopener noreferrer">Download for Mac</a>
         </p>
         <ReleaseCard />
       </>
@@ -374,9 +369,14 @@ export function PhoneLanding({ creation, onStart }: Props) {
       <main>
         <section className={`${s.hero} ${p.hero}`} data-place="top" aria-labelledby="hero-title">
           <Ribbons />
-          <span className={s.brand}>
-            <BrandMark size={32} /> <Wordmark />
-          </span>
+          <div className={p.top}>
+            <span className={s.brand}>
+              <BrandMark size={32} /> <Wordmark />
+            </span>
+            <a href={REPO} rel="noopener noreferrer" aria-label="UrKey on GitHub">
+              <GitHubMark size={24} />
+            </a>
+          </div>
           <h1 id="hero-title" className={s.h1}>
             Only you can open <Phrase />
           </h1>
@@ -397,9 +397,14 @@ export function PhoneLanding({ creation, onStart }: Props) {
                 First time? Use a setup code
               </button>
             )}
-            <button type="button" className={p.third} onClick={() => onStart("recover")}>
-              Use a Recovery Key
-            </button>
+            <div className={p.more}>
+              <button type="button" className={p.third} onClick={() => onStart("recover")}>
+                Use a Recovery Key
+              </button>
+              <a className={p.third} href={DMG} rel="noopener noreferrer">
+                Download for Mac
+              </a>
+            </div>
           </div>
           <p className={p.alpha}>UrKey is an alpha, and its independent security review is still to come. Use test data only for now.</p>
         </section>
@@ -417,7 +422,7 @@ export function PhoneLanding({ creation, onStart }: Props) {
           <h2 id="quantum-title">Harvest now, decrypt later? Not your vault</h2>
           <Deck label="Harvest now, decrypt later" items={[0, 1, 2].map((i) => ({ key: String(i), card: <HarvestFrame at={i} /> }))} />
           <ul className={p.rows}>
-            <Row Icon={LockKeyhole} title="Why recorded data stays shut" text="Not post-quantum yet: signing in" onClick={() => show("quantum")} />
+            <Row Icon={LockKeyhole} title="Why recorded data stays shut" text="256-bit keys and no key exchange to break" onClick={() => show("quantum")} />
           </ul>
         </section>
 

@@ -211,6 +211,8 @@ cmd_test() {
   step "Rust: fmt, clippy, tests, crypto vectors"
   (cd "$ROOT" && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings \
     && cargo test --workspace -q && cargo test -p crypto-core --features test-vectors -q) || die "Rust checks failed"
+  step "installer for the Mac (install.sh)"
+  "$ROOT/tests/integration/install_sh.sh" || die "install.sh failed"
   step "Web + Worker: lint, typecheck, unit tests"
   (cd "$ROOT" && pnpm -r lint && pnpm -r typecheck && pnpm -r test) || die "web/worker checks failed"
   ok "fast checks passed"

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import download from "./download.json";
-import { ALL, HOMES, KNOWS, SAFETY } from "./content";
+import { ALL, HOMES, KNOWS, QUANTUM, REPO, SAFETY } from "./content";
 import { Landing } from "./Landing";
 
 /** jsdom has neither media queries nor modal dialogs; the browser behaviour is covered by e2e/landing.spec.ts. */
@@ -41,13 +41,11 @@ describe("landing page on a phone (screens.md §3.1)", () => {
     };
     await open(/^What the server knows/, (x) => KNOWS.forEach(([, title, lines]) => [title, ...lines.map(([, l]) => l)].forEach((t) => expect(x.getByText(t)).toBeInTheDocument())));
     await open(/^Everything in UrKey today/, (x) => ALL.forEach(([, area, lines]) => [area, ...lines].forEach((t) => expect(x.getByText(t)).toBeInTheDocument())));
-    expect(screen.getByText("Not post-quantum yet: signing in")).toBeInTheDocument(); // on the page itself, and drop only when ADR 0029 ships
-    await open(/^Why recorded data stays shut/, (x) => expect(x.getByText(/could imitate you to the server/)).toBeInTheDocument());
+    await open(/^Why recorded data stays shut/, (x) => QUANTUM.forEach(([, title]) => expect(x.getByRole("heading", { level: 3, name: title })).toBeInTheDocument()));
     await open(/^How your key is made/, (x) => expect(x.getByRole("img", { name: /Argon2id/ })).toBeInTheDocument());
-    await open(/^Read the code/, (x) => {
-      expect(x.getByText(download.sha256)).toBeInTheDocument();
-      expect(x.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", expect.stringContaining(download.file));
-    });
+    await open(/^Read the code/, (x) => expect(x.getByText(download.sha256)).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", expect.stringContaining(download.file));
+    expect(screen.getByRole("link", { name: "UrKey on GitHub" })).toHaveAttribute("href", REPO);
     await open(/^Docker/, (x) => expect(x.getByText("docker compose up -d --build")).toBeInTheDocument());
     await open(/^This device/, (x) => expect(x.getByText(/This Mac has the only copy/)).toBeInTheDocument());
     for (const { name } of HOMES) expect(screen.getByRole("button", { name: new RegExp(`^${name}`) })).toBeInTheDocument();

@@ -11,6 +11,17 @@
 .main h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
 .guides :is(.main, .side) :is(h3, h5) { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
 
+/* The message for an AI agent, above the steps. */
+.agent { margin-top: 20px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-1); }
+.agent :is(h3, h5) { display: flex; align-items: center; gap: 10px; }
+.agent svg { color: var(--accent); }
+.agent .command svg { color: inherit; }
+.guides .agent p { margin-top: 4px; font-size: 16px; line-height: 1.55; }
+.guides .agent a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose .line::before { content: none; }
+.guides .or { margin-top: 28px; color: var(--text-2); font-size: 16px; }
+
 /* Numbered steps on one line that runs from the first to the last. */
 .guides .steps { counter-reset: guide; margin-top: 24px; }
 .steps > li { counter-increment: guide; position: relative; padding: 0 0 28px 52px; }
@@ -45,10 +56,12 @@
 /* A phone shows one guide in a sheet (PhoneLanding.tsx). */
 .guides.inSheet { margin: 0; }
 .inSheet .main, .inSheet .side { padding: 0; }
-.guides.inSheet .steps { margin-top: 8px; }
+.guides.inSheet .steps { margin-top: 16px; }
 .inSheet .steps > li { padding: 0 0 22px 44px; }
 .inSheet .steps > li:not(:last-child)::after { display: none; }
 .inSheet .command { margin-left: -44px; }
+.inSheet .agent { margin-top: 8px; padding: 16px; }
+.inSheet .agent .command { margin-left: 0; }
 .inSheet .side { margin-top: 24px; background: none; }
 .inSheet .side > :first-child { display: none; }
 @media (prefers-reduced-motion: reduce) { .tabs button { transition: none; } }
