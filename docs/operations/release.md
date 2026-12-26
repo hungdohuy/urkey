@@ -13,6 +13,10 @@ The DMG on the [releases page](https://github.com/hungdohuy/urkey/releases) is a
 - **Server:** the build takes `URKEY_API_ORIGIN` from the environment or the git-ignored `deploy.env` and stops without it, so the address
   is in the app but not in the repository. The forms don't name it; "Use my own server" replaces it (up to 0.1.1: `http://localhost:8787`,
   with a "Server" field under "Advanced").
+- Its window has a background, large icons and an arrow from UrKey to Applications. `scripts/release/dmg.sh` packs it: `dmg/window.py`
+  writes the window's settings (no Finder window opens, no package is downloaded) and `dmg/background.svg` is the picture. After a
+  change to the picture run `node scripts/brand/dmg-background.mjs`; the icon positions are in both files.
+- The licenses are inside the app: Show Package Contents › Contents › Resources.
 - Limits: no Touch ID unlock.
 
 ## Install
@@ -44,7 +48,7 @@ its secrets in a plain file there (development only). After an update macOS may 
 ## Publish a version (owner, or at the owner's request)
 1. Raise the version in the three places named in `alpha.md`, run the checks there, commit.
 2. `scripts/apple.sh dmg` writes `target/release-mac/UrKey-<version>.dmg` and `SHA256SUMS`.
-3. Open the DMG and the app once.
+3. Open the DMG, look at its window in light and dark mode, and open the app once.
 4. Tag **the commit the DMG was built from** as `v<version>`, push the tag, and create the release with both files:
    `gh release create v<version> --verify-tag --prerelease --title "UrKey <version> (alpha)" --notes-file <file> <dmg> SHA256SUMS`.
 5. `scripts/release/cli.sh` builds `urk` from that tag and writes its version and checksum into `apps/web/public/install.sh`. Put the checksum of the DMG there too (`APP_SHA256`). Add the file to the release:

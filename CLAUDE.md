@@ -174,6 +174,7 @@ scripts/apple.sh uitest            # app-hosted + UI tests (~10 min; unlocked sc
 scripts/apple.sh ios [--debug]    # build the iOS app + AutoFill extension for a simulator and run the app-hosted tests there
 scripts/apple.sh uitest --ios      # the 3 iOS UI tests on an iPhone simulator (~2.5 min), against a local Worker; no screenshots
 scripts/apple.sh shots [mac|ios|all]  # light+dark UI screenshots in target/ui-shots/{mac,ios}/: macOS offscreen render of our own views, iOS simulator screen; test data only (see UI verification)
+node scripts/brand/dmg-background.mjs # scripts/release/dmg/background.svg -> the background of the DMG window (docs/operations/release.md)
 node scripts/brand/vector-art.mjs     # docs/ux/assets/vector/*.svg -> app Illustration* sets + landing page WebP (brand.md §5.2)
 
 # Cloudflare deployment (owner only; settings in the git-ignored deploy.env, docs/operations/deploy.md)

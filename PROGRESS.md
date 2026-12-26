@@ -221,7 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
-- **2026-12-26 (q)** — `install.sh` names each step, shows both checksums and, in a terminal, a progress bar for the download (owner request).
+- **2026-12-26 (r)** — The DMG opens in a designed window: large UrKey icon, arrow, Applications (`scripts/release/dmg.sh`, owner request). The licenses moved from the DMG into the app. In no published DMG yet: it needs a new version. **Owner:** look at the real window once.
+- **2026-12-26 (q)** — `install.sh` names each step, shows both checksums and, in a terminal, a progress bar and colors. After the Mac app it asks whether to open it; the "test data only" line at its end is gone (owner requests; README, website and app still say it).
 - **2026-12-26 (p)** — Landing page: a page that stays open looks for a new release every minute and moves to it by itself (owner request; R-SEC-12 change log). A browser with a vault still asks.
 - **2026-12-26 (o)** — Web app: "Update now" could do nothing. If the old service worker gets a request or message in the very moment of the switch, Chromium can keep the new one in `waiting`. Asking again doesn't help and a reload can hang; closing every tab always works, so after 3 s the banner now says that (`sw/register.ts`), and the button shows "Updating…". The browser itself can't be fixed from here. `update.spec.ts` caused most of its own failures by polling the old worker; it no longer does (100 of 100 passed).
 - **2026-12-26 (n)** — Version 0.1.3, `UrKey-0.1.3.dmg` (SHA-256 `ad579fe4…`) and `urk-0.1.3-macos.tar.gz`, both built from `e42b2eb` (tag `v0.1.3`). New for users: the version on the welcome screen.

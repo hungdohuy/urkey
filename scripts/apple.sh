@@ -257,7 +257,7 @@ cmd_app() {
 DMG_TMP=""
 cmd_dmg() {
   use_xcode
-  local version v out="$ROOT/target/release-mac" app dmg stage origin="${URKEY_API_ORIGIN:-}"
+  local version v out="$ROOT/target/release-mac" app dmg origin="${URKEY_API_ORIGIN:-}"
   [[ -n "$origin" || ! -f "$ROOT/deploy.env" ]] || origin=$(sed -n 's/^URKEY_API_ORIGIN=//p' "$ROOT/deploy.env" | tail -1 | tr -d "\"'")
   [[ "$origin" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die "set URKEY_API_ORIGIN (or deploy.env) to the server of this download: https://host, nothing after it"
   [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || die "commit your changes first: the DMG is built from HEAD"
@@ -268,7 +268,7 @@ cmd_dmg() {
   done
   DMG_TMP=$(cd "$(mktemp -d)" && pwd -P)
   trap 'rm -rf "$DMG_TMP"' EXIT
-  mkdir -p "$DMG_TMP/src" "$DMG_TMP/stage" "$out"
+  mkdir -p "$DMG_TMP/src" "$out"
   git -C "$ROOT" archive HEAD | tar -x -C "$DMG_TMP/src"
 
   # No path of this Mac (it has the user name) in the binary.
@@ -282,20 +282,23 @@ cmd_dmg() {
     URKEY_API_ORIGIN="$origin" \
     || die "the app did not build"
   app="$DMG_TMP/dd/Build/Products/Debug/Urkey.app"
+  add_licenses "$app" "$DMG_TMP/src"
   check_public_app "$app" "$version" "$origin"
 
   step "DMG"
-  stage="$DMG_TMP/stage"
-  ditto "$app" "$stage/UrKey.app"
-  ln -s /Applications "$stage/Applications"
-  cp "$ROOT/LICENSE" "$stage/LICENSE.txt"
-  python3 "$DMG_TMP/src/scripts/release/third_party_licenses.py" "$DMG_TMP/src" "$stage/Third-party licenses.txt"
   dmg="$out/UrKey-$version.dmg"
   rm -f "$dmg" "$out/SHA256SUMS"
-  hdiutil create -quiet -volname "UrKey $version" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
-  hdiutil verify -quiet "$dmg" || die "the DMG is damaged"
+  "$DMG_TMP/src/scripts/release/dmg.sh" "$app" "UrKey $version" "$dmg" || die "the DMG was not made"
   (cd "$out" && shasum -a 256 "UrKey-$version.dmg" >SHA256SUMS && cat SHA256SUMS)
   ok "$dmg, built from $(git -C "$ROOT" rev-parse --short HEAD)"
+}
+
+# add_licenses <app> <source>: the licenses travel inside the app, so they are in every copy, also the installer's. The app is
+# signed again afterwards, ad-hoc and with the same entitlements and hardened runtime (check_public_app looks at the result).
+add_licenses() {
+  cp "$2/LICENSE" "$1/Contents/Resources/LICENSE.txt"
+  python3 "$2/scripts/release/third_party_licenses.py" "$2" "$1/Contents/Resources/Third-party licenses.txt"
+  codesign --force --sign - --preserve-metadata=identifier,entitlements,flags,runtime "$1" 2>/dev/null || die "the app could not be signed again"
 }
 
 # check_public_app <app> <version> <server>: what must be true of an app that strangers download.
@@ -308,6 +311,7 @@ check_public_app() {
   ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
   grep -q 'app-sandbox' <<<"$ents" || die "the app sandbox is off"
   ! grep -q 'get-task-allow' <<<"$ents" || die "get-task-allow must not be in a public build"
+  [[ -s "$app/Contents/Resources/LICENSE.txt" && -s "$app/Contents/Resources/Third-party licenses.txt" ]] || die "the licenses are missing"
   [[ ! -e "$app/Contents/embedded.provisionprofile" ]] || die "a provisioning profile names this Mac"
   [[ "$(lipo -archs "$bin" | tr ' ' '\n' | sort | xargs)" == "arm64 x86_64" ]] || die "the app must run on Apple silicon and Intel"
   [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$2" ]] || die "wrong version in the app"
