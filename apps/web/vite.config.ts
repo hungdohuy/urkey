@@ -7,6 +7,8 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+// Read from the file: `npm_package_version` exists only when a package manager runs the build, and `scripts/deploy.sh` runs `cf`.
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 const API_ORIGIN = process.env["VITE_API_ORIGIN"] ?? "http://localhost:8787";
 
 /**
@@ -101,7 +103,7 @@ const testing = process.env["VITEST"] !== undefined;
 export default defineConfig({
   plugins: [react(), ...(testing ? [] : [cloudflare(), release()])],
   define: {
-    __APP_VERSION__: JSON.stringify(process.env["npm_package_version"] ?? "0.0.0"),
+    __APP_VERSION__: JSON.stringify(version),
   },
   worker: { format: "es" },
   resolve: {
