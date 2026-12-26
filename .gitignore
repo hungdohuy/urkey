@@ -37,6 +37,7 @@ apps/apple/UrkeyCore/Frameworks/
 apps/apple/UrkeyCore/Sources/UrkeyCore/Generated/
 apps/apple/**/.build/
 apps/apple/**/.swiftpm/
+apps/.build/
 
 # Team-specific build settings (apps/apple/Config/Local.xcconfig.example): never commit
 apps/apple/Config/Local.xcconfig
