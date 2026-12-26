@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { registerServiceWorker, useWaitingUpdate } from "./sw/register";
+import { UpdateNotice } from "./sw/UpdateNotice";
 import { AppProvider, useApp } from "./app/context";
 import { createWorkerClient, type CoreClient } from "./core/client";
 import { LockScreen, Revoked, Welcome } from "./screens/Onboarding";
@@ -63,12 +64,7 @@ function UpdateBanner() {
   if (update === null || update.release === dismissed || state.phase === "welcome" || (state.phase === "loading" && !stuck)) return null;
   return (
     <div role="alert" style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 60, background: "var(--warn-bg)", color: "var(--warn)", padding: "var(--space-2) var(--space-4)", display: "flex", gap: "var(--space-3)", alignItems: "center", flexWrap: "wrap" }}>
-      <span>
-        A new version of UrKey&apos;s code is available (release <code>{update.release.slice(0, 12)}</code>). Check it matches the published release hash before updating.
-      </span>
-      <button type="button" onClick={update.activate}>
-        Update now
-      </button>
+      <UpdateNotice update={update} />
       <button type="button" onClick={() => setDismissed(update.release)}>
         Not now
       </button>

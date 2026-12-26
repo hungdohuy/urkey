@@ -57,6 +57,15 @@ const running = (page: Page) =>
       }),
   );
 
+/**
+ * The landing page has moved to the new release. It reads the page only: a message to the old worker in the moment of the
+ * switch can make Chromium keep it (register.ts).
+ */
+async function tookNext(page: Page) {
+  await expect(page.getByTestId("web-release-hash")).toHaveText(NEXT);
+  expect(await running(page)).toBe(NEXT);
+}
+
 const waiting = (page: Page) => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting != null);
 
 async function openLanding(page: Page) {
@@ -85,10 +94,23 @@ test("the landing page moves to a new release without a click", async ({ page })
   await openLanding(page);
   next = true;
   await page.reload();
-  await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
+  await tookNext(page);
   await expect(page.getByRole("heading", { name: "Open your vault", exact: true })).toBeVisible();
   await expect(page.getByTestId("web-release-hash")).toHaveText(NEXT);
   await expect(page.getByRole("button", { name: "Update now" })).toHaveCount(0);
+});
+
+test("a landing page that stays open moves to a new release by itself, with all its files", async ({ page }) => {
+  await page.clock.install();
+  await openLanding(page);
+  const release = JSON.parse(readFileSync(join(DIST, "release.json"), "utf8")) as { files: string[] };
+  next = true;
+  await page.clock.runFor(61_000);
+  await tookNext(page);
+  // One cache is left, the new release's, with every file of the page.
+  await expect.poll(() => page.evaluate(() => caches.keys())).toEqual([`urkey-${NEXT}`]);
+  const cached = await page.evaluate(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname), `urkey-${NEXT}`);
+  expect(cached.sort()).toEqual(release.files.map((f) => (f === "index.html" ? "/" : `/${f}`)).sort());
 });
 
 test("a form is not interrupted; the release is taken on the way back", async ({ page }) => {
@@ -104,7 +126,7 @@ test("a form is not interrupted; the release is taken on the way back", async ({
   await expect(page.getByLabel("Email")).toHaveValue("alice@example.test");
   await expect(page.getByRole("button", { name: "Update now" })).toHaveCount(0);
   await page.getByRole("button", { name: "Back" }).click();
-  await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
+  await tookNext(page);
 });
 
 test("a browser with a vault asks first, even if a landing page is still open", async ({ page }) => {
@@ -123,8 +145,10 @@ test("a browser with a vault asks first, even if a landing page is still open", 
   await expect(page.getByRole("button", { name: "Update now" })).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await running(page)).not.toBe(NEXT);
+  const reloaded = page.waitForEvent("load");
   await page.getByRole("button", { name: "Update now" }).click();
-  await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
+  await reloaded;
+  expect(await running(page)).toBe(NEXT);
 });
 
 for (const answer of ["page", "404"] as const) {
@@ -152,7 +176,7 @@ for (const answer of ["page", "404"] as const) {
 
     broken = null;
     await page.reload();
-    await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
+    await tookNext(page);
     await expect(page.getByRole("heading", { name: "Open your vault", exact: true })).toBeVisible();
   });
 }

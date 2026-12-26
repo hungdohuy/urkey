@@ -5,8 +5,15 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { scriptUrl } from "../core/trusted";
 
+/** How often an open landing page looks for a new release. */
+const CHECK_MS = 60_000;
+/** How long an approved release may stay waiting before the user is told how to finish. */
+const HELD_MS = 3000;
+
 export interface UpdateInfo {
   release: string;
+  /** `held`: approved, but the browser did not switch. */
+  step: "ready" | "switching" | "held";
   activate: () => void;
 }
 
@@ -24,8 +31,8 @@ export function useWaitingUpdate(): UpdateInfo | null {
 }
 
 /**
- * Landing page only: looks for a new release now and each time the page is shown again, and
- * activates it without asking. `hasVault` is asked right before, because another tab may have made a
+ * Landing page only: looks for a new release now, every minute while the page is visible, and when it is
+ * shown again or back online, and activates it without asking. `hasVault` is asked right before, because another tab may have made a
  * vault since this page opened; any doubt counts as "yes" and leaves the approval to the user.
  */
 export function useLatestRelease(active: boolean, hasVault: () => Promise<boolean>): void {
@@ -37,11 +44,17 @@ export function useLatestRelease(active: boolean, hasVault: () => Promise<boolea
       navigator.serviceWorker.ready.then((reg) => reg.update()).catch(() => undefined); // offline: keep the installed one
     };
     check();
+    const timer = setInterval(check, CHECK_MS);
     document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
   }, [active]);
   useEffect(() => {
-    if (!active || update === null) return;
+    if (!active || update?.step !== "ready") return;
     let on = true;
     hasVault().then(
       (yes) => on && !yes && update.activate(),
@@ -62,14 +75,20 @@ export function registerServiceWorker(): void {
       } catch {
         /* offline */
       }
-      waiting = {
-        release,
-        activate: () => {
-          approved = true;
-          worker.postMessage("activate-update");
-        },
+      const show = (step: UpdateInfo["step"]) => {
+        waiting = { release, step, activate };
+        listeners.forEach((l) => l());
       };
-      listeners.forEach((l) => l());
+      const activate = () => {
+        approved = true;
+        worker.postMessage("activate-update");
+        show("switching");
+        // A request to the old worker in the very moment of the switch can leave the new one waiting (seen in
+        // Chromium). Asking again does not help, and a reload can hang on the old worker. Closing every tab always
+        // works: the browser then switches by itself.
+        setTimeout(() => worker.state === "installed" && show("held"), HELD_MS);
+      };
+      show("ready");
     };
     if (reg.waiting !== null && navigator.serviceWorker.controller !== null) void announce(reg.waiting);
     reg.addEventListener("updatefound", () => {

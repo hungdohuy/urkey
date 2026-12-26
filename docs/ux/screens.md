@@ -103,7 +103,8 @@ screen (§3.4), never to the page.
   UrKey is open source under the MIT license (`LICENSE`, owner decision 2026-12-25), and shows the version, size and SHA-256 of the published Mac download (`landing/download.json`; a test keeps its version equal to the web app's).
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
   Marketing content shares the vault's origin, so nothing may be added here that the vault itself could not have.
-- New releases: the page updates itself, with one reload and no question (R-SEC-12); the "Update now" banner is only for a browser that holds a vault.
+- New releases: the page updates itself, with one reload and no question (R-SEC-12), also when it stays open: it looks for one every minute while it is visible; the "Update now" banner is only for a browser that holds a vault.
+  If the browser still uses the old release 3 seconds after the click, the banner says to close every UrKey tab and window and open UrKey again.
 - **Pictures before words** (owner request 2026-12-26): each section leads with a diagram or picture (`scenes.tsx`), with one or two short sentences beside it. Diagrams:
   an item's way from the Mac through the server to the iPhone; recorded data and the quantum computer; copying from the vault; the generator; scanning a QR code and
   the 30-second countdown; one vault between the apps; a small map for each place; the SSH question; how the key is made (crypto §4.1). The limits stay in words:
