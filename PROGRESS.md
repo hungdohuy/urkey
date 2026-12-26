@@ -16,7 +16,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
-| Version | `0.1.0` (alpha): CLI, web and Apple apps; the Mac app is a GitHub release (`v0.1.0`) |
+| Version | `0.1.1` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.0` |
 | Data | **Test data only** until M2. Deployed to the owner's Cloudflare account since 2026-12-25 (`docs/operations/deploy.md`). |
 
 ## Resume here (next steps, in order)
@@ -221,6 +221,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (e)** — Menu bar panel redesigned at the owner's request (`docs/ux/menu-bar-quick-access.md` §7): pictures, the next step and one button
+  while locked or not set up, a slim bottom bar, a height that fits the rows. Version 0.1.1; `target/release-mac/UrKey-0.1.1.dmg` built from `58e40bd`, SHA-256 `1d6e0384…`,
+  **not published yet** (tag `v0.1.1` on that commit). The landing page already names 0.1.1: publish the release before deploying it.
 - **2026-12-26 (d)** — First GitHub release, `v0.1.0` (pre-release, tag on `dad29ae`), at the owner's request: `UrKey-0.1.0.dmg` and `SHA256SUMS`, built by the
   new `scripts/apple.sh dmg` (`docs/operations/release.md`). Ad-hoc signed and **not notarized** (needs the paid program, O-18); it is the Debug configuration, because
   a Release build without a team id cannot keep its keys (`native-apps.md` §2.2, unchanged). No Touch ID unlock, server fixed to `localhost:8787`. **Owner: please confirm
