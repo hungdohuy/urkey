@@ -13,7 +13,7 @@ import type { AppState, Method, Methods, Notice, Request, Response, Settings, Sy
 declare const self: DedicatedWorkerGlobalScope;
 
 const API = (import.meta.env.VITE_API_ORIGIN as string | undefined) ?? "http://localhost:8787";
-const CLIENT = "web/0.1.0";
+const CLIENT = `web/${__APP_VERSION__}`;
 const SYNC_INTERVAL_MS = 60_000;
 
 interface Config {

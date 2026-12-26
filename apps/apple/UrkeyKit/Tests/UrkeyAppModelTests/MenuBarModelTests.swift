@@ -91,8 +91,17 @@ private func login(
     let fresh = Harness(saved: true)
     let model = MenuBarModel(app: fresh.app, opener: FakeOpener(), registrar: FakeHotkeys(), loginItem: FakeLoginItem())
     #expect(model.state == .unavailable, "launching: nothing to search")
+    #expect(model.setupState == .other)
     await fresh.app.launch()
     #expect(model.state == .locked)
+}
+
+@Test @MainActor func withoutAnAccountThePopoverOffersToSetUpUrKey() async {
+    let fresh = Harness(saved: false)
+    let model = MenuBarModel(app: fresh.app, opener: FakeOpener(), registrar: FakeHotkeys(), loginItem: FakeLoginItem())
+    await fresh.app.launch()
+    #expect(model.state == .unavailable)
+    #expect(model.setupState == .notSetUp)
 }
 
 // MARK: search shows summaries only

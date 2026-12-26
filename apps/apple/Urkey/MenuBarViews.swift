@@ -98,46 +98,39 @@ struct MenuBarPopover: View {
             Divider()
             footer
         }
-        .frame(width: 340)
+        .frame(width: 320)
         .task { await model.popoverDidOpen() }
         .onExitCommand { actions.closePopover() }
     }
 
-    // MARK: locked
+    // MARK: locked and not set up
 
     private var locked: some View {
-        VStack(spacing: Theme.space3) {
-            Image(systemName: "lock.fill").font(.title).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("UrKey is locked").font(.headline)
-                .accessibilityIdentifier("menubar.locked")
-            Text("Unlock to search and copy your logins.").font(.callout).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        MenuBarPrompt(.locked, "UrKey is locked", "Unlock to search and copy your logins.", id: "menubar.locked") {
             if let kind = model.biometricOption {
                 Button { Task { await model.unlockWithBiometrics() } } label: {
-                    Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid").frame(maxWidth: .infinity)
+                    Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.accent)
+                .buttonStyle(MenuBarPrimaryButtonStyle())
                 .accessibilityIdentifier("menubar.unlockBiometric")
-                Button("Unlock UrKey…") { actions.showMainWindow() }
+                Button("Use Master Password…") { actions.showMainWindow() }
+                    .linkButtonStyle()
                     .accessibilityIdentifier("menubar.unlock")
             } else {
-                Button { actions.showMainWindow() } label: { Text("Unlock UrKey…").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.accent)
+                Button("Unlock UrKey…") { actions.showMainWindow() }
+                    .buttonStyle(MenuBarPrimaryButtonStyle())
                     .accessibilityIdentifier("menubar.unlock")
             }
         }
-        .padding(Theme.space4)
-        .frame(maxWidth: .infinity)
     }
 
     private var unavailable: some View {
-        VStack(spacing: Theme.space3) {
-            Image(systemName: "key.fill").font(.title).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("Open UrKey to continue").font(.headline)
-                .accessibilityIdentifier("menubar.unavailable")
+        let step = model.setupStep
+        return MenuBarPrompt(step.picture, step.title, step.text, id: "menubar.unavailable") {
+            Button(step.button) { actions.showMainWindow() }
+                .buttonStyle(MenuBarPrimaryButtonStyle())
+                .accessibilityIdentifier("menubar.open")
         }
-        .padding(Theme.space6)
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: unlocked
@@ -147,7 +140,7 @@ struct MenuBarPopover: View {
             HStack(spacing: Theme.space2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Search logins", text: $model.query)
-                    .textFieldStyle(.plain)
+                    .textFieldStyle(.plain).font(.title3)
                     .focused($searchFocused)
                     .onSubmit { Task { await model.performPrimaryAction() } }
                     .onKeyPress(.downArrow) { model.moveSelection(by: 1); return .handled }
@@ -168,15 +161,13 @@ struct MenuBarPopover: View {
                 }
                 .padding(Theme.space6)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                            MenuBarRowView(row: row, index: index, selected: model.selectedIndex == index, model: model, actions: actions)
-                        }
+                // At most 8 rows (MenuBarModel), so the panel is exactly as tall as its content.
+                VStack(spacing: 2) {
+                    ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
+                        MenuBarRowView(row: row, index: index, selected: model.selectedIndex == index, model: model, actions: actions)
                     }
-                    .padding(Theme.space2)
                 }
-                .frame(maxHeight: 340)
+                .padding(Theme.space2)
             }
             if let feedback = model.feedback {
                 Label(feedback, systemImage: "checkmark.circle.fill")
@@ -190,31 +181,126 @@ struct MenuBarPopover: View {
 
     // MARK: footer
 
+    /// One slim bar. Locked and before setup, the button above already opens UrKey and Settings has nothing to show,
+    /// so only Quit is left.
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: Theme.space1) {
             if model.state == .unlocked {
-                FooterButton("Lock Now", "lock.fill", id: "menubar.lock", shortcut: "⌘L") {
+                Button("Open UrKey") { actions.showMainWindow() }
+                    .buttonStyle(MenuBarBarButtonStyle())
+                    .accessibilityIdentifier("menubar.open")
+                Spacer()
+                BarIcon("Lock Now", "lock", id: "menubar.lock", shortcut: "⌘L") {
                     model.lockNow()
                     actions.closePopover()
                 }
                 .keyboardShortcut("l", modifiers: .command)
+                BarIcon("Settings…", "gearshape", id: "menubar.settings", shortcut: "⌘,") { actions.showSettings() }
+            } else {
+                Wordmark(size: 13).padding(.leading, Theme.space2)
+                Spacer()
             }
-            FooterButton("Open UrKey", "macwindow", id: "menubar.open") { actions.showMainWindow() }
-            FooterButton("Settings…", "gearshape", id: "menubar.settings", shortcut: "⌘,") { actions.showSettings() }
-            FooterButton("Quit UrKey", "power", id: "menubar.quit", shortcut: "⌘Q") { actions.quit() }
+            BarIcon("Quit UrKey", "power", id: "menubar.quit", shortcut: "⌘Q") { actions.quit() }
         }
-        .padding(Theme.space2)
+        .padding(.horizontal, Theme.space2).padding(.vertical, 6)
     }
 }
 
-private struct FooterButton: View {
+/// A picture, a title, one line and the one action: the panel while there is nothing to search.
+private struct MenuBarPrompt<Actions: View>: View {
+    let picture: Illustration.Kind
+    let title: String
+    let text: String
+    let id: String
+    @ViewBuilder let buttons: Actions
+
+    init(_ picture: Illustration.Kind, _ title: String, _ text: String, id: String, @ViewBuilder buttons: () -> Actions) {
+        self.picture = picture
+        self.title = title
+        self.text = text
+        self.id = id
+        self.buttons = buttons()
+    }
+
+    var body: some View {
+        VStack(spacing: Theme.space4) {
+            Illustration(picture, size: 104)
+            VStack(spacing: Theme.space1) {
+                Text(title).font(.title3.weight(.semibold))
+                    .accessibilityIdentifier(id)
+                Text(text).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+            VStack(spacing: Theme.space2) { buttons }
+        }
+        .padding(.horizontal, Theme.space6).padding(.top, Theme.space4).padding(.bottom, Theme.space6)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private extension MenuBarModel {
+    /// What to do in the main window before the panel can be used.
+    var setupStep: (picture: Illustration.Kind, title: String, text: String, button: String) {
+        switch setupState {
+        case .notSetUp: (.welcome, "Set up UrKey", "Create a vault or sign in. Then your logins are one click away here.", "Get Started")
+        case .emergencyKit: (.kit, "Save your Emergency Kit", "One step left before your vault is ready.", "Continue in UrKey")
+        case .removed: (.deviceRemoved, "This Mac was removed", "Open UrKey to see what you can do.", "Open UrKey")
+        case .other: (.welcome, "Open UrKey to continue", "UrKey needs you in its main window.", "Open UrKey")
+        }
+    }
+}
+
+/// The one main button. The system prominent style turns grey while its window is not key, which a menu bar panel can
+/// be when it has just opened, and the accent label is unreadable on that grey. This one always keeps the accent.
+private struct MenuBarPrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
+
+    private struct Filled: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.accentText)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background(hovering ? Theme.accentHover : Theme.accent, in: Capsule())
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .contentShape(Capsule())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// A quiet button of the bottom bar: a soft background under the pointer, like a toolbar button.
+private struct MenuBarBarButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Bar(configuration: configuration) }
+
+    private struct Bar: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, Theme.space2)
+                .frame(minWidth: 28, minHeight: 28)
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .background(.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+private struct BarIcon: View {
     let title: String
     let symbol: String
     let id: String
-    var shortcut: String?
+    let shortcut: String
     let action: () -> Void
 
-    init(_ title: String, _ symbol: String, id: String, shortcut: String? = nil, action: @escaping () -> Void) {
+    init(_ title: String, _ symbol: String, id: String, shortcut: String, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.id = id
@@ -223,19 +309,11 @@ private struct FooterButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: Theme.space2) {
-                Image(systemName: symbol).frame(width: 20).accessibilityHidden(true)
-                Text(title)
-                Spacer(minLength: Theme.space2)
-                if let shortcut { Text(shortcut).foregroundStyle(.tertiary).accessibilityHidden(true) }
-            }
-            .contentShape(Rectangle())
-            .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier(id)
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(MenuBarBarButtonStyle())
+            .help("\(title) (\(shortcut))")
+            .accessibilityLabel(title)
+            .accessibilityIdentifier(id)
     }
 }
 
@@ -246,12 +324,13 @@ private struct MenuBarRowView: View {
     let selected: Bool
     let model: MenuBarModel
     let actions: MenuBarActions
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: Theme.space2) {
             Button { Task { await model.copyPassword(row.id) } } label: {
                 HStack(spacing: Theme.space3) {
-                    TypeTile(kind: .login, size: 28, iconPNG: row.iconPng, letterTitle: row.title)
+                    TypeTile(kind: .login, size: 32, iconPNG: row.iconPng, letterTitle: row.title)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.title).font(.body.weight(.medium)).lineLimit(1)
                         if !row.detail.isEmpty {
@@ -288,14 +367,15 @@ private struct MenuBarRowView: View {
                         .accessibilityIdentifier("menubar.openWebsite")
                 }
             } label: {
-                Image(systemName: "ellipsis.circle").imageScale(.large)
+                Image(systemName: "ellipsis").imageScale(.large).foregroundStyle(.secondary)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("More actions for \(row.title)")
             .accessibilityIdentifier("menubar.more.\(index)")
         }
-        .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
-        .background(selected ? Theme.accent.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+        .padding(.horizontal, Theme.space2).padding(.vertical, 6)
+        .onHover { hovering = $0 }
+        .background(selected ? Theme.accent.opacity(0.14) : .primary.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("menubar.row.\(index)")
     }

@@ -123,7 +123,8 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       detail shows the code, and editing the item keeps it. There is no camera or screen capture on the Mac, by design.
 - [ ] Settings › Devices: the other devices are listed; removing one signs it out at its next sync.
 - [ ] **Menu bar** (`docs/ux/menu-bar-quick-access.md`): a UrKey glyph is in the menu bar. Check it in a light and a
-      dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: unlocked, the
+      dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: before setup it says
+      "Set up UrKey" and Get Started opens the window; unlocked, the
       search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 30 s", paste it
       once, it is gone after 30 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
       Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, the

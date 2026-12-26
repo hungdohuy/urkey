@@ -296,7 +296,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     // The same popover locked: no search, no rows.
     vaultApp.lock()
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "22-menubar-locked", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "22-menubar-locked", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
     }
     // Empty states: a new vault, and a search with no match (the illustrations, brand.md §5).
     let emptyApp = AppModel(
@@ -347,6 +347,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let emptyMenuBar = MenuBarModel(app: emptyApp, opener: WorkspaceURLOpener(), registrar: CarbonHotkeyRegistrar(), loginItem: InMemoryLoginItem())
     emptyApp.menuBar = emptyMenuBar
     await emptyMenuBar.popoverDidOpen()
+    // Before setup: the popover names the next step.
+    let newApp = AppModel(
+        accounts: LiveAccounts(environment: environment),
+        clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
+    await newApp.launch()
+    let newMenuBar = MenuBarModel(app: newApp, opener: WorkspaceURLOpener(), registrar: CarbonHotkeyRegistrar(), loginItem: InMemoryLoginItem())
     let allClear = emptyVault.conflictModel()
     await allClear.load()
     let throttled = LockModel(app: app)
@@ -360,8 +366,9 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(ItemListView(vault: loginsVault, selection: .constant(nil)).environment(loginsApp), named: "30-type-empty", appearance: appearance, size: NSSize(width: 360, height: 420), into: directory)
         try render(DevicesTab().environment(singleApp), named: "31-devices-single", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
         try render(MenuBarPopover(model: emptyMenuBar, actions: MenuBarActions()).environment(emptyApp), named: "32-menubar-empty", appearance: appearance, size: NSSize(width: 380, height: 300), into: directory)
+        try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 6 + 4 + 4 + 18 + 8 + 14)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 6 + 4 + 4 + 18 + 8 + 16)
 }
 #endif

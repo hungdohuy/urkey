@@ -16,10 +16,11 @@ password or one-time code, or jump to it in the main window. It never shows a se
 | Area | Behaviour |
 |------|-----------|
 | Item | On by default. A template (monochrome) glyph, the brand mark's hexagon and keyhole (`MenuBarGlyph`, vector PDF, `scripts/brand/menubar-glyph.swift`), so macOS tints it for light and dark menu bars. The title and tooltip are the fixed word "UrKey", never decrypted text. |
-| Locked | "UrKey is locked" and **Unlock UrKey…** (brings the main window forward). If biometric unlock is on and available, a prominent **Unlock with Touch ID** uses the lock screen's own path (`LockModel`). The master password is never typed in the popover. No search, no rows. |
+| Locked | "UrKey is locked" and **Unlock UrKey…** (brings the main window forward), under the locked picture. If biometric unlock is on and available, a prominent **Unlock with Touch ID** uses the lock screen's own path (`LockModel`), with **Use Master Password…** below it for the main window. The master password is never typed in the popover. No search, no rows. |
 | Unlocked | A search field (focused on open) and up to 8 login rows: favourites then newest when the query is blank, matches sorted by title otherwise. A row shows title and username (or host). Notes and SSH keys are not listed. |
 | Row | Click or Return: **Copy Password**. The ⋯ menu: Copy Username, Copy Password, Copy One-Time Code (only with a TOTP), Open in UrKey, Open Website (only if the login has a host). |
-| Footer | Lock Now (⌘L), Open UrKey, Settings… , Quit UrKey. Unavailable states (no account yet) show "Open UrKey to continue". |
+| Not ready | A picture, the next step and one button that opens the main window (`MenuBarSetupState`): "Set up UrKey" (Get Started), "Save your Emergency Kit", "This Mac was removed", otherwise "Open UrKey to continue". |
+| Bottom bar | Unlocked: Open UrKey, then icons for Lock Now (⌘L), Settings… and Quit UrKey, with tooltips. Locked or not ready: only Quit UrKey, because the main button already opens UrKey and Settings has nothing to show then. |
 | Keyboard | ↑ ↓ move the highlight, Return copies the password of the highlighted row, Esc closes. |
 | Feedback | A line in the popover ("Password copied · clears in 30 s", for 3 s, announced to VoiceOver). It never contains a value. |
 | Main window | Closing it does not quit while the menu bar item is shown (`applicationShouldTerminateAfterLastWindowClosed` is false); quit with Quit UrKey. With the item off the usual rule applies. Sessions, sheets and auto-lock are unchanged. |
@@ -65,7 +66,7 @@ Every control has a label (rows: "Copy password for <title>", the menu: "More ac
 tests: `menubar.search`, `menubar.row.<i>`, `menubar.copyPassword.<i>`, `menubar.more.<i>`, `menubar.copyUsername`,
 `menubar.copyPassword`, `menubar.copyCode`, `menubar.openInApp`, `menubar.openWebsite`, `menubar.lock`,
 `menubar.open`, `menubar.settings`, `menubar.quit`, `menubar.unlock`, `menubar.unlockBiometric`, `menubar.locked`,
-`menubar.empty`, `menubar.feedback`. Text uses text styles (Dynamic Type safe); only system materials and colours
+`menubar.empty`, `menubar.feedback`, `menubar.unavailable`. Text uses text styles (Dynamic Type safe); only system materials and colours
 (Reduce Transparency needs nothing); every action has a menu or keyboard path.
 
 ## 6. Tests
@@ -86,3 +87,5 @@ tests: `menubar.search`, `menubar.row.<i>`, `menubar.copyPassword.<i>`, `menubar
 - Only logins are listed (notes and SSH keys have nothing to copy here).
 - Menu bar settings are in the Settings window, which is empty while locked, so they cannot be changed from the lock
   screen (as all other settings).
+- 2026-12-26 (owner: "make it cleaner"): pictures and one main button instead of a grey symbol, a slim bottom bar instead
+  of the menu list, a highlight under the pointer, and a panel as tall as its rows (no scroll view; at most 8 rows).

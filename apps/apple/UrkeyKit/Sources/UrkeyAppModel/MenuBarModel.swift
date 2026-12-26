@@ -63,6 +63,16 @@ public enum MenuBarState: Equatable, Sendable {
     case unavailable
 }
 
+/// Why the popover is `.unavailable`, so it can name the next step.
+public enum MenuBarSetupState: Equatable, Sendable {
+    case notSetUp
+    case emergencyKit
+    /// This device was removed from the account.
+    case removed
+    /// Launching, or a saved vault that could not be opened: only the main window can say more.
+    case other
+}
+
 @MainActor
 @Observable
 public final class MenuBarModel {
@@ -121,6 +131,15 @@ public final class MenuBarModel {
         case .unlocked: app.vault == nil ? .unavailable : .unlocked
         case .locked: .locked
         default: .unavailable
+        }
+    }
+
+    public var setupState: MenuBarSetupState {
+        switch app.phase {
+        case .welcome: app.launchError == nil ? .notSetUp : .other
+        case .emergencyKit: .emergencyKit
+        case .revoked: .removed
+        default: .other
         }
     }
 
