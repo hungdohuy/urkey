@@ -172,6 +172,18 @@ const FRAMES = [
   ["Your vault", "Stays shut: no known quantum attack opens it", <StillLocked key="l" />],
 ] as const;
 
+/** One of the three frames, for a phone's row of cards. The text beside the picture says it all. */
+export function HarvestFrame({ at }: { at: number }) {
+  const frame = FRAMES[at];
+  return frame === undefined ? null : (
+    <div className={c.frame}>
+      <Scene>{frame[2]}</Scene>
+      <strong>{frame[0]}</strong>
+      <span>{frame[1]}</span>
+    </div>
+  );
+}
+
 export function Harvest() {
   return (
     <Scene className={c.frames} label="Three steps. Today someone records your encrypted data. Years later a quantum computer attacks the copy. Your vault stays shut, because no known quantum attack opens it.">

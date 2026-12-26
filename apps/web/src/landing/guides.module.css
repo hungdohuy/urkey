@@ -9,7 +9,7 @@
 .panel[hidden] { display: none; }
 .main { min-width: 0; padding: 36px; }
 .main h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
-.guides h5 { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
+.guides :is(.main, .side) :is(h3, h5) { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
 
 /* Numbered steps on one line that runs from the first to the last. */
 .guides .steps { counter-reset: guide; margin-top: 24px; }
@@ -18,6 +18,7 @@
 .steps > li::before { content: counter(guide); position: absolute; z-index: 1; top: -3px; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 15px; font-weight: 700; }
 .steps > li:not(:last-child)::after { content: ""; position: absolute; top: 33px; bottom: 7px; left: 15px; width: 2px; border-radius: 2px; background: linear-gradient(var(--accent), var(--border)); }
 .guides .steps p { max-width: 36em; margin-top: 4px; font-size: 16px; line-height: 1.55; }
+.steps p code { overflow-wrap: anywhere; }
 .steps p b { color: var(--text-1); font-weight: 600; }
 .steps p a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
@@ -31,7 +32,7 @@
 .command button span:empty { display: none; }
 
 .side { min-width: 0; padding: 36px 28px; border-left: 1px solid var(--border); background: var(--surface-1); }
-.side h5 { margin-top: 24px; }
+.guides .side :is(h3, h5) { margin-top: 24px; }
 .guides .side ul { margin-top: 8px; }
 .side li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; padding: 6px 0; color: var(--text-2); font-size: 15px; line-height: 1.5; }
 .side li svg { margin-top: 4px; color: var(--accent); }
@@ -41,14 +42,13 @@
   .panel { grid-template-columns: minmax(0, 1fr); }
   .side { border-top: 1px solid var(--border); border-left: 0; }
 }
-@media (max-width: 639px) {
-  .guides { margin-top: 48px; }
-  .guides .heading { font-size: 24px; }
-  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: 20px; }
-  .tabs button { padding: 0 8px; border-radius: 15px; font-size: 14px; }
-  .main, .side { padding: 24px 16px; }
-  .steps > li { padding-left: 44px; }
-  .command { margin-left: -44px; }
-  .steps > li:not(:last-child)::after { display: none; }
-}
+/* A phone shows one guide in a sheet (PhoneLanding.tsx). */
+.guides.inSheet { margin: 0; }
+.inSheet .main, .inSheet .side { padding: 0; }
+.guides.inSheet .steps { margin-top: 8px; }
+.inSheet .steps > li { padding: 0 0 22px 44px; }
+.inSheet .steps > li:not(:last-child)::after { display: none; }
+.inSheet .command { margin-left: -44px; }
+.inSheet .side { margin-top: 24px; background: none; }
+.inSheet .side > :first-child { display: none; }
 @media (prefers-reduced-motion: reduce) { .tabs button { transition: none; } }

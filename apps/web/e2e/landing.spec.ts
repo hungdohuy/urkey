@@ -17,13 +17,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     page.on("request", (r) => /^https?:/.test(r.url()) && hosts.add(new URL(r.url()).hostname));
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Use a Recovery Key" })).toBeVisible();
-    for (const width of [1280, 1024, 768, 390]) {
+    for (const width of [1280, 1024, 768]) {
       await page.setViewportSize({ width, height: 800 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow at ${String(width)}`).toBeLessThanOrEqual(0);
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations.map((v) => `${String(width)} ${v.id}`)).toEqual([]);
     }
-    // The other guides, at phone width: the commands scroll inside their box.
+    // The other guides: the commands scroll inside their box.
     for (const name of ["Cloudflare", "Docker", "This Mac only"]) {
       await page.getByRole("tab", { name }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow in ${name}`).toBeLessThanOrEqual(0);
@@ -61,3 +61,91 @@ test("motion: off screen, paused or reduced, nothing keeps moving", async ({ bro
     await context.close();
   }
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`phone, ${colorScheme}: short, swipes, sheets close with Back, accessible`, async ({ browser, baseURL }) => {
+    test.setTimeout(60_000);
+    const context = await browser.newContext({ colorScheme, isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: "reduce", ...(baseURL === undefined ? {} : { baseURL }) });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    const axe = async (where: string) => expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${where} ${v.id}`)).toEqual([]);
+    const fits = async (where: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow: ${where}`).toBeLessThanOrEqual(0);
+    await page.goto("/");
+    const bar = page.getByRole("navigation", { name: "Main" });
+
+    // Everything to start with is on the first screen, and the whole page is a few screens long.
+    await expect(page.getByRole("button", { name: "Use a Recovery Key" })).toBeInViewport();
+    await expect(bar).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight)).toBeLessThan(5.5);
+    await axe("page");
+    await fits("390");
+
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.getByRole("button", { name: "Server sees" }).click();
+    await expect(page.getByText(/^9f 3c a1/)).toBeVisible();
+
+    // The bar appears with the first scroll. It goes to a section, swiping moves the feature tabs, and a tab moves the cards.
+    await expect(bar).toBeVisible();
+    await bar.getByRole("link", { name: "Features" }).click();
+    await expect(page.getByRole("heading", { name: "One vault for all of it" })).toBeInViewport();
+    await expect(bar.getByRole("link", { name: "Features" })).toHaveAttribute("aria-current", "true");
+    await page.getByRole("list", { name: "Features" }).evaluate((el) => el.scrollTo({ left: el.clientWidth }));
+    await expect(page.getByRole("button", { name: "Codes", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "SSH", exact: true }).click();
+    await expect(page.getByRole("img", { name: /Allow SSH signing/ })).toBeInViewport({ ratio: 0.5 });
+    await axe("features");
+
+    // Each place opens its steps in a sheet. Back closes it, and the page stays where it was.
+    for (const name of ["Your Cloudflare account", "Docker", "This device", "Read the code, check the release"]) {
+      const row = page.getByRole("button", { name: new RegExp(`^${name}`) });
+      await row.scrollIntoViewIfNeeded();
+      const y = await page.evaluate(() => window.scrollY);
+      await row.click();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet).toBeVisible();
+      await fits(name);
+      await axe(name);
+      await page.goBack();
+      await expect(sheet).toBeHidden();
+      expect(await page.evaluate(() => window.scrollY)).toBe(y);
+    }
+
+    // Pull down, tap outside, Escape.
+    const row = page.getByRole("button", { name: /^What the server knows/ });
+    const closes: (() => Promise<void>)[] = [
+      async () => {
+        const title = await page.getByRole("dialog").getByRole("heading", { level: 2 }).boundingBox();
+        if (title === null) throw new Error("no sheet title");
+        await page.mouse.move(title.x + 20, title.y + 5);
+        await page.mouse.down();
+        await page.mouse.move(title.x + 20, title.y + 160, { steps: 4 });
+        await page.mouse.up();
+      },
+      () => page.mouse.click(195, 20),
+      () => page.keyboard.press("Escape"),
+    ];
+    for (const close of closes) {
+      await row.click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await close();
+      await expect(page.getByRole("dialog")).toBeHidden();
+      await expect.poll(() => page.evaluate(() => (history.state as { urkeySheet?: boolean } | null)?.urkeySheet ?? false)).toBe(false);
+    }
+
+    // A small phone and a phone on its side.
+    for (const [width, height] of [[320, 568], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(page.getByRole("heading", { name: "One vault for all of it" })).toBeAttached();
+      await fits(String(width));
+      await axe(String(width));
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: /^Hosted by UrKey/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Use a setup code" }).click();
+    await expect(page.getByLabel("Setup code")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}

@@ -65,7 +65,7 @@ describe("landing page (screens.md §3.1)", () => {
     expect(download.file).toBe(`UrKey-${download.version}.dmg`);
     expect(download.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(screen.getByText(`${download.version}, alpha`)).toBeInTheDocument();
-    expect(screen.getByText(download.sha256)).toBeInTheDocument();
+    expect(screen.getAllByText(download.sha256)).toHaveLength(2); // the release card and the Mac guide
     expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", expect.stringContaining(`/v${download.version}/${download.file}`));
   });
 

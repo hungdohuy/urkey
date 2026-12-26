@@ -221,6 +221,8 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (h)** — The landing page has its own phone layout (`landing/PhoneLanding.tsx`, screens.md §3.1): 4.8 screens instead of 22, swipe cards, bottom sheets, a bar at
+  the thumb. Tried in Safari on the iPhone simulator and in Playwright (`e2e/landing.spec.ts`).
 - **2026-12-26 (g)** — Open setup codes at the owner's request (ADR 0027 §4a, migration 0003): any email, limited by the number of accounts, no end date.
   `urkey-admin code add|list|cancel`, also through `scripts/deploy.sh admin`. Tried on a real self-host server with `urk`. **Live since 2026-12-26** (migration
   0003 and the API); one code for 5 accounts was made at the owner's request. The landing page has setup steps for each of the four places (`landing/guides.tsx`).

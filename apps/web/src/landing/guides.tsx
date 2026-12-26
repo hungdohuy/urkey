@@ -4,6 +4,7 @@
  */
 import { BookOpen, Check, Cloud, CloudCog, Container, Copy, HardDrive, Info, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { DMG, REPO } from "./content";
 import download from "./download.json";
 import g from "./guides.module.css";
 import { HomeMap, type HomeKind } from "./scenes";
@@ -15,7 +16,7 @@ const FIRST_TIME = "First time on this server? Use a setup code";
 const CLONE = "git clone https://github.com/hungdohuy/urkey.git\ncd urkey";
 const OTHER_SERVER = "The Mac download can't connect to this server yet. Use the web app or the terminal, or build the Mac and iPhone apps from source.";
 
-const guides = (repo: string, dmg: string): readonly Guide[] => [
+const GUIDES: readonly Guide[] = [
   {
     kind: "hosted", Icon: Cloud, tab: "Hosted by UrKey", title: "Join with a setup code",
     needs: ["A setup code from the person who invited you", "A browser on your computer or phone"],
@@ -39,7 +40,7 @@ const guides = (repo: string, dmg: string): readonly Guide[] => [
       { title: "Make a setup code and open your app", text: <>This one works for five accounts. On your app&apos;s address choose <b>{FIRST_TIME}</b>.</>, code: "scripts/deploy.sh admin code add --accounts 5" },
     ],
     notes: [OTHER_SERVER, "Turn on Always Use HTTPS for your domain in Cloudflare."],
-    doc: `${repo}/blob/main/docs/operations/deploy.md`,
+    doc: `${REPO}/blob/main/docs/operations/deploy.md`,
   },
   {
     kind: "docker", Icon: Container, tab: "Docker", title: "Run it on your own machine",
@@ -52,20 +53,20 @@ const guides = (repo: string, dmg: string): readonly Guide[] => [
       { title: "Connect the Mac app, if you like", text: "On the same Mac, the download finds this server by itself. Sign in with your email, master password and Secret Key." },
     ],
     notes: ["This works on one computer. Phones and other computers need HTTPS; the full guide shows how.", "Back up the data volume. The full guide has the commands."],
-    doc: `${repo}/blob/main/docs/operations/selfhost.md`,
+    doc: `${REPO}/blob/main/docs/operations/selfhost.md`,
   },
   {
     kind: "device", Icon: HardDrive, tab: "This Mac only", title: "Keep it on this Mac, without a server",
     needs: ["A Mac with macOS 26 or newer", "Another disk for encrypted copies"],
     steps: [
-      { title: "Download UrKey for Mac", text: <a href={dmg} rel="noopener noreferrer">{download.file}, {download.megabytes} MB</a> },
-      { title: "Check the file", text: <>The result must match the <a href="#source">checksum on this page</a>.</>, code: `shasum -a 256 ~/Downloads/${download.file}` },
+      { title: "Download UrKey for Mac", text: <a href={DMG} rel="noopener noreferrer">{download.file}, {download.megabytes} MB</a> },
+      { title: "Check the file", text: <>The result must be <code>{download.sha256}</code></>, code: `shasum -a 256 ~/Downloads/${download.file}` },
       { title: "Install and allow it", text: <>Drag UrKey to Applications and open it. Apple has not notarized this alpha, so macOS blocks it at first: if the checksum matched, go to System Settings › Privacy &amp; Security and choose <b>Open Anyway</b>.</> },
       { title: "Choose No server? Keep it on this Mac only", text: "Then choose a master password and save your Emergency Kit." },
       { title: "Save an encrypted copy", text: <>In Settings › Security choose <b>Export an encrypted copy…</b> and keep it on another disk. Do it again after big changes.</> },
     ],
     notes: ["This Mac has the only copy. If it is lost, only an exported copy brings your vault back.", "The download has no Touch ID unlock yet."],
-    doc: `${repo}/blob/main/docs/operations/release.md`,
+    doc: `${REPO}/blob/main/docs/operations/release.md`,
   },
 ];
 
@@ -97,13 +98,68 @@ function Command({ code, label }: { code: string; label: string }) {
   );
 }
 
-export function Guides({ repo, dmg, kind, onKind }: { repo: string; dmg: string; kind: HomeKind; onKind: (kind: HomeKind) => void }) {
-  const all = guides(repo, dmg);
+function GuideBody({ guide, open, title, Sub }: { guide: Guide; open: boolean; title?: ReactNode; Sub: "h3" | "h5" }) {
+  const { kind, title: name, needs, steps, notes, doc } = guide;
+  return (
+    <>
+      <div className={g.main}>
+        {title}
+        <ol className={g.steps}>
+          {steps.map((step) => (
+            <li key={step.title}>
+              <Sub>{step.title}</Sub>
+              {step.text !== undefined && <p>{step.text}</p>}
+              {step.code !== undefined && <Command code={step.code} label={step.title} />}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <aside className={g.side} aria-label={`Before you start: ${name}`}>
+        {open && <HomeMap kind={kind} />}
+        <Sub>You need</Sub>
+        <ul>
+          {needs.map((x) => (
+            <li key={x}>
+              <Check size={16} aria-hidden="true" /> {x}
+            </li>
+          ))}
+        </ul>
+        <Sub>Good to know</Sub>
+        <ul>
+          {notes.map((x) => (
+            <li key={x}>
+              <Info size={16} aria-hidden="true" /> {x}
+            </li>
+          ))}
+        </ul>
+        {doc !== undefined && (
+          <a className={g.doc} href={doc} rel="noopener noreferrer">
+            <BookOpen size={16} aria-hidden="true" /> Read the full guide
+          </a>
+        )}
+      </aside>
+    </>
+  );
+}
+
+export const guideTitle = (kind: HomeKind) => GUIDES.find((x) => x.kind === kind)?.title ?? "";
+
+/** One guide by itself, for a phone's sheet; the sheet shows its title. */
+export function GuideSheet({ kind }: { kind: HomeKind }) {
+  const guide = GUIDES.find((x) => x.kind === kind);
+  return guide === undefined ? null : (
+    <div className={`${g.guides} ${g.inSheet}`}>
+      <GuideBody guide={guide} open Sub="h3" />
+    </div>
+  );
+}
+
+export function Guides({ kind, onKind }: { kind: HomeKind; onKind: (kind: HomeKind) => void }) {
   const tabs = useRef<Partial<Record<HomeKind, HTMLButtonElement | null>>>({});
-  const at = Math.max(0, all.findIndex((x) => x.kind === kind));
+  const at = Math.max(0, GUIDES.findIndex((x) => x.kind === kind));
   const onKeyDown = (e: KeyboardEvent) => {
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[e.key];
-    const next = to === undefined ? undefined : all[(to + all.length) % all.length];
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: GUIDES.length - 1 }[e.key];
+    const next = to === undefined ? undefined : GUIDES[(to + GUIDES.length) % GUIDES.length];
     if (next === undefined) return;
     e.preventDefault();
     onKind(next.kind);
@@ -113,50 +169,15 @@ export function Guides({ repo, dmg, kind, onKind }: { repo: string; dmg: string;
     <div className={g.guides} id="guides">
       <h3 className={g.heading}>Set it up, step by step</h3>
       <div className={g.tabs} role="tablist" aria-label="Where your vault lives" onKeyDown={onKeyDown}>
-        {all.map(({ kind: k, Icon, tab }) => (
+        {GUIDES.map(({ kind: k, Icon, tab }) => (
           <button key={k} ref={(el) => void (tabs.current[k] = el)} type="button" role="tab" id={`guide-tab-${k}`} aria-controls={`guide-${k}`} aria-selected={k === kind} tabIndex={k === kind ? 0 : -1} onClick={() => onKind(k)}>
             <Icon size={18} aria-hidden="true" /> {tab}
           </button>
         ))}
       </div>
-      {all.map(({ kind: k, title, needs, steps, notes, doc }) => (
-        <div key={k} className={g.panel} role="tabpanel" id={`guide-${k}`} aria-labelledby={`guide-tab-${k}`} hidden={k !== kind}>
-          <div className={g.main}>
-            <h4>{title}</h4>
-            <ol className={g.steps}>
-              {steps.map((step) => (
-                <li key={step.title}>
-                  <h5>{step.title}</h5>
-                  {step.text !== undefined && <p>{step.text}</p>}
-                  {step.code !== undefined && <Command code={step.code} label={step.title} />}
-                </li>
-              ))}
-            </ol>
-          </div>
-          <aside className={g.side} aria-label={`Before you start: ${title}`}>
-            {k === kind && <HomeMap kind={k} />}
-            <h5>You need</h5>
-            <ul>
-              {needs.map((x) => (
-                <li key={x}>
-                  <Check size={16} aria-hidden="true" /> {x}
-                </li>
-              ))}
-            </ul>
-            <h5>Good to know</h5>
-            <ul>
-              {notes.map((x) => (
-                <li key={x}>
-                  <Info size={16} aria-hidden="true" /> {x}
-                </li>
-              ))}
-            </ul>
-            {doc !== undefined && (
-              <a className={g.doc} href={doc} rel="noopener noreferrer">
-                <BookOpen size={16} aria-hidden="true" /> Read the full guide
-              </a>
-            )}
-          </aside>
+      {GUIDES.map((guide) => (
+        <div key={guide.kind} className={g.panel} role="tabpanel" id={`guide-${guide.kind}`} aria-labelledby={`guide-tab-${guide.kind}`} hidden={guide.kind !== kind}>
+          <GuideBody guide={guide} open={guide.kind === kind} title={<h4>{guide.title}</h4>} Sub="h5" />
         </div>
       ))}
     </div>
