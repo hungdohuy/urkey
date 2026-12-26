@@ -221,6 +221,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (t)** — `scripts/release.sh <version>` does a whole release and publishes only after a typed "yes"; `--rehearse` stops before that (owner request, `docs/operations/release.md`).
 - **2026-12-26 (s)** — Version 0.1.4, `UrKey-0.1.4.dmg` (SHA-256 `5823398b…`) and `urk-0.1.4-macos.tar.gz`, both built from `adf3f30` (tag `v0.1.4`): the DMG window, the licenses in the app and the installer's colors and question.
 - **2026-12-26 (r)** — The DMG opens in a designed window: large UrKey icon, arrow, Applications (`scripts/release/dmg.sh`, owner request). The licenses moved from the DMG into the app. Released in 0.1.4.
 - **2026-12-26 (q)** — `install.sh` names each step, shows both checksums and, in a terminal, a progress bar and colors. After the Mac app it asks whether to open it; the "test data only" line at its end is gone (owner requests; README, website and app still say it).

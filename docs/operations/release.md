@@ -46,12 +46,21 @@ its secrets in a plain file there (development only). After an update macOS may 
 [`agent-install.md`](../../apps/web/public/agent-install.md), served at `/agent-install.md`, is what an AI agent follows when a person asks it to install UrKey. Keep it in step with the README and the website.
 
 ## Publish a version (owner, or at the owner's request)
-1. Raise the version in the three places named in `alpha.md`, run the checks there, commit.
-2. `scripts/apple.sh dmg` writes `target/release-mac/UrKey-<version>.dmg` and `SHA256SUMS`.
-3. Open the DMG, look at its window in light and dark mode, and open the app once.
-4. Tag **the commit the DMG was built from** as `v<version>`, push the tag, and create the release with both files:
-   `gh release create v<version> --verify-tag --prerelease --title "UrKey <version> (alpha)" --notes-file <file> <dmg> SHA256SUMS`.
-5. `scripts/release/cli.sh` builds `urk` from that tag and writes its version and checksum into `apps/web/public/install.sh`. Put the checksum of the DMG there too (`APP_SHA256`). Add the file to the release:
-   `gh release upload v<version> target/release-cli/urk-<version>-macos.tar.gz`. Push and deploy only after that.
-6. Put the version, size and checksum into `apps/web/src/landing/download.json`. A test fails while its version differs from the web app's.
-7. Deploy the web app after the release is public, so its download link works.
+```bash
+scripts/release.sh 0.1.5 --rehearse   # build and check everything; nothing leaves this Mac
+scripts/release.sh 0.1.5              # the same (finished steps are kept), then publish after you type "yes"
+```
+
+Commit your work first. The script then:
+1. asks what is new, for the release notes (`--notes <file>` skips the question);
+2. raises the version in every file, commits it and tags that commit on this Mac;
+3. builds the DMG and `urk` from that commit, and puts the version, size and checksums into the installer, website, README and `PROGRESS.md`;
+4. looks for private settings in what will be public, starts the app from the DMG, installs both downloads into a temporary folder
+   and runs `scripts/dev.sh check`; `--full` adds `scripts/apple.sh test`;
+5. shows a summary and waits. **Look at the DMG window here.** Only `yes` goes on;
+6. pushes `main` and the tag, publishes the GitHub release, downloads it again to compare the checksums, deploys the website and checks it.
+
+If a step fails, fix it, commit, and run the same command again. A tag that is on GitHub never moves: a mistake after that needs the next
+version. The script never deploys the API: run `scripts/deploy.sh migrate` and `scripts/deploy.sh api` first when the server changed.
+The text around the list of news is `scripts/release/notes.md`; logs are in `target/release/<version>/`.
+`tests/integration/release_sh.sh` tests the script against a made-up repository.

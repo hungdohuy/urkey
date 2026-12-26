@@ -213,6 +213,10 @@ cmd_test() {
     && cargo test --workspace -q && cargo test -p crypto-core --features test-vectors -q) || die "Rust checks failed"
   step "installer for the Mac (install.sh)"
   "$ROOT/tests/integration/install_sh.sh" || die "install.sh failed"
+  if [[ "$(uname)" == Darwin ]]; then
+    step "release script"
+    "$ROOT/tests/integration/release_sh.sh" || die "release.sh failed"
+  fi
   step "Web + Worker: lint, typecheck, unit tests"
   (cd "$ROOT" && pnpm -r lint && pnpm -r typecheck && pnpm -r test) || die "web/worker checks failed"
   ok "fast checks passed"
