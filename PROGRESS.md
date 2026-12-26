@@ -221,6 +221,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (k)** — Mac and iPhone apps: the welcome screen shows the version at the bottom, right on the Mac and centered on iPhone (owner request). Not in 0.1.2.
 - **2026-12-26 (j)** — Apple apps: the server comes from the build (`URKEY_API_ORIGIN`; the DMG takes it from `deploy.env`) and is not shown.
   "Use my own server" in the create, sign-in and recovery forms replaces it; the address is tidied and checked before anything is sent
   (native-apps.md §8.2 question 4). Before, the download pointed to `localhost` and a trailing slash broke sign-in.

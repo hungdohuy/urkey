@@ -123,6 +123,7 @@ used.
 
 ### 3.3 Sign in on this device (enrollment, crypto §7.4)
 
+Native apps: the welcome screen shows the app version at the bottom: right on the Mac, centered on iPhone and iPad.
 Native apps: §3.2, §3.3 and §3.5 end with **Use my own server** (off). Turned on, it shows **Server address** with one line under
 it: what to enter, "UrKey server found", or what is wrong (native-apps.md §8.2, question 4).
 

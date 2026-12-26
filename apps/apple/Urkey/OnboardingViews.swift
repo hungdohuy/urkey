@@ -22,6 +22,13 @@ struct WelcomeView: View {
             }
             .defaultScrollAnchor(.center)
             .scrollBounceBehavior(.basedOnSize)
+            // An inset, not an overlay: in a small window or with large text it never covers a button.
+            .safeAreaInset(edge: .bottom, alignment: Self.versionAlignment, spacing: 0) {
+                Text("Version \(AppVersion.short)")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, Theme.space4).padding(.bottom, Theme.space3)
+                    .accessibilityIdentifier("welcome.version")
+            }
             .task { await model.refreshServerInfo() }
         default:
             #if os(macOS)
@@ -52,6 +59,15 @@ struct WelcomeView: View {
             .scrollDismissesKeyboardIfAvailable()
             #endif
         }
+    }
+
+    /// The window's corner on the Mac, the middle on iPhone and iPad (owner request).
+    private static var versionAlignment: HorizontalAlignment {
+        #if os(macOS)
+        .trailing
+        #else
+        .center
+        #endif
     }
 
     private func header(showsTagline: Bool) -> some View {

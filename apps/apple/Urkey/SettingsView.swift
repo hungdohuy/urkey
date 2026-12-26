@@ -814,16 +814,22 @@ struct ActivityTab: View {
 
 // MARK: About
 
+/// The version of this app, as the welcome screen and About show it.
+enum AppVersion {
+    static var short: String { value("CFBundleShortVersionString") }
+    static var build: String { value("CFBundleVersion") }
+    private static func value(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "?" }
+}
+
 struct AboutTab: View {
     @Environment(AppModel.self) private var app
     @State private var server: String?
 
     var body: some View {
-        let info = Bundle.main
         VStack(spacing: Theme.space3) {
             BrandMark(size: 72)
             Wordmark(size: 28)
-            Text("Version \(info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(info.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"))")
+            Text("Version \(AppVersion.short) (\(AppVersion.build))")
                 .foregroundStyle(.secondary).accessibilityIdentifier("about.version")
             Text(app.isDeviceOnly
                 ? "Your vault is encrypted and kept on this \(DeviceWord.name) only. It is never sent anywhere."
