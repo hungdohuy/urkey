@@ -20,7 +20,7 @@
 </p>
 
 > [!WARNING]
-> **UrKey is an alpha (0.1.1). Use test data only.** All features below are built and tested, but no independent
+> **UrKey is an alpha (0.1.2). Use test data only.** All features below are built and tested, but no independent
 > security review has happened yet. Don't store real passwords until it has. Follow the state in [`PROGRESS.md`](PROGRESS.md).
 
 ## What is UrKey?
@@ -105,8 +105,8 @@ API, the database and the web app to your account. Follow the [Cloudflare guide]
 
 ### Mac app
 
-You need macOS 26 or newer. Download `UrKey-0.1.1.dmg` and `SHA256SUMS` from the
-[0.1.1 release](https://github.com/hungdohuy/urkey/releases/tag/v0.1.1) into the same folder, and check the file there:
+You need macOS 26 or newer. Download `UrKey-0.1.2.dmg` and `SHA256SUMS` from the
+[0.1.2 release](https://github.com/hungdohuy/urkey/releases/tag/v0.1.2) into the same folder, and check the file there:
 
 ```bash
 shasum -a 256 -c SHA256SUMS
