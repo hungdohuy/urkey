@@ -106,9 +106,30 @@ public final class KeychainSecretStore: SecretStore, @unchecked Sendable {
     }
 
     private func deleteItem(_ name: SecretName, legacy: Bool) throws {
-        let status = SecItemDelete(base(name, legacy: legacy) as CFDictionary)
+        var status = SecItemDelete(base(name, legacy: legacy) as CFDictionary)
+        #if os(macOS)
+        if legacy, status == errSecInvalidOwnerEdit { status = deleteLegacyItemOfAnotherBuild(name) }
+        #endif
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.error(status) }
     }
+
+    #if os(macOS)
+    /// In the login keychain `SecItemDelete` refuses an item that another build of the app stored
+    /// (`errSecInvalidOwnerEdit`), and every ad-hoc build counts as another app. Without this, the vault
+    /// of an earlier build could not be removed or replaced after an update. The item is found by its
+    /// exact service and account names, and its value is never read.
+    private func deleteLegacyItemOfAnotherBuild(_ name: SecretName) -> OSStatus {
+        var query = base(name, legacy: true)
+        query[kSecReturnRef as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let result, CFGetTypeID(result) == SecKeychainItemGetTypeID() else {
+            return status == errSecSuccess ? errSecInvalidOwnerEdit : status
+        }
+        return SecKeychainItemDelete(unsafeDowncast(result, to: SecKeychainItem.self))
+    }
+    #endif
 
     /// Runs `body`; if the data protection keychain is unavailable and the fallback is enabled
     /// (debug builds only), retries once in the legacy keychain and keeps using it.

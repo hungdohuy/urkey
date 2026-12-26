@@ -213,3 +213,32 @@ func aRelaunchedAdHocAppStillFindsItsSecretKey() throws {
     let release = KeychainSecretStore(service: service)
     #expect((try? release.read(name)) == nil)
 }
+
+#if os(macOS)
+/// Every ad-hoc build counts as another app to the login keychain, which then refuses `SecItemDelete`
+/// (-25244). `/usr/bin/security` plays the earlier build here. Once, a Mac with a vault from an earlier
+/// build could not remove it: "Something went wrong" on the lock screen, with no way out.
+@Test(.enabled(if: !keychainUsable && legacyKeychainUsable, "needs a host without a team id but with a login keychain"))
+func itemsOfAnEarlierBuildCanBeDeletedAndReplaced() throws {
+    let service = "dev.urkey.tests.\(UUID().uuidString)"
+    let name = SecretName.deviceSeed(deviceId: "TESTDEVICE")
+    func storeAsAnotherApp() throws {
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        tool.arguments = ["add-generic-password", "-s", service, "-a", name.account, "-w", "test-only"]
+        try tool.run()
+        tool.waitUntilExit()
+        try #require(tool.terminationStatus == 0)
+    }
+    let store = KeychainSecretStore(service: service, fallbackToLegacyKeychain: true)
+    defer { try? store.delete(name) }
+
+    try storeAsAnotherApp()
+    try store.delete(name)
+    #expect(try store.attributes(of: name) == nil)
+
+    try storeAsAnotherApp()
+    try store.write(name, SecretBytes(Data([7, 8])))
+    #expect(try store.read(name)?.withData { $0 } == Data([7, 8]))
+}
+#endif
