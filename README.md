@@ -20,7 +20,7 @@
 </p>
 
 > [!WARNING]
-> **UrKey is an alpha (0.1.2). Use test data only.** All features below are built and tested, but no independent
+> **UrKey is an alpha (0.1.3). Use test data only.** All features below are built and tested, but no independent
 > security review has happened yet. Don't store real passwords until it has. Follow the state in [`PROGRESS.md`](PROGRESS.md).
 
 ## What is UrKey?
@@ -124,8 +124,8 @@ sh apps/web/public/install.sh app
 Every UrKey web app serves the same script, so without the code use its address, for example the one from Docker:
 `curl -fsSL http://localhost:8080/install.sh | sh -s -- app`. Run it again to update; your vault stays.
 
-**By hand:** download `UrKey-0.1.2.dmg` and `SHA256SUMS` from the
-[0.1.2 release](https://github.com/hungdohuy/urkey/releases/tag/v0.1.2) into the same folder, and check the file there:
+**By hand:** download `UrKey-0.1.3.dmg` and `SHA256SUMS` from the
+[0.1.3 release](https://github.com/hungdohuy/urkey/releases/tag/v0.1.3) into the same folder, and check the file there:
 
 ```bash
 shasum -a 256 -c SHA256SUMS

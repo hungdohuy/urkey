@@ -12,9 +12,9 @@
 #   URKEY_DOWNLOAD_BASE  another place for the downloads, e.g. a mirror; the checksums stay the same
 #
 # The version and checksums are set with each release (docs/operations/release.md in the source code).
-VERSION=0.1.2
-URK_SHA256=d109c62fe30d725d6e086b173c48ed72d80238b6f130b714e1b4b7311ac6697e
-APP_SHA256=4a9aad614a973517ec211f7c559862d6b510b70f8f32d2db3f9a5af16c7766a3
+VERSION=0.1.3
+URK_SHA256=2e3b36c15d8ed538595920ca819dfc69c46b31d80fba5925df267d98eda449da
+APP_SHA256=ad579fe486b2b1b9676f91788157dd9000779d47c4878ce65e8938d62a024954
 
 set -eu
 

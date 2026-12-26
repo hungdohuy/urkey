@@ -16,7 +16,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
-| Version | `0.1.2` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.2` |
+| Version | `0.1.3` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.3` |
 | Data | **Test data only** until M2. Deployed to the owner's Cloudflare account since 2026-12-25 (`docs/operations/deploy.md`). |
 
 ## Resume here (next steps, in order)
@@ -221,9 +221,10 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
-- **2026-12-26 (m)** — Installer for the Mac, served by the web app at `/install.sh` (owner request): `… | sh -s -- app` installs the Mac app, `… | sh` installs `urk`. `scripts/release/cli.sh` builds the `urk` download; the test runs in `dev.sh check`. `/agent-install.md` and a message to copy (README, each guide on the landing page) let an AI agent do the installation without seeing passwords, keys or codes. **For the owner:** the threat model (§10, T-3) now says that installing this way trusts the site once. `urk` installs once `urk-0.1.2-macos.tar.gz` is on the 0.1.2 release.
+- **2026-12-26 (n)** — Version 0.1.3, `UrKey-0.1.3.dmg` (SHA-256 `ad579fe4…`) and `urk-0.1.3-macos.tar.gz`, both built from `e42b2eb` (tag `v0.1.3`). New for users: the version on the welcome screen. **Known, not new:** rarely (1 of 12 and 1 of 60 runs of `update.spec.ts`) "Update now" in the web app does nothing: the new service worker stays in `waiting`, also after a second message, so the browser probably still counts an event of the old worker as running. The old release keeps working; not fixed yet.
+- **2026-12-26 (m)** — Installer for the Mac, served by the web app at `/install.sh` (owner request): `… | sh -s -- app` installs the Mac app, `… | sh` installs `urk`. `scripts/release/cli.sh` builds the `urk` download; the test runs in `dev.sh check`. `/agent-install.md` and a message to copy (README, each guide on the landing page) let an AI agent do the installation without seeing passwords, keys or codes. **For the owner:** the threat model (§10, T-3) now says that installing this way trusts the site once. Live since 2026-12-26.
 - **2026-12-26 (l)** — Landing page (owner request): the Mac download moved to the first view, GitHub's mark on the repository link in the top bar, and the note "Not post-quantum yet: signing in" removed. The claim still names the vault only (a test checks it); `README.md` keeps the limit.
-- **2026-12-26 (k)** — Mac and iPhone apps: the welcome screen shows the version at the bottom, right on the Mac and centered on iPhone (owner request). Not in 0.1.2.
+- **2026-12-26 (k)** — Mac and iPhone apps: the welcome screen shows the version at the bottom, right on the Mac and centered on iPhone (owner request). Released in 0.1.3.
 - **2026-12-26 (j)** — Apple apps: the server comes from the build (`URKEY_API_ORIGIN`; the DMG takes it from `deploy.env`) and is not shown.
   "Use my own server" in the create, sign-in and recovery forms replaces it; the address is tidied and checked before anything is sent
   (native-apps.md §8.2 question 4). Before, the download pointed to `localhost` and a trailing slash broke sign-in.
