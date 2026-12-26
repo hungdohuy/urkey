@@ -1,10 +1,10 @@
-# Alpha release checklist (0.1.2)
+# Alpha release checklist (0.1.3)
 
 What "alpha" means here: the owner's own devices, **test data only** (milestone M1). Real credentials wait for
 the independent review (M2, `docs/roadmap.md`). Results of the last full run are in `PROGRESS.md`.
 
 ## Ready
-- One version everywhere: `0.1.2` (CLI, web, Apple apps). Raise `Cargo.toml`, `apps/web/package.json` and
+- One version everywhere: `0.1.3` (CLI, web, Apple apps). Raise `Cargo.toml`, `apps/web/package.json` and
   `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `apps/apple/Config/Base.xcconfig` together.
 - No known vulnerable or yanked production dependency (`cargo deny check`, `pnpm audit --prod`).
 
