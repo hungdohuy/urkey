@@ -90,6 +90,25 @@ if [[ "$(uname)" == Darwin ]]; then
   run "$T/install.sh" URKEY_APP_DIR="$apps" || fail "the app did not update: $(cat "$T/out")"
   [[ ! -e "$apps/UrKey.app/old" ]] || fail "the old app was not replaced"
 
+  ! grep -q "$(printf '\033')" "$T/out" || fail "colors without a terminal"
+  grep -q 'Open UrKey from Applications' "$T/out" || fail "no word about how to open the app"
+
+  # In a terminal: colors, and a question whose answer comes from the terminal and not from the piped script.
+  printf '#!/bin/sh\necho "$1" >>"%s"\n' "$T/opened" >"$T/bin/open"
+  chmod +x "$T/bin/open"
+  in_terminal() { # in_terminal <answer> [VAR=value...]
+    local answer=$1; shift
+    env HOME="$T/home" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$T/tmp" TERM=xterm URKEY_DOWNLOAD_BASE="file://$T/release" \
+      URKEY_APP_DIR="$apps" "$@" python3 -I "$ROOT/tests/integration/answer_in_terminal.py" "$answer" "cat '$T/install.sh' | sh -s -- app" >"$T/out" \
+      || fail "the install in a terminal failed: $(cat "$T/out")"
+  }
+  in_terminal n
+  [[ ! -e "$T/opened" ]] || fail "the app was opened after the answer no"
+  grep -q "$(printf '\033')\[32m" "$T/out" || fail "no colors in a terminal"
+  in_terminal "" NO_COLOR=1
+  [[ "$(cat "$T/opened")" == "$apps/UrKey.app" ]] || fail "Enter did not open the app"
+  ! grep -q "$(printf '\033')\[" "$T/out" || fail "NO_COLOR was ignored"
+
   touch "$apps/UrKey.app/old"
   refuses "a wrong checksum of the app" 'checksum of .* is wrong' "$T/bad.sh" URKEY_APP_DIR="$apps"
   refuses "an older macOS" 'needs macOS 26' "$T/install.sh" URKEY_APP_DIR="$apps" FAKE_MACOS=15.7

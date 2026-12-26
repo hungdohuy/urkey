@@ -5,10 +5,11 @@
 #   curl -fsSL https://YOUR_URKEY_SITE/install.sh | sh -s -- app     the Mac app
 #   curl -fsSL https://YOUR_URKEY_SITE/install.sh | sh -s -- app urk both
 #
-# It downloads the files of one GitHub release and checks them against the checksums below. It asks for nothing, never uses
-# sudo, and writes only UrKey.app and urk. Settings (environment):
+# It downloads the files of one GitHub release and checks them against the checksums below. It never uses sudo and writes only
+# UrKey.app and urk. In a terminal it asks at the end whether to open UrKey. Settings (environment):
 #   URKEY_APP_DIR        folder for UrKey.app (default: /Applications, or ~/Applications if that is not writable)
 #   URKEY_INSTALL_DIR    folder for urk (default: ~/.local/bin)
+#   NO_COLOR             any value: no colors (there are none outside a terminal)
 #   URKEY_DOWNLOAD_BASE  another place for the downloads, e.g. a mirror; the checksums stay the same
 #
 # The version and checksums are set with each release (docs/operations/release.md in the source code).
@@ -19,10 +20,17 @@ APP_SHA256=ad579fe486b2b1b9676f91788157dd9000779d47c4878ce65e8938d62a024954
 set -eu
 
 say() { printf '%s\n' "$@"; }
-step() { say "" "==> $*"; }
-ok() { say "    ✓ $*"; }
-note() { say "    $*"; }
-die() { printf 'UrKey: %s\n' "$*" >&2; exit 1; }
+
+# Colors for people only, never in a log.
+bold='' dim='' blue='' green='' red='' off=''
+if [ -t 1 ] && [ -t 2 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+  esc=$(printf '\033')
+  bold="${esc}[1m" dim="${esc}[2m" blue="${esc}[1;34m" green="${esc}[32m" red="${esc}[1;31m" off="${esc}[0m"
+fi
+step() { say "" "$blue==>$off $bold$*$off"; }
+ok() { say "    ${green}✓$off $*"; }
+note() { say "    $dim$*$off"; }
+die() { printf '%s\n' "$off${red}UrKey:$off $*" >&2; exit 1; }
 
 cleanup() {
   [ -z "${mounted:-}" ] || hdiutil detach -quiet "$tmp/dmg" || hdiutil detach -quiet -force "$tmp/dmg" || true
@@ -36,7 +44,9 @@ fetch() {
   note "from $base"
   # A progress bar for people; nothing but errors in a log or for an AI agent.
   if [ -t 2 ]; then bar=--progress-bar; else bar=-sS; fi
+  printf %s "$green" >&2 # the bar's color
   curl -fL "$bar" --proto '=https,file' --proto-redir '=https' --tlsv1.2 -o "$tmp/$1" "$base/$1" || die "the download failed: $base/$1"
+  printf %s "$off" >&2
   ok "$(wc -c <"$tmp/$1" | awk '{ printf "%.1f MB", $1 / 1000000 }') downloaded"
 
   step "Checking the download"
@@ -94,9 +104,8 @@ install_app() {
   mv "$new" "$app"
   new=
   hdiutil detach -quiet "$tmp/dmg" && mounted=
-  ok "Installed UrKey $VERSION: $app"
-  say "" "Open it from Applications, or with:" "  open \"$app\""
-  say "This alpha is not notarized by Apple. If macOS blocks it: System Settings › Privacy & Security › Open Anyway."
+  ok "${bold}Installed UrKey $VERSION$off: $app"
+  say "" "This alpha is not notarized by Apple. If macOS blocks it: System Settings › Privacy & Security › Open Anyway."
 }
 
 install_urk() {
@@ -119,7 +128,7 @@ install_urk() {
   chmod 755 "$new"
   mv -f "$new" "$dir/urk" # in one step: an urk that is running is not disturbed
   new=
-  ok "Installed urk $VERSION: $dir/urk"
+  ok "${bold}Installed urk $VERSION$off: $dir/urk"
 
   found=$(command -v urk || true)
   if [ -z "$found" ]; then
@@ -136,10 +145,27 @@ install_urk() {
     say "  launchctl kickstart -k gui/$(id -u)/dev.urkey.agent"
   fi
   say ""
-  say "Next:"
+  say "${bold}Next, to use urk:$off"
   say "  urk init --server https://YOUR_SERVER        the address of its API"
   say "  urk login --email you@example.com            if you have an account"
   say "  urk account create --email you@example.com   if you have a setup code"
+}
+
+# The script itself comes in on stdin (`curl | sh`), so the answer is read from the terminal.
+offer_to_open() {
+  if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+    say ""
+    printf %s "${bold}Open UrKey now?$off [Y/n] "
+    read -r answer </dev/tty || answer=n
+    case "$answer" in
+      '' | [Yy]*)
+        open "$app" || die "UrKey is installed but did not open: $app"
+        ok "UrKey is opening"
+        return
+        ;;
+    esac
+  fi
+  say "" "Open UrKey from Applications, or with:" "  open \"$app\""
 }
 
 # Everything is in functions that the last line calls, so a download that stops halfway runs nothing.
@@ -156,11 +182,12 @@ main() {
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM PIPE
 
-  say "UrKey installer, version $VERSION"
+  say "${bold}UrKey installer$off, version $VERSION"
+  app=
   for part; do
     "install_$part"
   done
-  say "" "UrKey is an alpha: use test data only."
+  [ -z "$app" ] || offer_to_open
 }
 
 main "$@"

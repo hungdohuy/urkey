@@ -31,7 +31,8 @@ If you can't tell, ask. A vault kept on one Mac only works with the Mac app, not
 ## The installer
 
 `install.sh` is next to this page: take this page's address and replace `agent-install.md` with `install.sh`. In a copy of the source code it is
-`apps/web/public/install.sh`; if you read this on GitHub, clone the code and use that. It installs on a Mac only, checks a checksum, asks for nothing and needs no `sudo`. Download it, read it, then run it as the
+`apps/web/public/install.sh`; if you read this on GitHub, clone the code and use that. It installs on a Mac only, checks a checksum and needs no `sudo`. In a
+terminal it asks at the end whether to open UrKey: leave that answer to the person. Download it, read it, then run it as the
 section below says:
 
 ```bash
