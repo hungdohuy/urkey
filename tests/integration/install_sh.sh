@@ -42,6 +42,12 @@ for shell in sh $(command -v dash || true) bash; do
   grep -q 'export PATH=' "$T/out" || fail "no word about the PATH"
 done
 
+# Every step is named, and without a terminal there is no progress bar in the output.
+for words in '==> Downloading urk-' "expected SHA-256  $(sum "$tgz")" 'the checksums match' '==> Installing urk'; do
+  grep -qF -- "$words" "$T/out" || fail "the output does not say: $words"
+done
+! grep -q '%\|####' "$T/out" || fail "a progress bar without a terminal"
+
 echo old >"$urk"
 run "$T/install.sh" PATH="$T/home/.local/bin:$T/bin:/usr/bin:/bin" || fail "an update failed"
 [[ "$("$urk" --version)" == "urk $version" ]] || fail "the update did not replace the old urk"

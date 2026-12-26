@@ -18,7 +18,10 @@ APP_SHA256=ad579fe486b2b1b9676f91788157dd9000779d47c4878ce65e8938d62a024954
 
 set -eu
 
-say() { printf '%s\n' "$*"; }
+say() { printf '%s\n' "$@"; }
+step() { say "" "==> $*"; }
+ok() { say "    ✓ $*"; }
+note() { say "    $*"; }
 die() { printf 'UrKey: %s\n' "$*" >&2; exit 1; }
 
 cleanup() {
@@ -29,16 +32,28 @@ cleanup() {
 
 # fetch <file> <sha256>: into $tmp, or stop
 fetch() {
-  curl -fsSL --proto '=https,file' --proto-redir '=https' --tlsv1.2 -o "$tmp/$1" "$base/$1" || die "the download failed: $base/$1"
+  step "Downloading $1"
+  note "from $base"
+  # A progress bar for people; nothing but errors in a log or for an AI agent.
+  if [ -t 2 ]; then bar=--progress-bar; else bar=-sS; fi
+  curl -fL "$bar" --proto '=https,file' --proto-redir '=https' --tlsv1.2 -o "$tmp/$1" "$base/$1" || die "the download failed: $base/$1"
+  ok "$(wc -c <"$tmp/$1" | awk '{ printf "%.1f MB", $1 / 1000000 }') downloaded"
+
+  step "Checking the download"
+  note "expected SHA-256  $2"
   got=$(shasum -a 256 "$tmp/$1" | cut -d ' ' -f 1)
   [ "$got" = "$2" ] || die "the checksum of $1 is wrong, so it was not installed. Expected $2, got $got"
+  note "received SHA-256  $got"
+  ok "the checksums match"
 }
 
 bundle() { plutil -extract "$2" raw "$1/Contents/Info.plist" 2>/dev/null || true; }
 
 install_app() {
+  step "Checking this Mac"
   major=$(sw_vers -productVersion | cut -d . -f 1)
   [ "$major" -ge 26 ] || die "the Mac app needs macOS 26 or newer"
+  ok "macOS $(sw_vers -productVersion)"
   dir="${URKEY_APP_DIR:-/Applications}"
   [ -n "${URKEY_APP_DIR:-}" ] || [ -w "$dir" ] || dir="$HOME/Applications"
   case "$dir" in /*) ;; *) die "URKEY_APP_DIR must be a full path" ;; esac
@@ -47,30 +62,41 @@ install_app() {
     # Replace UrKey only, never something else with its name.
     [ ! -L "$app" ] && [ "$(bundle "$app" CFBundleIdentifier)" = dev.urkey.app ] || die "$app is not UrKey; move it away first"
     ! pgrep -qf "^$app/Contents/MacOS/" || die "UrKey is open. Quit it (also from the menu bar) and run this again"
+    old=$(bundle "$app" CFBundleShortVersionString)
+    ok "UrKey $old is installed and not open; it will be replaced. Your vault stays"
+  else
+    old=
+    ok "UrKey is not in $dir yet"
   fi
 
-  say "Downloading UrKey $VERSION for Mac…"
   fetch "UrKey-$VERSION.dmg" "$APP_SHA256"
+
+  step "Checking the app"
   mkdir "$tmp/dmg"
   hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/dmg" "$tmp/UrKey-$VERSION.dmg" </dev/null || die "the DMG does not open"
   mounted=1
+  ok "disk image opened"
   codesign --verify --deep --strict "$tmp/dmg/UrKey.app" 2>/dev/null || die "the app in the DMG is damaged"
+  ok "the app is complete and unchanged"
   [ "$(bundle "$tmp/dmg/UrKey.app" CFBundleShortVersionString)" = "$VERSION" ] || die "the DMG has another version"
+  ok "it is version $VERSION"
 
+  step "Installing UrKey $VERSION"
   mkdir -p "$dir" || die "cannot create $dir"
   new="$dir/.UrKey-new-$$.app"
   ditto "$tmp/dmg/UrKey.app" "$new" || die "cannot write to $dir"
+  ok "copied to $dir"
   if [ -e "$app" ]; then
     # The vault is not in the app, so it stays.
     rm -rf "$app" || die "macOS did not let this terminal replace $app. Move it to the Trash yourself and run this again"
+    ok "removed version $old"
   fi
   mv "$new" "$app"
   new=
   hdiutil detach -quiet "$tmp/dmg" && mounted=
-  say "Installed UrKey $VERSION: $app (checksum verified)."
+  ok "Installed UrKey $VERSION: $app"
+  say "" "Open it from Applications, or with:" "  open \"$app\""
   say "This alpha is not notarized by Apple. If macOS blocks it: System Settings › Privacy & Security › Open Anyway."
-  say "Open it with:"
-  say "  open \"$app\""
 }
 
 install_urk() {
@@ -78,18 +104,22 @@ install_urk() {
   case "$dir" in /*) ;; *) die "URKEY_INSTALL_DIR must be a full path" ;; esac
   [ ! -d "$dir/urk" ] || die "$dir/urk is a folder; choose another place with URKEY_INSTALL_DIR"
 
-  say "Downloading urk $VERSION…"
   fetch "urk-$VERSION-macos.tar.gz" "$URK_SHA256"
+
+  step "Checking urk"
   tar -xzf "$tmp/urk-$VERSION-macos.tar.gz" -C "$tmp" urk
   [ "$("$tmp/urk" --version)" = "urk $VERSION" ] || die "the downloaded urk does not start on this Mac; it was not installed"
+  ok "it starts on this Mac and is version $VERSION"
 
+  step "Installing urk $VERSION"
+  if [ -e "$dir/urk" ]; then note "replacing the urk that is there"; fi
   mkdir -p "$dir" || die "cannot create $dir"
   new="$dir/.urk-new-$$"
   cp "$tmp/urk" "$new" || die "cannot write to $dir"
   chmod 755 "$new"
   mv -f "$new" "$dir/urk" # in one step: an urk that is running is not disturbed
   new=
-  say "Installed urk $VERSION: $dir/urk (checksum verified)."
+  ok "Installed urk $VERSION: $dir/urk"
 
   found=$(command -v urk || true)
   if [ -z "$found" ]; then
@@ -124,13 +154,13 @@ main() {
   base="${URKEY_DOWNLOAD_BASE:-https://github.com/hungdohuy/urkey/releases/download/v$VERSION}"
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/urkey-install.XXXXXX")
   trap cleanup EXIT
-  trap 'exit 1' HUP INT TERM
+  trap 'exit 1' HUP INT TERM PIPE
 
+  say "UrKey installer, version $VERSION"
   for part; do
     "install_$part"
-    say ""
   done
-  say "UrKey is an alpha: use test data only."
+  say "" "UrKey is an alpha: use test data only."
 }
 
 main "$@"
