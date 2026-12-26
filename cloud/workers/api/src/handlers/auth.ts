@@ -50,7 +50,8 @@ export async function createAccount(request: Request, env: Env, now: number): Pr
   const req = obj(await readJson(request, 64 * 1024));
   // ADR 0027 §4: without a valid setup code nothing else is looked at (no payload parsing, no
   // email lookup), and every refusal is the same `403 registration_closed`.
-  let invitation: { codeHash: string; email: string } | null = null;
+  // `email` is null for an open code (ADR 0027 §4a): any email, up to the code's number of accounts.
+  let invitation: { codeHash: string; email: string | null } | null = null;
   if (accountCreationMode(env.ACCOUNT_CREATION) === "setup_code") {
     const code = normalizeSetupCode(req["setup_code"]);
     if (code === null) throw new ApiError(403, "registration_closed");
@@ -58,8 +59,16 @@ export async function createAccount(request: Request, env: Env, now: number): Pr
     const row = await env.DB.prepare("SELECT email FROM invitations WHERE code_hash = ? AND used_at IS NULL AND expires_at >= ?")
       .bind(codeHash, now)
       .first<{ email: string }>();
-    if (row === null) throw new ApiError(403, "registration_closed");
-    invitation = { codeHash, email: row.email };
+    if (row === null) {
+      const open = await env.DB.prepare(
+        `SELECT 1 FROM open_codes WHERE code_hash = ? AND cancelled_at IS NULL
+           AND max_accounts > (SELECT COUNT(*) FROM open_code_uses u WHERE u.code_hash = open_codes.code_hash)`,
+      )
+        .bind(codeHash)
+        .first();
+      if (open === null) throw new ApiError(403, "registration_closed");
+    }
+    invitation = { codeHash, email: row?.email ?? null };
   }
   const payloadBytes = bytes(req, "payload", undefined, 32 * 1024);
   const sigAccount = bytes(req, "sig_account", 64);
@@ -82,7 +91,7 @@ export async function createAccount(request: Request, env: Env, now: number): Pr
   if (!(await verifyEd25519(authPk, msg, sigAccount)) || !(await verifyEd25519(device.devicePk, msg, sigDevice))) {
     throw new ApiError(401, "unauthorized");
   }
-  if (invitation !== null && invitation.email !== email) throw new ApiError(403, "registration_closed");
+  if (invitation !== null && invitation.email !== null && invitation.email !== email) throw new ApiError(403, "registration_closed");
   if ((await loadAccountByEmail(env, email)) !== null) throw new ApiError(409, "email_taken");
   if ((await loadAccount(env, accountId)) !== null) throw new ApiError(409, "conflict");
   const values = [accountId, email, kdfSalt, kdfParams, authPk, rauthPk, unlockEnv, recoveryEnv, vmkId, now, now];
@@ -91,18 +100,32 @@ export async function createAccount(request: Request, env: Env, now: number): Pr
   if (invitation === null) {
     stmts = [env.DB.prepare(`INSERT INTO accounts (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...values), insertDevice(env, accountId, device, "create", now)];
   } else {
-    // One atomic batch: claim the invitation for this account id, then insert the account and
-    // device only if this request's claim succeeded. A second use of the code claims nothing.
+    // One atomic batch: claim the code for this account id, then insert the account and device only
+    // if this request's claim succeeded. A use beyond the code's limit claims nothing.
+    const [claim, claimed] =
+      invitation.email !== null
+        ? [
+            env.DB.prepare("UPDATE invitations SET used_at = ?, account_id = ? WHERE code_hash = ? AND email = ? AND used_at IS NULL AND expires_at >= ?").bind(
+              now,
+              accountId,
+              invitation.codeHash,
+              email,
+              now,
+            ),
+            "invitations",
+          ]
+        : [
+            env.DB.prepare(
+              `INSERT INTO open_code_uses (account_id, code_hash, used_at)
+               SELECT ?, code_hash, ? FROM open_codes WHERE code_hash = ? AND cancelled_at IS NULL
+                 AND max_accounts > (SELECT COUNT(*) FROM open_code_uses u WHERE u.code_hash = open_codes.code_hash)`,
+            ).bind(accountId, now, invitation.codeHash),
+            "open_code_uses",
+          ];
     stmts = [
-      env.DB.prepare("UPDATE invitations SET used_at = ?, account_id = ? WHERE code_hash = ? AND email = ? AND used_at IS NULL AND expires_at >= ?").bind(
-        now,
-        accountId,
-        invitation.codeHash,
-        email,
-        now,
-      ),
+      claim,
       env.DB.prepare(
-        `INSERT INTO accounts (${columns}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invitations WHERE code_hash = ? AND account_id = ?)`,
+        `INSERT INTO accounts (${columns}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ${claimed} WHERE code_hash = ? AND account_id = ?)`,
       ).bind(...values, invitation.codeHash, accountId),
       env.DB.prepare(
         `INSERT INTO devices (device_id, account_id, device_pk, name, platform, client_version, enrolled_via, created_at, last_seen_at)

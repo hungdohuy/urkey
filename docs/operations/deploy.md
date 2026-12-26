@@ -37,6 +37,8 @@ Separate hosts are required (R-SEC-13). The app's CSP `connect-src` allows only 
    ```
    It runs `cf d1 query` with your Cloudflare login (only the code's hash is sent). In UrKey choose **Sign in**, then **Use a
    setup code**. `user list`, `user reissue <email>` and `user cancel <email>` work the same way.
+   To hand out codes before you know the emails: `scripts/deploy.sh admin code add --count 5` (each for one account; `--accounts N`
+   for more). They have no end date: see them with `admin code list`, stop one with `admin code cancel <id>`.
 6. **Recommended (on for the owner's zone since 2026-12-25):** turn on *SSL/TLS › Edge Certificates › Always Use HTTPS* for the zone. Without it both hosts also answer plain
    `http`. UrKey's own clients never use it and the app sends HSTS, but a first visit typed as `http://` is not redirected. The
    setting covers the whole zone, so check your other sites first.

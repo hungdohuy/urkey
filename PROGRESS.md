@@ -221,6 +221,9 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (g)** — Open setup codes at the owner's request (ADR 0027 §4a, migration 0003): any email, limited by the number of accounts, no end date.
+  `urkey-admin code add|list|cancel`, also through `scripts/deploy.sh admin`. Tried on a real self-host server with `urk`. **Not on the live server yet**: run the
+  migration first, then deploy the API (`scripts/deploy.sh migrate`, then `api`), then the web app for the corrected texts.
 - **2026-12-26 (f)** — Fixed: the deployed web app called itself `0.0.0` (landing page footer, Settings › About, device list), because `scripts/deploy.sh` builds without
   `pnpm` and the version came from `npm_package_version`. `vite.config.ts` now reads `package.json`.
 - **2026-12-26 (e)** — Menu bar panel redesigned at the owner's request (`docs/ux/menu-bar-quick-access.md` §7): pictures, the next step and one button

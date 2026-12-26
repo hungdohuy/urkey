@@ -1,10 +1,11 @@
 // Admin socket for the self-hosted server (ADR 0027 §4). A Unix socket in the data directory
 // (mode 0600, reachable only from inside the container), never a network port. One JSON request
-// per connection: {op, email, days}. Replies {ok, ...} with the new code for add/reissue; the
+// per connection: {op, email, days}, or
+// {code: true, op, id, accounts, count} for open codes. Replies {ok, ...} with the new code(s); a
 // code is never logged.
 import { chmodSync, existsSync, unlinkSync } from "node:fs";
 import { createServer } from "node:net";
-import { plan } from "./invitations.mjs";
+import { plan, planCode } from "./invitations.mjs";
 
 export function startAdminSocket(path, db) {
   if (existsSync(path)) unlinkSync(path);
@@ -19,6 +20,11 @@ export function startAdminSocket(path, db) {
       if (!buf.includes("\n")) return;
       try {
         const req = JSON.parse(buf);
+        if (req.code === true) {
+          const c = await planCode(String(req.op), { id: req.id, accounts: req.accounts, count: req.count });
+          const done = await db.batch(c.statements.map((st) => db.prepare(st.sql).bind(...st.params)));
+          return reply({ ok: true, rows: done[0].results, changes: done[0].meta.changes, codes: c.codes, accounts: c.accounts });
+        }
         const p = await plan(String(req.op), req.email, Date.now(), req.days ?? undefined);
         if (p.check && (await db.prepare(p.check.sql).bind(...p.check.params).first())) return reply({ ok: false, error: "that email already has an account" });
         const res = await db.batch(p.statements.map((st) => db.prepare(st.sql).bind(...st.params)));

@@ -370,7 +370,7 @@ struct CreateAccountForm: View {
 extension CreateAccountForm {
     static func notes(_ usesSetupCode: Bool) -> String {
         usesSetupCode
-            ? "Use the email and the setup code your server's administrator gave you. The code works once. We can't reset your master password: your Recovery Key can."
+            ? "Use the setup code your server's administrator gave you. If it was made for one email, use that email. We can't reset your master password: your Recovery Key can."
             : "Your email is used only to sign in. We can't reset your master password: your Recovery Key can."
     }
 }

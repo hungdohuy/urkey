@@ -7,6 +7,9 @@
 //   urkey-admin user reissue <email> [--days N]   new code; the old unused one stops working
 //   urkey-admin user cancel <email>               withdraw an unused invitation
 //   urkey-admin user list                         invitations and their state (no codes)
+//   urkey-admin code add [--accounts N] [--count M]   M open codes for any email, each good for N accounts
+//   urkey-admin code cancel <id>                  stop an open code; accounts made with it stay
+//   urkey-admin code list                         open codes, their use and who used them (no codes)
 //
 // Where it runs:
 //   self-hosted (default): inside the API container, through the server's admin socket
@@ -17,7 +20,7 @@
 import { spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { formatList, plan } from "./invitations.mjs";
+import { formatCodeList, formatList, plan, planCode } from "./invitations.mjs";
 
 const out = (s) => process.stdout.write(s);
 const fail = (msg) => {
@@ -26,10 +29,12 @@ const fail = (msg) => {
 };
 
 function parseArgs(argv) {
-  const a = { positional: [], days: undefined, socket: undefined, cloudflare: undefined, dryRun: false };
+  const a = { positional: [], days: undefined, accounts: undefined, count: undefined, socket: undefined, cloudflare: undefined, dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === "--days") a.days = Number(argv[++i]);
+    else if (v === "--accounts") a.accounts = Number(argv[++i]);
+    else if (v === "--count") a.count = Number(argv[++i]);
     else if (v === "--socket") a.socket = argv[++i];
     else if (v === "--cloudflare") a.cloudflare = argv[++i];
     else if (v === "--dry-run") a.dryRun = true;
@@ -43,6 +48,9 @@ function parseArgs(argv) {
 const USAGE = `usage: urkey-admin user add|reissue <email> [--days N]
        urkey-admin user cancel <email>
        urkey-admin user list
+       urkey-admin code add [--accounts N] [--count M]
+       urkey-admin code cancel <id>
+       urkey-admin code list
 options: --socket <path> (self-hosted, default $URKEY_DATA/admin.sock)
          --cloudflare <d1-database-id> [--dry-run] (own Cloudflare deployment)
 `;
@@ -55,6 +63,18 @@ function printResult(op, r) {
       `    ${r.code}\n\n` +
       "Give it to the user privately. In UrKey they choose Sign in, then \"Use a setup code\".\n" +
       "It works once, only for this email, and is not stored on the server.\n",
+  );
+}
+
+function printCodeResult(op, r) {
+  if (op === "list") return out(formatCodeList(r.rows ?? []));
+  if (op === "cancel") return out(r.changes > 0 ? "code cancelled\n" : "no open code with that id\n");
+  const each = r.accounts === 1 ? "1 account" : `${r.accounts} accounts`;
+  out(
+    `${r.codes.length} open setup code${r.codes.length === 1 ? "" : "s"}, each for ${each}, any email, no end date:\n\n` +
+      r.codes.map((c) => `    ${c.code}    (id ${c.id})\n`).join("") +
+      "\nAnyone who has a code can use it, so send it privately. In UrKey they choose \"Use a setup code\".\n" +
+      "Codes are not stored on the server and cannot be shown again. Stop one with: code cancel <id>\n",
   );
 }
 
@@ -108,9 +128,25 @@ async function viaCloudflare(databaseId, op, email, days, dryRun) {
   printResult(op, p);
 }
 
+async function codeCommand(a, op, id) {
+  const options = { id, accounts: a.accounts, count: a.count };
+  if (a.cloudflare === undefined) {
+    const r = await viaSocket(socketPath(a), { code: true, op, ...options });
+    if (!r.ok) fail(r.error ?? "failed");
+    return printCodeResult(op, r);
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(a.cloudflare)) fail("--cloudflare needs the D1 database id (a UUID)");
+  const p = await planCode(op, options);
+  const res = cfQuery(a.cloudflare, p.statements, a.dryRun);
+  if (res !== null) printCodeResult(op, { ...res[0], codes: p.codes, accounts: p.accounts });
+}
+
+const socketPath = (a) => a.socket ?? (process.env.URKEY_ADMIN_SOCKET || join(process.env.URKEY_DATA || "/data", "admin.sock"));
+
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   const [noun, op, email] = a.positional;
+  if (!a.help && noun === "code" && ["add", "cancel", "list"].includes(op ?? "")) return codeCommand(a, op, email);
   if (a.help || noun !== "user" || !["add", "reissue", "cancel", "list"].includes(op ?? "")) {
     out(USAGE);
     process.exit(a.help ? 0 : 2);
@@ -118,8 +154,7 @@ async function main() {
   if (op !== "list" && email === undefined) fail("an email address is required");
   const days = a.days ?? undefined;
   if (a.cloudflare !== undefined) return viaCloudflare(a.cloudflare, op, email, days, a.dryRun);
-  const socket = a.socket ?? (process.env.URKEY_ADMIN_SOCKET || join(process.env.URKEY_DATA || "/data", "admin.sock"));
-  const r = await viaSocket(socket, { op, email, days });
+  const r = await viaSocket(socketPath(a), { op, email, days });
   if (!r.ok) fail(r.error ?? "failed");
   printResult(op, r);
 }

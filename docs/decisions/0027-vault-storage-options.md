@@ -134,6 +134,20 @@ and quotas, and gets its own ADR; the `ACCOUNT_CREATION` switch is the place it 
 The server part is the only one that could ship before V1.2: it changes the server and the sign-in
 screens only, and closes the open-registration gap on any deployment.
 
+### 4a. Open codes, limited by the number of accounts (owner request, 2026-12-26)
+Next to the per-email invitation, the administrator can make **open codes**, to hand out before knowing the emails:
+
+- `urkey-admin code add [--accounts N] [--count M]` prints M codes, each good for N accounts (default 1, at most 1000). `code list`
+  shows each code's id (first 8 hex characters of its hash), its use and the emails that used it; `code cancel <id>` stops it, and
+  accounts already made stay.
+- An open code has **no end date**: the limit is the number of accounts. Same format, same 128 random bits, only the hash is stored.
+- Tables `open_codes` and `open_code_uses` (migration 0003). `invitations` and its rules do not change.
+- The use is claimed in the same atomic batch as the account insert, only while fewer than N accounts used the code. A failed
+  attempt uses nothing up. Every refusal is the same `403 registration_closed`.
+- **Accepted trade-offs:** whoever holds the code can use it, so it goes out privately; a code that is never used stays valid until it is
+  cancelled; the email is not verified; and a holder can ask whether emails have an account (`409 email_taken`) until the code is used
+  up, within the limit of 10 attempts per hour and IP address (T-17).
+
 ### 5. Moving a vault between options
 Settings › Storage › "Move vault…" (macOS, iOS) and `urk vault move` (CLI):
 

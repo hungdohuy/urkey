@@ -7,7 +7,7 @@ import { cleanup, route } from "../src/index";
 import { accountCreationMode, normalizeSetupCode, setupCodeHash } from "../src/setup-code";
 import { createRequest, ORIGIN } from "./helpers";
 // The admin tool's implementation of the same rules (plain JS, shipped with self-hosting).
-import { newSetupCode, normalizeEmail as adminEmail, normalizeSetupCode as adminNormalize, setupCodeHash as adminHash } from "../admin/invitations.mjs";
+import { formatCodeList, newSetupCode, planCode, normalizeEmail as adminEmail, normalizeSetupCode as adminNormalize, setupCodeHash as adminHash } from "../admin/invitations.mjs";
 
 const gated = { ...env, ACCOUNT_CREATION: "setup_code" };
 const DAY = 24 * 60 * 60 * 1000;
@@ -122,5 +122,70 @@ describe("setup codes", () => {
     await invite(e, { expiresAt: Date.now() - 91 * DAY });
     await cleanup(env, Date.now());
     expect(await env.DB.prepare("SELECT 1 FROM invitations WHERE email = ?").bind(e).first()).toBeNull();
+  });
+});
+
+describe("open codes, limited by the number of accounts (ADR 0027 §4a)", () => {
+  const run = async (p: { statements: { sql: string; params: (string | number)[] }[] }) =>
+    // Strings, as `cf d1 query` sends them.
+    env.DB.batch(p.statements.map((st) => env.DB.prepare(st.sql).bind(...st.params.map(String))));
+  const openCode = async (accounts?: number) => {
+    const p = await planCode("add", { accounts });
+    await run(p);
+    const [made] = p.codes ?? [];
+    if (made === undefined) throw new Error("no code");
+    return made;
+  };
+  const listed = async (id: string) => {
+    const [res] = await run(await planCode("list"));
+    return formatCodeList((res?.results ?? []) as Parameters<typeof formatCodeList>[0]).split("\n").find((l) => l.startsWith(id));
+  };
+  const closed = { status: 403, body: { error: "registration_closed" } };
+
+  it("works with any email, once by default", async () => {
+    const { code, id } = await openCode();
+    const e = email();
+    expect((await create((await createRequest(e, { setup_code: code.toLowerCase() })).body)).status).toBe(201);
+    expect(await create((await createRequest(email(), { setup_code: code })).body)).toEqual(closed);
+    expect(await listed(id)).toMatch(new RegExp(`1 of 1 accounts\tused up.*${e}`));
+  });
+
+  it("stops at its number of accounts, also when they arrive together", async () => {
+    const { code, id } = await openCode(3);
+    const bodies = await Promise.all(Array.from({ length: 6 }, () => createRequest(email(), { setup_code: code })));
+    const results = await Promise.all(bodies.map((b) => create(b.body)));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(3);
+    for (const r of results.filter((x) => x.status !== 201)) expect(r).toEqual(closed);
+    expect(await listed(id)).toContain("3 of 3 accounts\tused up");
+    const stray = await env.DB.prepare("SELECT COUNT(*) AS n FROM devices WHERE account_id NOT IN (SELECT account_id FROM accounts)").first<{ n: number }>();
+    expect(stray?.n).toBe(0);
+  });
+
+  it("is not used up by a failed attempt, such as an email that is taken or a bad signature", async () => {
+    const taken = email();
+    expect((await create((await createRequest(taken, { setup_code: await invite(taken) })).body)).status).toBe(201);
+    const { code, id } = await openCode();
+    expect((await create((await createRequest(taken, { setup_code: code })).body)).status).toBe(409);
+    const bad = (await createRequest(email(), { setup_code: code })).body;
+    expect((await create({ ...bad, sig_device: bad.sig_account })).status).toBe(401);
+    expect(await listed(id)).toContain("0 of 1 accounts\topen");
+    expect((await create((await createRequest(email(), { setup_code: code })).body)).status).toBe(201);
+  });
+
+  it("stops when cancelled, and never stores the code", async () => {
+    const { code, id } = await openCode(5);
+    expect((await create((await createRequest(email(), { setup_code: code })).body)).status).toBe(201);
+    await run(await planCode("cancel", { id }));
+    expect(await create((await createRequest(email(), { setup_code: code })).body)).toEqual(closed);
+    expect(await listed(id)).toContain("1 of 5 accounts\tcancelled");
+    const rows = await env.DB.prepare("SELECT * FROM open_codes").all();
+    expect(JSON.stringify(rows.results)).not.toContain(normalizeSetupCode(code));
+  });
+
+  it("refuses wrong numbers and ids in the admin tool", async () => {
+    for (const accounts of [0, -1, 1.5, 1001, Number.NaN]) await expect(planCode("add", { accounts })).rejects.toThrow("--accounts");
+    await expect(planCode("add", { count: 51 })).rejects.toThrow("--count");
+    await expect(planCode("cancel", { id: "%" })).rejects.toThrow("code id");
+    expect((await planCode("add", { count: 5 })).codes).toHaveLength(5);
   });
 });

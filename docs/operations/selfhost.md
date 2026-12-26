@@ -84,6 +84,7 @@ Changing an origin needs a rebuild (`--build`), because the app's CSP names the 
 | Stop / start | `docker compose stop` / `docker compose start` |
 | Update to a new commit | `git pull && docker compose up -d --build` (migrations run on start) |
 | Release hash of the running app | `docker compose exec web cat /srv/release.json` (compare with Settings › About and the published hash) |
+| Codes for any email, each for N accounts | `docker compose exec api urkey-admin code add --count 5 --accounts 1` / `… code list` / `… code cancel <id>` |
 | Invite a user / list invitations | `docker compose exec api urkey-admin user add <email>` / `… user list` |
 | Remove everything, data included | `docker compose down -v` |
 

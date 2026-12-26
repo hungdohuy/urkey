@@ -41,7 +41,7 @@ export function errorText(e: unknown): string {
     network: "Can't reach the server. Check your connection and try again.",
     unauthorized: "The server refused the sign-in. Check your email, Secret Key and master password.",
     email_taken: "An account with this email already exists.",
-    registration_closed: "This server didn't accept that setup code. Check it, or ask the server's administrator for a new one (a code works once, for one email, and expires).",
+    registration_closed: "This server didn't accept that setup code. Check it, or ask the server's administrator for a new one (it may be used up, expired or made for another email).",
     rate_limited: "Too many attempts. Wait a minute and try again.",
     device_revoked: "This device was removed from your account.",
     update_required: "This version of UrKey is too old. Reload to update.",

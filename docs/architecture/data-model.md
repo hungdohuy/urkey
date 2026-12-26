@@ -286,6 +286,8 @@ Notes:
   normalized setup code; the code itself is never stored), `email`, `created_at`, `expires_at`,
   `used_at`, `account_id` (set when claimed). Written only by `urkey-admin`; read and claimed by
   `POST /v1/accounts`.
+- `open_codes` and `open_code_uses` (migration 0003, ADR 0027 §4a): `code_hash`, `max_accounts`, `created_at`, `cancelled_at`; and one row
+  per account made with a code (`account_id`, `code_hash`, `used_at`). Kept until removed by hand.
 - Retention jobs (scheduled Worker): delete unused invitations 90 days after they expired; delete
   expired `challenges` and `sessions` daily; delete
   `mutations` older than 30 days; purge tombstones older than 90 days and raise

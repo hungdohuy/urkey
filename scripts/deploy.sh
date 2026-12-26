@@ -6,6 +6,7 @@
 #   scripts/deploy.sh api [--first]         deploy the API; --first also creates PRELOGIN_SECRET
 #   scripts/deploy.sh app                   build the web app for the API origin and deploy it
 #   scripts/deploy.sh admin user add <email>   invite a user (also list, reissue, cancel)
+#   scripts/deploy.sh admin code add --count 5 [--accounts N]   codes for any email, each for N accounts (also list, cancel <id>)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 API="$ROOT/cloud/workers/api" WEB="$ROOT/apps/web"
@@ -50,5 +51,5 @@ case "${1:-}" in
     echo "release: $(cat .cloudflare/output/v1/workers/default/assets/release.json)"
     ;;
   admin) shift; cd "$API" && pnpm -s admin "$@" --cloudflare "$URKEY_D1_ID" ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

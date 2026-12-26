@@ -78,6 +78,9 @@ email has an account (`409 email_taken` needs a valid code). Invitations come fr
 (`cloud/workers/api/admin/`): `user add|reissue|cancel|list`, through the self-host server's admin
 socket or `cf d1 query` on the owner's Cloudflare D1.
 
+**Open codes** (ADR 0027 §4a, `code add|cancel|list`) are looked up when no invitation matches: any email, up to the code's number of
+accounts, no end date. Same request field, same refusals; the use is a row in `open_code_uses`, written in the same batch.
+
 ## Server-side validation
 
 - Containers: magic `UK`, version 1, expected kind, algorithm, minimum length, `key_ref`

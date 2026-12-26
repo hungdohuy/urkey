@@ -64,7 +64,7 @@ You choose where the vault lives:
 
 **Your server**
 - Stores only data it can't read
-- No public sign-up: you invite each user with a one-time setup code
+- No public sign-up: you hand out setup codes, for one email or for a number of accounts
 - No analytics, trackers or ads
 
 ## Installation

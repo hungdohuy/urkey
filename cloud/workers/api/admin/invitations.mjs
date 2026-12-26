@@ -9,6 +9,8 @@
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_TTL_DAYS = 7;
+export const MAX_ACCOUNTS = 1000;
+export const MAX_CODES = 50;
 
 /** A new setup code in display form, e.g. `ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z`. */
 export function newSetupCode() {
@@ -72,6 +74,61 @@ export async function plan(op, email, now = Date.now(), ttlDays = DEFAULT_TTL_DA
     };
   }
   throw new Error(`unknown operation: ${op}`);
+}
+
+const wholeNumber = (n, max, name) => {
+  if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`${name} must be 1 to ${max}`);
+  return n;
+};
+
+/**
+ * Open codes (ADR 0027 §4a): any email, limited by the number of accounts, no end date. A code is
+ * named by its id, the first 8 hex characters of its hash, because the code itself is not stored.
+ */
+export async function planCode(op, { id, accounts = 1, count = 1 } = {}, now = Date.now()) {
+  if (op === "list") {
+    return {
+      statements: [
+        {
+          sql: `SELECT substr(c.code_hash, 1, 8) AS id, c.max_accounts, c.created_at, c.cancelled_at, COUNT(u.account_id) AS used, GROUP_CONCAT(a.email, ', ') AS emails
+                FROM open_codes c LEFT JOIN open_code_uses u ON u.code_hash = c.code_hash LEFT JOIN accounts a ON a.account_id = u.account_id
+                GROUP BY c.code_hash ORDER BY c.created_at DESC, id LIMIT 200`,
+          params: [],
+        },
+      ],
+    };
+  }
+  if (op === "cancel") {
+    const wanted = String(id ?? "").toLowerCase();
+    if (!/^[0-9a-f]{8}$/.test(wanted)) throw new Error("a code id is 8 characters, as shown by `code list`");
+    return { statements: [{ sql: "UPDATE open_codes SET cancelled_at = ? WHERE substr(code_hash, 1, 8) = ? AND cancelled_at IS NULL", params: [now, wanted] }] };
+  }
+  if (op === "add") {
+    wholeNumber(accounts, MAX_ACCOUNTS, "--accounts");
+    wholeNumber(count, MAX_CODES, "--count");
+    const codes = [];
+    const statements = [];
+    for (let i = 0; i < count; i++) {
+      const code = newSetupCode();
+      const hash = await setupCodeHash(normalizeSetupCode(code));
+      codes.push({ id: hash.slice(0, 8), code });
+      statements.push({ sql: "INSERT INTO open_codes (code_hash, max_accounts, created_at) VALUES (?, ?, ?)", params: [hash, accounts, now] });
+    }
+    return { codes, accounts, statements };
+  }
+  throw new Error(`unknown operation: ${op}`);
+}
+
+/** One line per open code for `code list`; never shows codes. */
+export function formatCodeList(rows) {
+  if (rows.length === 0) return "no open codes\n";
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  return rows
+    .map((r) => {
+      const state = r.cancelled_at != null ? `cancelled ${day(r.cancelled_at)}` : r.used >= r.max_accounts ? "used up" : "open";
+      return `${r.id}\t${r.used} of ${r.max_accounts} accounts\t${state}\t(created ${day(r.created_at)})${r.emails ? `\t${r.emails}` : ""}`;
+    })
+    .join("\n") + "\n";
 }
 
 /** One line per invitation for `list`; never shows codes (they are not stored). */

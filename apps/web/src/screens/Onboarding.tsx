@@ -207,14 +207,14 @@ function CreateAccount({ onBack, withSetupCode }: { onBack: () => void; withSetu
           }}
         >
           <h1 className={s.title}>{withSetupCode ? "Set up your account" : "Create your vault"}</h1>
-          {withSetupCode && <p className={s.lead}>Use the email and the setup code your server&apos;s administrator gave you. The code works once.</p>}
+          {withSetupCode && <p className={s.lead}>Use the setup code your server&apos;s administrator gave you. If it was made for one email, use that email.</p>}
           <TextField
             label="Email"
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            hint={withSetupCode ? "The email the setup code was made for." : "Used only to sign in. No marketing."}
+            hint={withSetupCode ? "You sign in with it on every device. No marketing." : "Used only to sign in. No marketing."}
             autoFocus
           />
           {withSetupCode && (
