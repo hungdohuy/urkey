@@ -122,6 +122,10 @@ States: network error on submit (retry; nothing created until the server confirm
 used.
 
 ### 3.3 Sign in on this device (enrollment, crypto §7.4)
+
+Native apps: §3.2, §3.3 and §3.5 end with **Use my own server** (off). Turned on, it shows **Server address** with one line under
+it: what to enter, "UrKey server found", or what is wrong (native-apps.md §8.2, question 4).
+
 Email → Secret Key (format-aware input: accepts with or without dashes, validates the check
 character live) → master password → device name (prefilled "Chrome on macOS") → vault.
 States: wrong combination (one generic message), rate limited, offline ("You need a connection to

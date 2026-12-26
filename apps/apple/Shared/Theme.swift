@@ -242,9 +242,9 @@ extension View {
     }
 
     /// Lowercase, no autocorrection: for emails, user names and addresses.
-    @ViewBuilder func plainTextEntry(email: Bool = false) -> some View {
+    @ViewBuilder func plainTextEntry(email: Bool = false, url: Bool = false) -> some View {
         #if os(iOS)
-        textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(email ? .emailAddress : .default)
+        textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(email ? .emailAddress : url ? .URL : .default)
         #else
         autocorrectionDisabled()
         #endif

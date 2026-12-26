@@ -203,6 +203,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let signIn = OnboardingModel(app: app, deviceName: "Alice's MacBook")
     signIn.go(to: .signIn)
     signIn.secretKeyText = "UK1-TYPING"
+    // The server field with an address it can't use.
+    let badServer = OnboardingModel(app: app, deviceName: "Alice's MacBook")
+    badServer.go(to: .signIn)
+    badServer.usesOwnServer = true
+    badServer.server = "http://vault.example.test"
+    await badServer.checkServer()
     let recoverKey = OnboardingModel(app: app, deviceName: "Alice's MacBook")
     recoverKey.go(to: .recoverKey)
     let lock = LockModel(app: app)
@@ -215,6 +221,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(WelcomeView(model: create), named: "02-create", appearance: appearance, into: directory)
         try render(WelcomeView(model: setupCode), named: "02b-create-setup-code", appearance: appearance, into: directory)
         try render(WelcomeView(model: signIn), named: "03-signin", appearance: appearance, into: directory)
+        try render(WelcomeView(model: badServer), named: "03b-signin-bad-server", appearance: appearance, into: directory)
         try render(WelcomeView(model: recoverKey), named: "04-recover", appearance: appearance, into: directory)
         try render(EmergencyKitView(model: kit), named: "05-kit", appearance: appearance, into: directory)
         try render(LockView(model: lock), named: "06-lock", appearance: appearance, into: directory)
@@ -369,6 +376,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 16 + 26 + 6 + 4 + 4 + 18 + 8 + 16)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 18 + 26 + 6 + 4 + 4 + 18 + 8 + 16)
 }
 #endif

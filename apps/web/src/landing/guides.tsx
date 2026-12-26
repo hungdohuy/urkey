@@ -14,7 +14,6 @@ type Guide = { kind: HomeKind; Icon: LucideIcon; tab: string; title: string; nee
 
 const FIRST_TIME = "First time on this server? Use a setup code";
 const CLONE = "git clone https://github.com/hungdohuy/urkey.git\ncd urkey";
-const OTHER_SERVER = "The Mac download can't connect to this server yet. Use the web app or the terminal, or build the Mac and iPhone apps from source.";
 
 const GUIDES: readonly Guide[] = [
   {
@@ -26,8 +25,9 @@ const GUIDES: readonly Guide[] = [
       { title: "Choose a master password", text: "Make it long and use it nowhere else. It never leaves your device." },
       { title: "Save your Emergency Kit", text: "Print it or keep it offline. It holds your Secret Key and your Recovery Key." },
       { title: "Add your other devices", text: "Sign in there with your email, your master password and the Secret Key from the kit." },
+      { title: "Use the Mac app, if you like", text: <><a href={DMG} rel="noopener noreferrer">Download it</a> and sign in the same way. It already knows this server.</> },
     ],
-    notes: [OTHER_SERVER, "On a phone, add the page to your home screen to open it like an app."],
+    notes: ["On a phone, add the page to your home screen to open it like an app."],
   },
   {
     kind: "cloudflare", Icon: CloudCog, tab: "Cloudflare", title: "Run it on your Cloudflare account",
@@ -39,7 +39,7 @@ const GUIDES: readonly Guide[] = [
       { title: "Deploy", text: <>The first command is a dry run. Use <code>--first</code> only once.</>, code: "scripts/deploy.sh check\nscripts/deploy.sh migrate\nscripts/deploy.sh api --first\nscripts/deploy.sh app" },
       { title: "Make a setup code and open your app", text: <>This one works for five accounts. On your app&apos;s address choose <b>{FIRST_TIME}</b>.</>, code: "scripts/deploy.sh admin code add --accounts 5" },
     ],
-    notes: [OTHER_SERVER, "Turn on Always Use HTTPS for your domain in Cloudflare."],
+    notes: ["In the Mac app, turn on Use my own server and enter your API address.", "Turn on Always Use HTTPS for your domain in Cloudflare."],
     doc: `${REPO}/blob/main/docs/operations/deploy.md`,
   },
   {
@@ -50,7 +50,7 @@ const GUIDES: readonly Guide[] = [
       { title: "Start the server and the web app", code: "docker compose up -d --build" },
       { title: "Make a setup code", text: "This one works for five accounts, with any email.", code: "docker compose exec api urkey-admin code add --accounts 5" },
       { title: "Create your vault", text: <>Open <code>http://localhost:8080</code> and choose <b>{FIRST_TIME}</b>. Then choose a master password and save your Emergency Kit.</> },
-      { title: "Connect the Mac app, if you like", text: "On the same Mac, the download finds this server by itself. Sign in with your email, master password and Secret Key." },
+      { title: "Connect the Mac app, if you like", text: <>On the same Mac, sign in, turn on <b>Use my own server</b> and enter <code>http://localhost:8787</code>.</> },
     ],
     notes: ["This works on one computer. Phones and other computers need HTTPS; the full guide shows how.", "Back up the data volume. The full guide has the commands."],
     doc: `${REPO}/blob/main/docs/operations/selfhost.md`,

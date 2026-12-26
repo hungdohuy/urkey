@@ -425,6 +425,12 @@ public final class AppModel {
     }
 
     /// This device's id, for the Devices screen ("This Mac").
+    /// The server of the open account when it is the user's own, not the one this app was built for.
+    public func ownServerAddress() async -> String? {
+        guard let origin = await session?.profile.apiOrigin, origin != accounts.defaultServer else { return nil }
+        return origin
+    }
+
     public func currentDeviceId() async -> String? { await session?.profile.deviceId }
 
     /// Writes unsynced changes of a revoked device into an encrypted export (design §4.8).

@@ -160,34 +160,66 @@ private struct FieldRow<Field: View>: View {
 /// Shared pieces of the forms.
 private struct FormErrors: View {
     let problem: FormProblem?
-    let error: UrkeyError?
+    let error: String?
 
     var body: some View {
         if problem != nil || error != nil {
             Section {
                 if let problem { Banner(kind: .error, text: problem.message).accessibilityIdentifier("form.problem") }
-                if let error { Banner(kind: .error, text: error.message).accessibilityIdentifier("form.error") }
+                if let error { Banner(kind: .error, text: error).accessibilityIdentifier("form.error") }
             }
             .listRowBackground(Color.clear)
         }
     }
 }
 
-private struct AdvancedServer: View {
+/// "Use my own server" (self-hosting, ADR 0018), last in a form: the app was built with a server, so
+/// most people never need this. The address is checked when the user leaves the field.
+private struct ServerField: View {
     @Bindable var model: OnboardingModel
+    @FocusState private var focused: Bool
 
     var body: some View {
-        Section {
-            DisclosureGroup("Advanced") {
-                FieldRow(label: "Server") {
-                    TextField("Default", text: $model.server)
-                        .plainTextEntry()
-                        .accessibilityIdentifier("form.server")
-                }
+        Group {
+            #if os(macOS)
+            Toggle("Use my own server", isOn: $model.usesOwnServer).accessibilityIdentifier("form.ownServer")
+            if model.usesOwnServer {
+                field.textFieldStyle(.roundedBorder)
+                note
             }
-        } footer: {
-            Text("Leave the server empty to use the default.")
+            #else
+            Section {
+                Toggle("Use my own server", isOn: $model.usesOwnServer).accessibilityIdentifier("form.ownServer")
+                if model.usesOwnServer { FieldRow(label: "Server address") { field } }
+            } footer: {
+                if model.usesOwnServer { note }
+            }
+            #endif
         }
+        .onChange(of: focused) { _, now in if !now { Task { await model.checkServer() } } }
+        .onChange(of: model.usesOwnServer) { _, on in
+            focused = on
+            if !on { Task { await model.checkServer() } }   // what the built-in server wants, again
+        }
+    }
+
+    private var field: some View {
+        TextField("Server address", text: $model.server, prompt: Text(verbatim: "https://api.example.com"))
+            .plainTextEntry(url: true)
+            .focused($focused)
+            .accessibilityIdentifier("form.server")
+    }
+
+    private var note: some View {
+        let note = model.serverNote
+        return Label {
+            Text(verbatim: note.text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            if let good = note.isGood { Image(systemName: good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill") }
+        }
+        .font(.caption)
+        .foregroundStyle(note.isGood == true ? Theme.ok : note.isGood == false ? Theme.danger : Color.secondary)
+        .accessibilityIdentifier("form.server.note")
     }
 }
 
@@ -217,7 +249,7 @@ private struct FormActions: View {
 
 #if os(macOS)
 /// One pre-vault form step on the Mac (macOS HIG: text fields, forms): a title, a columns `Form` of
-/// labelled bordered fields, helper text in secondary caption, the Advanced disclosure, errors, one
+/// labelled bordered fields (the own-server option last), helper text in secondary caption, errors, one
 /// prominent default button and a plain way back. The first field takes focus; Return submits.
 private struct MacFormPage<Fields: View, Notes: View>: View {
     @Bindable var model: OnboardingModel
@@ -236,27 +268,16 @@ private struct MacFormPage<Fields: View, Notes: View>: View {
         VStack(alignment: .leading, spacing: Theme.space4) {
             Text(title).font(.title3.weight(.semibold)).frame(maxWidth: .infinity)
             if let warning { Banner(kind: .warning, text: warning) }
-            Form { fields }.formStyle(.columns)
+            Form {
+                fields
+                if showsServer { ServerField(model: model) }
+            }
+            .formStyle(.columns)
             VStack(alignment: .leading, spacing: Theme.space1) { notes }
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if showsServer {
-                DisclosureGroup("Advanced") {
-                    VStack(alignment: .leading, spacing: Theme.space1) {
-                        Form {
-                            TextField("Server", text: $model.server, prompt: Text("Default"))
-                                .textFieldStyle(.roundedBorder).plainTextEntry()
-                                .accessibilityIdentifier("form.server")
-                        }
-                        .formStyle(.columns)
-                        Text("Leave the server empty to use the default.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .padding(.top, Theme.space2)
-                }
-            }
             if let problem = model.problem { Banner(kind: .error, text: problem.message).accessibilityIdentifier("form.problem") }
-            if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("form.error") }
+            if let error = model.errorMessage { Banner(kind: .error, text: error).accessibilityIdentifier("form.error") }
             VStack(spacing: Theme.space3) {
                 Button(actionTitle, action: submit)
                     .primaryAction()
@@ -357,8 +378,8 @@ struct CreateAccountForm: View {
         } footer: {
             Text(Self.notes(model.usesSetupCode))
         }
-        AdvancedServer(model: model)
-        FormErrors(problem: model.problem, error: model.error)
+        ServerField(model: model)
+        FormErrors(problem: model.problem, error: model.errorMessage)
         FormActions(
             title: model.isBusy ? "Creating your keys…" : "Create account", busy: model.isBusy,
             identifier: "create.submit", submit: { Task { await model.create() } },
@@ -438,8 +459,8 @@ struct SignInForm: View {
                 }
             }
         }
-        AdvancedServer(model: model)
-        FormErrors(problem: model.problem, error: model.error)
+        ServerField(model: model)
+        FormErrors(problem: model.problem, error: model.errorMessage)
         FormActions(
             title: model.isBusy ? "Signing in…" : "Sign in", busy: model.isBusy,
             identifier: "signin.submit", submit: { Task { await model.signIn() } },
@@ -506,8 +527,8 @@ struct RecoveryForm: View {
             } footer: {
                 Text("Enter your email and the Recovery Key from your Emergency Kit.")
             }
-            AdvancedServer(model: model)
-            FormErrors(problem: model.problem, error: model.error)
+            ServerField(model: model)
+            FormErrors(problem: model.problem, error: model.errorMessage)
             FormActions(
                 title: model.isBusy ? "Checking…" : "Continue", busy: model.isBusy,
                 identifier: "recover.continue", submit: { Task { await model.beginRecovery() } },
@@ -529,7 +550,7 @@ struct RecoveryForm: View {
             } header: {
                 Text("Choose a new master password")
             }
-            FormErrors(problem: model.problem, error: model.error)
+            FormErrors(problem: model.problem, error: model.errorMessage)
             FormActions(
                 title: model.isBusy ? "Creating new keys…" : "Replace my keys", busy: model.isBusy,
                 identifier: "recover.finish", submit: { Task { await model.finishRecovery() } },

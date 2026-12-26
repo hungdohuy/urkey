@@ -3,15 +3,17 @@
 The DMG on the [releases page](https://github.com/hungdohuy/urkey/releases) is an alpha for **test data only** (M2).
 
 ## What the DMG is
-- Built by `scripts/apple.sh dmg` from a clean copy of the committed code, never from the working folder. `Local.xcconfig` (team id,
-  private server address) cannot get in, and the script stops if it finds a path of this Mac, a provisioning profile or another server.
+- Built by `scripts/apple.sh dmg` from a clean copy of the committed code, never from the working folder. `Local.xcconfig` (team id)
+  cannot get in, and the script stops if it finds a path of this Mac, a provisioning profile or the wrong server.
 - **Ad-hoc signed, not notarized.** Notarization needs the paid Apple Developer Program (R-REL-2, O-18). A build signed with a
   free account must not be published: it opens only on its owner's Mac, and its certificate names the owner.
 - The **Debug configuration**, optimized, with the hardened runtime and the sandbox on and no `get-task-allow`. Only this configuration
   can keep its keys without a team id: they go to the login keychain (`native-apps.md` §2.2). The rule that a Release build never does
   this is unchanged. The Debug launch arguments (test mode, another local API address) are in it.
-- Limits: no Touch ID unlock, and the server address is fixed to `http://localhost:8787`. It works with a vault on this Mac only, or
-  with a server on the same Mac.
+- **Server:** the build takes `URKEY_API_ORIGIN` from the environment or the git-ignored `deploy.env` and stops without it, so the address
+  is in the app but not in the repository. The forms don't name it; "Use my own server" replaces it (up to 0.1.1: `http://localhost:8787`,
+  with a "Server" field under "Advanced").
+- Limits: no Touch ID unlock.
 
 ## Install
 1. Download `UrKey-<version>.dmg` and `SHA256SUMS` into the same folder and check them: `shasum -a 256 -c SHA256SUMS`.

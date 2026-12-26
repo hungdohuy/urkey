@@ -35,6 +35,7 @@ extension UrkeyError {
         case .server(409, "email_taken"): "That email already has an account."
         case .server(403, "registration_closed"):
             "The server didn't accept that setup code. Check it, or ask the server's administrator for a new one."
+        case .notAnUrkeyServer: "That address isn't an UrKey server. A website and its server can have different addresses: ask for the server address."
         case .server: "The server refused the request. Try again in a moment."
         case .locked: "UrKey is locked."
         case .noServer: "This vault is on this \(DeviceWord.name) only, so there is no server to ask."
@@ -71,7 +72,36 @@ extension FormProblem {
         case .secretKeyInvalid: "That Secret Key doesn't look right. Check it against your Emergency Kit."
         case .recoveryKeyMissing: "Enter your Recovery Key."
         case .deviceNameMissing: "Give this \(DeviceWord.name) a name."
+        case .serverInvalid: "Enter a server address like https://urkey.example.com. Only a server on this \(DeviceWord.name) can use http."
         case .setupCodeInvalid: "Enter the setup code from your server's administrator: 26 letters and digits."
+        }
+    }
+}
+
+extension OnboardingModel {
+    /// The message for a failed form. With an own server, "no connection" often means a wrong address.
+    @MainActor var errorMessage: String? { error.map(message) }
+
+    @MainActor private func message(_ error: UrkeyError) -> String {
+        guard error == .network else { return error.message }
+        return usesOwnServer
+            ? "Couldn't reach your server. Check its address and your connection."
+            : "Couldn't reach the server. Check your connection and try again."
+    }
+
+    /// The line under the server address, and whether it is good, bad or plain information.
+    @MainActor var serverNote: (text: String, isGood: Bool?) {
+        switch serverCheck {
+        case .unchecked:
+            #if os(macOS)
+            ("The address of your server's API. For Docker on this Mac it is http://localhost:8787.", nil)
+            #else
+            ("The address of your server's API.", nil)
+            #endif
+        case .checking: ("Checking the server…", nil)
+        case .found: ("UrKey server found", true)
+        case .badAddress: (FormProblem.serverInvalid.message, false)
+        case .failed(let error): (message(error), false)
         }
     }
 }

@@ -30,6 +30,9 @@ public enum UrkeyError: Error, Equatable, Sendable {
     /// Creating, signing in or recovering would replace a vault already saved on this device.
     case vaultExists
 
+    /// Something answered at the address the user typed, but it is not an UrKey server.
+    public static let notAnUrkeyServer = UrkeyError.server(status: 0, code: "not_an_urkey_server")
+
     /// Maps an HTTP failure: `426` needs an update, `429` is a rate limit, `401 device_revoked`
     /// means this device was removed, status 0 is a network failure.
     init(_ error: APIError) {

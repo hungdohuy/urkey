@@ -375,6 +375,14 @@ final class FakeAccounts: AccountProviding, @unchecked Sendable {
         return saved
     }
     func accountCreation(origin: String?) async -> AccountCreation { creation }
+    let defaultServer = "http://localhost:8787"
+    var serverError: UrkeyError?
+    private(set) var checkedServers: [String] = []
+    func checkServer(origin: String) async throws -> AccountCreation {
+        lock.withLock { checkedServers.append(origin) }
+        if let serverError { throw serverError }
+        return creation
+    }
     func createAccount(
         email: String, password: SecretBytes, deviceName: String, origin: String?, setupCode: SecretBytes?
     ) async throws -> (session: any VaultSessionProviding, kit: EmergencyKit) {

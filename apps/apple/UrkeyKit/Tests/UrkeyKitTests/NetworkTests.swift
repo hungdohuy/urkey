@@ -137,3 +137,44 @@ private func client(_ transport: FakeTransport, origin: String = "http://localho
     await #expect(throws: APIError(status: 0, code: "network")) { try await client(transport).send("GET", "/two") }
     #expect(transport.requests.map { $0.url?.path } == ["/one", "/two"])
 }
+
+// MARK: the server address a user types
+
+@Test(arguments: [
+    ("https://vault.example.test", "https://vault.example.test"),
+    ("  Vault.Example.test/ ", "https://vault.example.test"),
+    ("HTTPS://vault.example.test:443/", "https://vault.example.test"),
+    ("vault.example.test:8443", "https://vault.example.test:8443"),
+    ("localhost:8787", "http://localhost:8787"),
+    ("http://127.0.0.1:8787/", "http://127.0.0.1:8787"),
+    ("https://localhost:8787", "https://localhost:8787"),
+])
+func aServerAddressBecomesOneOrigin(_ typed: String, _ origin: String) {
+    #expect(ServerAddress.normalized(typed) == origin)
+}
+
+@Test(arguments: [
+    "", "  ", "http://vault.example.test", "ftp://vault.example.test", "https://", "my server",
+    "https://user:pass@vault.example.test", "https://vault.example.test/v1", "https://vault.example.test?x=1",
+    "https://vault.example.test#x", "javascript:alert(1)", "vault.example.test:99999",
+])
+func whatIsNoServerAddressIsRefused(_ typed: String) {
+    #expect(ServerAddress.normalized(typed) == nil)
+}
+
+@Test func onlyAnUrkeyServerPassesTheCheck() async throws {
+    func check(_ reply: (FakeTransport) -> Void) async throws -> AccountCreation {
+        let transport = FakeTransport()
+        reply(transport)
+        let environment = UrkeyEnvironment(
+            secrets: InMemorySecretStore(), vault: InMemoryVaultStore(), transport: transport,
+            apiOrigin: "http://localhost:8787", clientVersion: "0.1.0", fastKDF: true, throttle: .inMemory())
+        let creation = try await AccountService(environment: environment).checkServer(origin: "https://vault.example.test")
+        #expect(transport.requests.map(\.url?.absoluteString) == ["https://vault.example.test/v1/health"])
+        return creation
+    }
+    #expect(try await check { $0.enqueue(status: 200, json: #"{"status":"ok","api":"v1","account_creation":"setup_code"}"#) } == .setupCode)
+    #expect(try await check { $0.enqueue(status: 200, json: #"{"status":"ok","api":"v1","account_creation":"open"}"#) } == .open)
+    await #expect(throws: UrkeyError.notAnUrkeyServer) { try await check { $0.enqueue(status: 200, json: "<html>") } }
+    await #expect(throws: UrkeyError.notAnUrkeyServer) { try await check { $0.enqueue(status: 404) } }
+}

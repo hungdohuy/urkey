@@ -11,6 +11,15 @@ public enum FormProblem: Sendable, Equatable {
     case recoveryKeyMissing
     case deviceNameMissing
     case setupCodeInvalid
+    case serverInvalid
+}
+
+/// What is known about the server address in the form.
+public enum ServerCheck: Sendable, Equatable {
+    case unchecked, checking, found
+    /// The text is not an address UrKey can use.
+    case badAddress
+    case failed(UrkeyError)
 }
 
 /// The welcome screen and the create, sign-in and recovery flows (screens.md §3.1 to §3.5).
@@ -36,8 +45,12 @@ public final class OnboardingModel {
     public var newPassword = ""
     public var confirmNewPassword = ""
     public var deviceName: String
-    /// Under "Advanced": the server to use (self-hosting, ADR 0018). Empty means the default.
-    public var server = ""
+    /// Whether the user turned on "Use my own server" (self-hosting, ADR 0018). Off means the server this app
+    /// was built for, which the forms do not name.
+    public var usesOwnServer = false { didSet { if !usesOwnServer { server = "" } } }
+    /// The user's own server, as typed.
+    public var server = "" { didSet { if server != oldValue { serverCheck = .unchecked } } }
+    public private(set) var serverCheck: ServerCheck = .unchecked
     /// The one-time setup code from the server's administrator (ADR 0027 §4). Like a password, it
     /// becomes `SecretBytes` and is emptied when the form is submitted.
     public var setupCode = ""
@@ -82,6 +95,44 @@ public final class OnboardingModel {
         accountCreation = await app.accounts.accountCreation(origin: origin)
     }
 
+    /// Checks the typed address when the user leaves the field, before any secret is typed. The create
+    /// form then asks for a setup code only if that server wants one.
+    public func checkServer() async {
+        guard !isBusy, serverCheck != .found, serverCheck != .checking else { return }
+        let typed = server
+        guard !serverIsEmpty else {
+            await refreshServerInfo()
+            if server == typed, step == .create, let accountCreation { useSetupCode(for: accountCreation) }
+            return
+        }
+        guard let origin else { return serverCheck = .badAddress }
+        serverCheck = .checking
+        let result: Result<AccountCreation, any Error>
+        do { result = .success(try await app.accounts.checkServer(origin: origin)) } catch { result = .failure(error) }
+        guard server == typed else { return }   // edited meanwhile
+        switch result {
+        case .success(let creation): found(creation)
+        case .failure(let error): serverCheck = .failed(error as? UrkeyError ?? .network)
+        }
+    }
+
+    private func found(_ creation: AccountCreation) {
+        serverCheck = .found
+        accountCreation = creation
+        if step == .create { useSetupCode(for: creation) }
+    }
+
+    private func useSetupCode(for creation: AccountCreation) {
+        usesSetupCode = creation == .setupCode
+        if !usesSetupCode { setupCode = "" }
+    }
+
+    /// The last step before anything is sent to an address that was typed: it must be an UrKey server.
+    private func confirmServer(_ origin: String?) async throws {
+        guard let origin, serverCheck != .found else { return }
+        found(try await app.accounts.checkServer(origin: origin))
+    }
+
     /// A setup code has 26 letters and digits once spaces and dashes are dropped.
     public var setupCodeLooksValid: Bool {
         let c = setupCode.filter { !$0.isWhitespace && $0 != "-" }.uppercased()
@@ -95,7 +146,7 @@ public final class OnboardingModel {
 
     public func create() async {
         guard !isBusy else { return }
-        problem = validateEmailAndDevice()
+        problem = validateServerEmailAndDevice()
         if problem == nil && usesSetupCode && !setupCodeLooksValid { problem = .setupCodeInvalid }
         if problem == nil { problem = Self.validateNewPassword(password, confirmPassword) }
         guard problem == nil else { return }
@@ -103,9 +154,12 @@ public final class OnboardingModel {
         let code = usesSetupCode ? SecretBytes(utf8: setupCode) : nil
         clearPasswords()
         setupCode = ""
+        let origin = origin
         await run {
+            try await self.confirmServer(origin)
+            if self.usesSetupCode && code == nil { return self.problem = .setupCodeInvalid }
             let created = try await self.app.accounts.createAccount(
-                email: self.email, password: secret, deviceName: self.deviceName, origin: self.origin, setupCode: code)
+                email: self.email, password: secret, deviceName: self.deviceName, origin: origin, setupCode: code)
             self.app.completeSetup(session: created.session, kit: created.kit)
         }
     }
@@ -137,16 +191,18 @@ public final class OnboardingModel {
 
     public func signIn() async {
         guard !isBusy else { return }
-        problem = validateEmailAndDevice()
+        problem = validateServerEmailAndDevice()
         if problem == nil && !secretKeyLooksValid { problem = .secretKeyInvalid }
         guard problem == nil else { return }
         let pw = SecretBytes(utf8: password)
         let key = SecretBytes(utf8: secretKeyText)
         clearPasswords()
         secretKeyText = ""
+        let origin = origin
         await run {
+            try await self.confirmServer(origin)
             let session = try await self.app.accounts.signIn(
-                email: self.email, password: pw, secretKeyText: key, deviceName: self.deviceName, origin: self.origin)
+                email: self.email, password: pw, secretKeyText: key, deviceName: self.deviceName, origin: origin)
             await self.app.completeSignIn(session: session)
         }
     }
@@ -157,14 +213,16 @@ public final class OnboardingModel {
     public func beginRecovery() async {
         app.quickFill?.removeAll()   // recovery replaces the account: nothing of the old one stays registered
         guard !isBusy else { return }
-        problem = validateEmailAndDevice()
+        problem = validateServerEmailAndDevice()
         if problem == nil && recoveryKeyText.trimmingCharacters(in: .whitespaces).isEmpty { problem = .recoveryKeyMissing }
         guard problem == nil else { return }
         let key = SecretBytes(utf8: recoveryKeyText)
         recoveryKeyText = ""
+        let origin = origin
         await run {
+            try await self.confirmServer(origin)
             self.recovery = try await self.app.accounts.beginRecovery(
-                email: self.email, recoveryKeyText: key, deviceName: self.deviceName, origin: self.origin)
+                email: self.email, recoveryKeyText: key, deviceName: self.deviceName, origin: origin)
             self.step = .recoverNewPassword
         }
     }
@@ -196,12 +254,13 @@ public final class OnboardingModel {
 
     // MARK: helpers
 
-    private var origin: String? {
-        let trimmed = server.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? nil : trimmed
-    }
+    private var serverIsEmpty: Bool { server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    private func validateEmailAndDevice() -> FormProblem? {
+    /// `nil` for the built-in server, and for text that is no address (the forms refuse that one).
+    private var origin: String? { ServerAddress.normalized(server) }
+
+    private func validateServerEmailAndDevice() -> FormProblem? {
+        if (usesOwnServer || !serverIsEmpty) && origin == nil { return .serverInvalid }
         if email.trimmingCharacters(in: .whitespaces).isEmpty { return .emailMissing }
         if deviceName.trimmingCharacters(in: .whitespaces).isEmpty { return .deviceNameMissing }
         return nil

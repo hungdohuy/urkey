@@ -235,6 +235,10 @@ few minutes, and nothing holds the key while the app is locked. Seed and `device
   protection keychain (`errSecMissingEntitlement`). DEBUG builds then fall back to the legacy login
   keychain with the same service/account (exactly the CLI's storage, crypto §8.2) and show a
   "Development keychain" badge in About. **Release builds never fall back.** See Q1.
+  In the login keychain every ad-hoc build counts as another app: macOS asks before a new build reads an
+  item of an earlier one, and `SecItemDelete` refuses it (`errSecInvalidOwnerEdit`, -25244). The store then
+  deletes that one item, matched by service and account, with `SecKeychainItemDelete` (deprecated, but the
+  only call that does it), so a vault of an earlier build can be removed or replaced (fixed 2026-12-26).
 
 ---
 
@@ -618,6 +622,12 @@ results; no secrets in test output (test data only, fast KDF, `test-only` labels
    0023's agent socket in the group container stays compatible.
 4. **Server choice in the UI.** *Default: a "Server" field under "Advanced" on create/sign-in,
    prefilled from the build setting* (self-hosting, ADR 0018), stored in the profile.
+   **Changed 2026-12-26 at the owner's request:** the server comes from the build setting `URKEY_API_ORIGIN` (the public
+   download gets the owner's server, release.md) and the forms don't name it. "Use my own server", last in the create, sign-in
+   and recovery forms, opens a "Server address" field. `ServerAddress` turns the text into one exact origin (logins are signed
+   for it): `https` when no scheme is typed, `http` for this machine only, no path. Leaving the field, or submitting, asks
+   `GET /v1/health` whether it is an UrKey server; no email or setup code goes to an address that is not. About names the
+   server only when it is the user's own.
 5. **Restore from export in N2.** R-MAC-1 lists only export. *Default: include restore too*
    (parity with the web, one Core call).
 

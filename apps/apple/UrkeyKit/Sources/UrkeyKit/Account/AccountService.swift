@@ -250,6 +250,21 @@ public actor AccountService {
         return health["account_creation"]?.stringValue == "open" ? .open : .setupCode
     }
 
+    /// Asks an address the user typed whether it is an UrKey server, before an email or a setup code
+    /// goes there, and how it creates accounts. Throws `network` or `notAnUrkeyServer`.
+    public func checkServer(origin: String) async throws -> AccountCreation {
+        let data: Data
+        do {
+            data = try await environment.api(origin: origin).send("GET", "/v1/health")
+        } catch let error as APIError {
+            if case .server = UrkeyError(error) { throw UrkeyError.notAnUrkeyServer }
+            throw UrkeyError(error)
+        }
+        guard let health = try? JSONDecoder().decode(JSONValue.self, from: data), health["api"]?.stringValue == "v1"
+        else { throw UrkeyError.notAnUrkeyServer }
+        return health["account_creation"]?.stringValue == "open" ? .open : .setupCode
+    }
+
     /// The core's request plus `sig_device` (and the setup code, next to the signed request, ADR 0027
     /// §4), as JSON bytes.
     static func adding(signature: Data, to requestJSON: String, setupCode: SecretBytes? = nil) throws -> Data {

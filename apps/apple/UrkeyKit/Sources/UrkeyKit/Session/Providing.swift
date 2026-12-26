@@ -132,6 +132,10 @@ public protocol AccountProviding: Sendable {
     func discardUnreadableVault() async throws
     /// How the server creates accounts (ADR 0027 §4); `setupCode` when unknown.
     func accountCreation(origin: String?) async -> AccountCreation
+    /// The server used when the user types no address.
+    var defaultServer: String { get }
+    /// Whether `origin` is an UrKey server, and how it creates accounts.
+    func checkServer(origin: String) async throws -> AccountCreation
     func signIn(
         email: String, password: SecretBytes, secretKeyText: SecretBytes, deviceName: String, origin: String?
     ) async throws -> any VaultSessionProviding
@@ -172,6 +176,12 @@ public struct LiveAccounts: AccountProviding {
 
     public func accountCreation(origin: String?) async -> AccountCreation {
         await AccountService(environment: environment).accountCreation(origin: origin)
+    }
+
+    public var defaultServer: String { environment.apiOrigin }
+
+    public func checkServer(origin: String) async throws -> AccountCreation {
+        try await AccountService(environment: environment).checkServer(origin: origin)
     }
 
     public func signIn(

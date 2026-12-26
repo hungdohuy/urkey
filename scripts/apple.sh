@@ -250,13 +250,16 @@ cmd_app() {
 }
 
 # The public Mac download (docs/operations/release.md). Built from `git archive HEAD` in a temporary folder, so
-# Local.xcconfig (team id, private server address) and uncommitted work can never get into it.
+# Local.xcconfig (team id) and uncommitted work can never get into it. The app's server is URKEY_API_ORIGIN, from the
+# environment or the git-ignored deploy.env; people can still choose their own server in the app.
 # It is the Debug configuration: only that one can keep its keys without an Apple team id (native-apps.md §2.2; Release
 # never falls back). It is optimized, universal, stripped, uses the hardened runtime and carries no get-task-allow.
 DMG_TMP=""
 cmd_dmg() {
   use_xcode
-  local version v out="$ROOT/target/release-mac" app dmg stage
+  local version v out="$ROOT/target/release-mac" app dmg stage origin="${URKEY_API_ORIGIN:-}"
+  [[ -n "$origin" || ! -f "$ROOT/deploy.env" ]] || origin=$(sed -n 's/^URKEY_API_ORIGIN=//p' "$ROOT/deploy.env" | tail -1 | tr -d "\"'")
+  [[ "$origin" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die "set URKEY_API_ORIGIN (or deploy.env) to the server of this download: https://host, nothing after it"
   [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || die "commit your changes first: the DMG is built from HEAD"
   version=$(sed -n 's/^MARKETING_VERSION = //p' "$ROOT/apps/apple/Config/Base.xcconfig")
   for v in "$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)" \
@@ -276,9 +279,10 @@ cmd_dmg() {
     -destination 'generic/platform=macOS' -derivedDataPath "$DMG_TMP/dd" \
     ONLY_ACTIVE_ARCH=NO ENABLE_DEBUG_DYLIB=NO CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO SWIFT_OPTIMIZATION_LEVEL=-O \
     SWIFT_COMPILATION_MODE=wholemodule ENABLE_TESTABILITY=NO DEPLOYMENT_POSTPROCESSING=YES STRIP_STYLE=all \
+    URKEY_API_ORIGIN="$origin" \
     || die "the app did not build"
   app="$DMG_TMP/dd/Build/Products/Debug/Urkey.app"
-  check_public_app "$app" "$version"
+  check_public_app "$app" "$version" "$origin"
 
   step "DMG"
   stage="$DMG_TMP/stage"
@@ -294,7 +298,7 @@ cmd_dmg() {
   ok "$dmg, built from $(git -C "$ROOT" rev-parse --short HEAD)"
 }
 
-# check_public_app <app> <version>: what must be true of an app that strangers download.
+# check_public_app <app> <version> <server>: what must be true of an app that strangers download.
 check_public_app() {
   local app=$1 bin="$1/Contents/MacOS/Urkey" info ents
   codesign --verify --deep --strict "$app" || die "the signature is not valid"
@@ -307,9 +311,9 @@ check_public_app() {
   [[ ! -e "$app/Contents/embedded.provisionprofile" ]] || die "a provisioning profile names this Mac"
   [[ "$(lipo -archs "$bin" | tr ' ' '\n' | sort | xargs)" == "arm64 x86_64" ]] || die "the app must run on Apple silicon and Intel"
   [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$2" ]] || die "wrong version in the app"
-  [[ "$(plutil -extract URKEY_API_ORIGIN raw "$app/Contents/Info.plist")" == "http://localhost:8787" ]] || die "the app names a private server"
+  [[ "$(plutil -extract URKEY_API_ORIGIN raw "$app/Contents/Info.plist")" == "$3" ]] || die "the app has the wrong server"
   ! grep -rqaF -e "$HOME" -e "$(id -un)/" "$app" || die "a path of this Mac is in the app: $(grep -rlaF -e "$HOME" -e "$(id -un)/" "$app" | head -3)"
-  ok "ad-hoc signed, hardened, sandboxed, universal; no profile, private server or path of this Mac"
+  ok "ad-hoc signed, hardened, sandboxed, universal; the right server; no profile or path of this Mac"
 }
 
 APP_DERIVED_IOS="$ROOT/target/apple/DerivedData-Urkey-iOS"

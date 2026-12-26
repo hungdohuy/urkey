@@ -816,6 +816,7 @@ struct ActivityTab: View {
 
 struct AboutTab: View {
     @Environment(AppModel.self) private var app
+    @State private var server: String?
 
     var body: some View {
         let info = Bundle.main
@@ -828,10 +829,11 @@ struct AboutTab: View {
                 ? "Your vault is encrypted and kept on this \(DeviceWord.name) only. It is never sent anywhere."
                 : "Your vault is encrypted on this \(DeviceWord.name) before anything is stored or sent. The server holds only ciphertext.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
-            if !app.isDeviceOnly { Text("Server: \(info.object(forInfoDictionaryKey: "URKEY_API_ORIGIN") as? String ?? "?")")
+            if !app.isDeviceOnly, let server { Text(verbatim: "Server: \(server)")
                 .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("about.server") }
         }
         .padding(Theme.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { server = await app.ownServerAddress() }
     }
 }

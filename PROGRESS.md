@@ -221,6 +221,13 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (j)** — Apple apps: the server comes from the build (`URKEY_API_ORIGIN`; the DMG takes it from `deploy.env`) and is not shown.
+  "Use my own server" in the create, sign-in and recovery forms replaces it; the address is tidied and checked before anything is sent
+  (native-apps.md §8.2 question 4). Before, the download pointed to `localhost` and a trailing slash broke sign-in. Needs a new release.
+- **2026-12-26 (i)** — Mac app: a vault saved by an earlier ad-hoc build could not be removed ("Something went wrong" on the lock
+  screen), because the login keychain refuses to delete another build's items (-25244). `KeychainSecretStore` now deletes them
+  (native-apps.md §2.2); a new test fails without the fix. The published 0.1.1 still has the bug;
+  the fix needs a new release.
 - **2026-12-26 (h)** — The landing page has its own phone layout (`landing/PhoneLanding.tsx`, screens.md §3.1): 4.8 screens instead of 22, swipe cards, bottom sheets, a bar at
   the thumb. Tried in Safari on the iPhone simulator and in Playwright (`e2e/landing.spec.ts`).
 - **2026-12-26 (g)** — Open setup codes at the owner's request (ADR 0027 §4a, migration 0003): any email, limited by the number of accounts, no end date.

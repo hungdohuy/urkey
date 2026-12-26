@@ -116,8 +116,9 @@ Open the DMG and drag UrKey to Applications. This alpha is not notarized by Appl
 If the checksum matched, go to System Settings › Privacy & Security and choose **Open Anyway**.
 
 To use it without a server, choose **No server? Keep it on this Mac only** on the first screen. That Mac then has the only copy
-of your vault, so export an encrypted copy to another disk. With a server, this build expects it at `http://localhost:8787`, which is
-where the Docker setup above puts it. It has no Touch ID unlock. [More about the download](docs/operations/release.md).
+of your vault, so export an encrypted copy to another disk. The download is built for the server of this project's owner, which
+is by invitation. For your own server, turn on **Use my own server** when you sign in or set up your account, and enter its API
+address (`http://localhost:8787` for the Docker setup above). This build has no Touch ID unlock. [More about the download](docs/operations/release.md).
 
 **From source:** you need the full Xcode app (tested with 27.1) and [Rust](https://rustup.rs).
 

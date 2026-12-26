@@ -141,6 +141,87 @@ import Testing
     #expect(again.accounts.created.first?.origin == nil)
 }
 
+@Test @MainActor func aTypedServerIsTidiedAndCheckedBeforeAnythingIsSent() async {
+    let h = Harness()
+    await h.app.launch()
+    let form = OnboardingModel(app: h.app)
+    form.go(to: .signIn)
+    form.email = "alice@example.test"
+    form.password = "a long enough password"
+    form.secretKeyText = "UK1-VALID-KEY"
+    form.server = "ftp://vault.example.test"
+    await form.signIn()
+    #expect(form.problem == .serverInvalid && h.accounts.checkedServers.isEmpty && h.accounts.signIns.isEmpty)
+    #expect(!form.password.isEmpty)   // nothing was submitted, so nothing has to be typed again
+
+    // Another website: the email never goes there.
+    h.accounts.serverError = .notAnUrkeyServer
+    form.server = " Vault.Example.test/ "
+    await form.signIn()
+    #expect(form.error == .notAnUrkeyServer && h.accounts.signIns.isEmpty)
+    #expect(form.password.isEmpty && form.secretKeyText.isEmpty)
+
+    h.accounts.serverError = nil
+    form.password = "a long enough password"
+    form.secretKeyText = "UK1-VALID-KEY"
+    await form.signIn()
+    #expect(h.accounts.signIns.map(\.origin) == ["https://vault.example.test"])
+}
+
+@Test @MainActor func theBuiltInServerIsUsedUnlessTheUserTurnsOnTheirOwn() async {
+    let h = Harness()
+    await h.app.launch()
+    let form = OnboardingModel(app: h.app)
+    form.go(to: .signIn)
+    form.email = "alice@example.test"
+    form.password = "a long enough password"
+    form.secretKeyText = "UK1-VALID-KEY"
+    form.usesOwnServer = true
+    await form.signIn()
+    #expect(form.problem == .serverInvalid && h.accounts.signIns.isEmpty)   // on, but no address
+
+    form.server = "vault.example.test"
+    form.usesOwnServer = false   // off again: the typed address is gone
+    #expect(form.server.isEmpty)
+    await form.signIn()
+    #expect(h.accounts.signIns.map(\.origin) == [nil] && h.accounts.checkedServers.isEmpty)
+    #expect(await h.app.ownServerAddress() == nil)   // About names only an own server
+}
+
+@Test @MainActor func leavingTheServerFieldChecksItAndAsksForACodeOnlyWhereOneIsNeeded() async {
+    let h = Harness()
+    await h.app.launch()
+    let form = OnboardingModel(app: h.app)
+    form.startCreate(withSetupCode: false)
+
+    form.server = "not an address"
+    await form.checkServer()
+    #expect(form.serverCheck == .badAddress)
+
+    h.accounts.serverError = .network
+    form.server = "vault.example.test"
+    #expect(form.serverCheck == .unchecked)
+    await form.checkServer()
+    #expect(form.serverCheck == .failed(.network))
+
+    h.accounts.serverError = nil
+    h.accounts.creation = .setupCode
+    await form.checkServer()
+    #expect(form.serverCheck == .found && form.usesSetupCode)
+    await form.checkServer()   // known already: not asked again
+    #expect(h.accounts.checkedServers.count == 2)
+
+    // Submitted before the check: the form asks for the code instead of sending a request without it.
+    let quick = OnboardingModel(app: h.app)
+    quick.startCreate(withSetupCode: false)
+    quick.email = "alice@example.test"
+    quick.password = "a long enough password"
+    quick.confirmPassword = "a long enough password"
+    quick.server = "vault.example.test"
+    await quick.create()
+    #expect(quick.problem == .setupCodeInvalid && quick.usesSetupCode && h.accounts.created.isEmpty)
+}
+
 // MARK: lock discards everything decrypted
 
 @Test @MainActor func lockingDropsAnOpenItemEvenThroughARetainedReference() async {
