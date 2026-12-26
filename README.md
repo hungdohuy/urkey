@@ -69,7 +69,7 @@ You choose where the vault lives:
 
 ## Installation
 
-There are no ready-made downloads yet, so you build UrKey from source. First, get the code:
+The Mac app has a [ready-made download](#mac-app). Everything else is built from source, so first get the code:
 
 ```bash
 git clone https://github.com/hungdohuy/urkey.git
@@ -105,19 +105,29 @@ API, the database and the web app to your account. Follow the [Cloudflare guide]
 
 ### Mac app
 
-You need macOS 26 or newer, the full Xcode app (tested with 27.1) and [Rust](https://rustup.rs).
+You need macOS 26 or newer. Download `UrKey-0.1.0.dmg` and `SHA256SUMS` from the
+[0.1.0 release](https://github.com/hungdohuy/urkey/releases/tag/v0.1.0) into the same folder, and check the file there:
+
+```bash
+shasum -a 256 -c SHA256SUMS
+```
+
+Open the DMG and drag UrKey to Applications. This alpha is not notarized by Apple, so macOS blocks it the first time you open it.
+If the checksum matched, go to System Settings › Privacy & Security and choose **Open Anyway**.
+
+To use it without a server, choose **No server? Keep it on this Mac only** on the first screen. That Mac then has the only copy
+of your vault, so export an encrypted copy to another disk. With a server, this build expects it at `http://localhost:8787`, which is
+where the Docker setup above puts it. It has no Touch ID unlock. [More about the download](docs/operations/release.md).
+
+**From source:** you need the full Xcode app (tested with 27.1) and [Rust](https://rustup.rs).
 
 ```bash
 scripts/apple.sh app
 open target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app
 ```
 
-To use it without a server, choose **No server? Keep it on this Mac only** on the first screen. That Mac then has the only copy
-of your vault, so export an encrypted copy to another disk.
-
-This is a debug build, and it expects a server at `http://localhost:8787`, which is where the Docker setup above puts it. For
-another server, make a [signed build](docs/operations/alpha.md#signed-mac-build). A free Apple account is enough, but the app
-must then be built again every 7 days.
+For another server or Touch ID, make a [signed build](docs/operations/alpha.md#signed-mac-build). A free Apple account is enough,
+but the app must then be built again every 7 days.
 
 ### iPhone app
 

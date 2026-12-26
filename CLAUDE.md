@@ -167,6 +167,7 @@ scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (Urke
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
 scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
 scripts/apple.sh app               # build the macOS app, ad-hoc signed (no Apple account needed)
+scripts/apple.sh dmg               # public download: target/release-mac/UrKey-<version>.dmg + SHA256SUMS from committed code (docs/operations/release.md)
 scripts/apple.sh uitest            # app-hosted + UI tests (~10 min; unlocked screen, hands off mouse and keyboard); needs macOS Developer Mode (`sudo DevToolsSecurity -enable`)
 scripts/apple.sh ios [--debug]    # build the iOS app + AutoFill extension for a simulator and run the app-hosted tests there
 scripts/apple.sh uitest --ios      # the 3 iOS UI tests on an iPhone simulator (~2.5 min), against a local Worker; no screenshots

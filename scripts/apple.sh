@@ -12,6 +12,8 @@
 #                                      details to target/test-account.txt (git-ignored); URKEY_SEED_API=http://localhost:8787
 #                                      uses an API that is already running instead of starting one
 #   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed
+#   scripts/apple.sh dmg               the public download: target/release-mac/UrKey-<version>.dmg + SHA256SUMS, built from
+#                                      a clean copy of HEAD, ad-hoc signed (docs/operations/release.md)
 #   scripts/apple.sh ios [--debug]     build the iOS app for an iOS simulator (ad-hoc signed), and run the
 #                                      app-hosted tests (Keychain + App Group) on it (docs/architecture/ios-app.md)
 #   scripts/apple.sh uitest [--ios]    the app's UI tests (create → lock → unlock, vault, SSH agent) against a
@@ -247,6 +249,69 @@ cmd_app() {
   ok "built $APP_DERIVED/Build/Products/Debug/Urkey.app"
 }
 
+# The public Mac download (docs/operations/release.md). Built from `git archive HEAD` in a temporary folder, so
+# Local.xcconfig (team id, private server address) and uncommitted work can never get into it.
+# It is the Debug configuration: only that one can keep its keys without an Apple team id (native-apps.md §2.2; Release
+# never falls back). It is optimized, universal, stripped, uses the hardened runtime and carries no get-task-allow.
+DMG_TMP=""
+cmd_dmg() {
+  use_xcode
+  local version v out="$ROOT/target/release-mac" app dmg stage
+  [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || die "commit your changes first: the DMG is built from HEAD"
+  version=$(sed -n 's/^MARKETING_VERSION = //p' "$ROOT/apps/apple/Config/Base.xcconfig")
+  for v in "$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)" \
+           "$(sed -n 's/^  "version": "\(.*\)",/\1/p' "$ROOT/apps/web/package.json")"; do
+    [[ "$v" == "$version" ]] || die "versions differ: the Mac app has $version, Cargo.toml or apps/web/package.json has $v"
+  done
+  DMG_TMP=$(cd "$(mktemp -d)" && pwd -P)
+  trap 'rm -rf "$DMG_TMP"' EXIT
+  mkdir -p "$DMG_TMP/src" "$DMG_TMP/stage" "$out"
+  git -C "$ROOT" archive HEAD | tar -x -C "$DMG_TMP/src"
+
+  # No path of this Mac (it has the user name) in the binary.
+  RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$DMG_TMP=/build" "$DMG_TMP/src/scripts/apple.sh" build
+  step "Urkey.app $version for the DMG"
+  env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild build -quiet -project "$DMG_TMP/src/apps/apple/Urkey.xcodeproj" -scheme Urkey -configuration Debug \
+    -destination 'generic/platform=macOS' -derivedDataPath "$DMG_TMP/dd" \
+    ONLY_ACTIVE_ARCH=NO ENABLE_DEBUG_DYLIB=NO CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO SWIFT_OPTIMIZATION_LEVEL=-O \
+    SWIFT_COMPILATION_MODE=wholemodule ENABLE_TESTABILITY=NO DEPLOYMENT_POSTPROCESSING=YES STRIP_STYLE=all \
+    || die "the app did not build"
+  app="$DMG_TMP/dd/Build/Products/Debug/Urkey.app"
+  check_public_app "$app" "$version"
+
+  step "DMG"
+  stage="$DMG_TMP/stage"
+  ditto "$app" "$stage/UrKey.app"
+  ln -s /Applications "$stage/Applications"
+  cp "$ROOT/LICENSE" "$stage/LICENSE.txt"
+  python3 "$DMG_TMP/src/scripts/release/third_party_licenses.py" "$DMG_TMP/src" "$stage/Third-party licenses.txt"
+  dmg="$out/UrKey-$version.dmg"
+  rm -f "$dmg" "$out/SHA256SUMS"
+  hdiutil create -quiet -volname "UrKey $version" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
+  hdiutil verify -quiet "$dmg" || die "the DMG is damaged"
+  (cd "$out" && shasum -a 256 "UrKey-$version.dmg" >SHA256SUMS && cat SHA256SUMS)
+  ok "$dmg, built from $(git -C "$ROOT" rev-parse --short HEAD)"
+}
+
+# check_public_app <app> <version>: what must be true of an app that strangers download.
+check_public_app() {
+  local app=$1 bin="$1/Contents/MacOS/Urkey" info ents
+  codesign --verify --deep --strict "$app" || die "the signature is not valid"
+  info=$(codesign -dvv "$app" 2>&1)
+  grep -q 'Signature=adhoc' <<<"$info" || die "the app must be ad-hoc signed (a personal certificate names its owner)"
+  grep -q 'flags=.*runtime' <<<"$info" || die "the hardened runtime is off"
+  ents=$(codesign -d --entitlements - --xml "$app" 2>/dev/null)
+  grep -q 'app-sandbox' <<<"$ents" || die "the app sandbox is off"
+  ! grep -q 'get-task-allow' <<<"$ents" || die "get-task-allow must not be in a public build"
+  [[ ! -e "$app/Contents/embedded.provisionprofile" ]] || die "a provisioning profile names this Mac"
+  [[ "$(lipo -archs "$bin" | tr ' ' '\n' | sort | xargs)" == "arm64 x86_64" ]] || die "the app must run on Apple silicon and Intel"
+  [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$2" ]] || die "wrong version in the app"
+  [[ "$(plutil -extract URKEY_API_ORIGIN raw "$app/Contents/Info.plist")" == "http://localhost:8787" ]] || die "the app names a private server"
+  ! grep -rqaF -e "$HOME" -e "$(id -un)/" "$app" || die "a path of this Mac is in the app: $(grep -rlaF -e "$HOME" -e "$(id -un)/" "$app" | head -3)"
+  ok "ad-hoc signed, hardened, sandboxed, universal; no profile, private server or path of this Mac"
+}
+
 APP_DERIVED_IOS="$ROOT/target/apple/DerivedData-Urkey-iOS"
 
 # The iOS app for a simulator, ad-hoc signed (no Apple account; the simulator honours the Keychain
@@ -443,9 +508,10 @@ case "$cmd" in
   seed) cmd_seed ;;
   demo-signin) cmd_demo_signin ;;
   app) cmd_app ;;
+  dmg) cmd_dmg ;;
   ios) cmd_ios ;;
   uitest) cmd_uitest ;;
   shots) cmd_shots ;;
   test) cmd_test ;;
-  *) sed -n '2,22p' "$0"; exit 1 ;;
+  *) sed -n '2,24p' "$0"; exit 1 ;;
 esac
