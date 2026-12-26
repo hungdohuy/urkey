@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { fakeClient } from "../test-fake-client";
+import download from "./download.json";
 import { Landing } from "./Landing";
 
 describe("landing page (screens.md §3.1)", () => {
@@ -36,10 +37,20 @@ describe("landing page (screens.md §3.1)", () => {
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
     expect(links.length).toBeGreaterThan(10);
     const outside = links.filter((h) => !h.startsWith("#"));
-    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", "https://github.com/hungdohuy/urkey/releases", "https://github.com/hungdohuy/urkey/blob/main/LICENSE"]));
+    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", "https://github.com/hungdohuy/urkey/releases/tag/v0.1.0", "https://github.com/hungdohuy/urkey/releases/download/v0.1.0/UrKey-0.1.0.dmg", "https://github.com/hungdohuy/urkey/blob/main/LICENSE"]));
     expect(within(screen.getByRole("banner")).getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/hungdohuy/urkey");
     for (const href of links.filter((h) => h.startsWith("#"))) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
+  });
+
+  it("shows the version of the published Mac download, and it is the version of this app", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    expect(download.version).toBe(__APP_VERSION__);
+    expect(download.file).toBe(`UrKey-${download.version}.dmg`);
+    expect(download.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(screen.getByText(`${download.version}, alpha`)).toBeInTheDocument();
+    expect(screen.getByText(download.sha256)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", expect.stringContaining(`/v${download.version}/${download.file}`));
   });
 
   it("presents one-time codes as a feature of their own", () => {

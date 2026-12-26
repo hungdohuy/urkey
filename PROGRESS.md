@@ -9,14 +9,14 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 
 | | |
 |--|--|
-| Last updated | 2026-12-25 |
+| Last updated | 2026-12-26 |
 | Current phase | **V1.1 — native macOS and iOS apps (N0–N5 built; N6 release is the owner's)** (owner directive 2026-11-27, `CLAUDE.md`). N0 (design) ✅: requirements, ADRs 0019–0023 and the crypto spec amendment (kind 0x08) approved by the owner on 2026-11-27. N1 part 1 (`client-core`) done and verified on the Mac, including all 15 Playwright tests. P2–P7 owner gates still open (below). |
 | Branch | `main` (created 2026-12-25 from `claude/youthful-archimedes-v6dhz1`, same history) |
 | CI | **On demand only** (since 2026-11-27): `gh workflow run ci.yml --ref <branch>`, `[ci]` in the head commit message, or a PR labelled `ci`. The local gate is `scripts/dev.sh check` on the Mac. Last CI run: [run 30](https://github.com/hungdohuy/urkey/actions/runs/45969566215) on `87269ab`, both green. |
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
-| Version | `0.1.0` (alpha): CLI, web and Apple apps |
+| Version | `0.1.0` (alpha): CLI, web and Apple apps; the Mac app is a GitHub release (`v0.1.0`) |
 | Data | **Test data only** until M2. Deployed to the owner's Cloudflare account since 2026-12-25 (`docs/operations/deploy.md`). |
 
 ## Resume here (next steps, in order)
@@ -221,6 +221,10 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-26 (d)** — First GitHub release, `v0.1.0` (pre-release, tag on `dad29ae`), at the owner's request: `UrKey-0.1.0.dmg` and `SHA256SUMS`, built by the
+  new `scripts/apple.sh dmg` (`docs/operations/release.md`). Ad-hoc signed and **not notarized** (needs the paid program, O-18); it is the Debug configuration, because
+  a Release build without a team id cannot keep its keys (`native-apps.md` §2.2, unchanged). No Touch ID unlock, server fixed to `localhost:8787`. **Owner: please confirm
+  this is acceptable for a public alpha.** The landing page shows the same version, the download and its checksum (`download.json`, checked by a test). All 12 Mac UI tests pass.
 - **2026-12-26 (c)** — The signed Release Mac app is rebuilt with the new pictures and the device-only option; its profile expires on 2027-01-01.
 - **2026-12-26 (b)** — CLI: `urk device revoke`, `item get` and `item copy` accept an id that starts with `-` (about 1 in 64; it was read as an option, which also failed
   `cli_e2e.sh` at random). Unit test added.

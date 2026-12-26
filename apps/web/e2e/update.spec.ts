@@ -87,7 +87,7 @@ test("the landing page moves to a new release without a click", async ({ page })
   await page.reload();
   await expect.poll(() => running(page).catch(() => "reloading")).toBe(NEXT);
   await expect(page.getByRole("heading", { name: "Open your vault", exact: true })).toBeVisible();
-  await expect(page.locator("#source code")).toHaveText(NEXT);
+  await expect(page.getByTestId("web-release-hash")).toHaveText(NEXT);
   await expect(page.getByRole("button", { name: "Update now" })).toHaveCount(0);
 });
 

@@ -4,11 +4,12 @@
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import {
-  ArrowRight, AtSign, Check, ChevronDown, Clock, Cloud, CloudCog, CloudOff, Code, Container, Eye, EyeOff, Fingerprint, Globe, HardDrive, Hash, KeyRound, Laptop, LockKeyhole, Menu, PanelTop, Pause, Play, QrCode, RefreshCw, Search, Server, ShieldCheck, Smartphone, SquareTerminal, Star, Tag, TextCursorInput, Timer, Waypoints, X, type LucideIcon,
+  ArrowRight, AtSign, Check, ChevronDown, Clock, Cloud, CloudCog, CloudOff, Code, Container, Download, Eye, EyeOff, Fingerprint, Globe, HardDrive, Hash, KeyRound, Laptop, LockKeyhole, Menu, PanelTop, Pause, Play, QrCode, RefreshCw, Search, Server, ShieldCheck, Smartphone, SquareTerminal, Star, Tag, TextCursorInput, Timer, Waypoints, X, type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandMark, Button, Wordmark } from "../ui/kit";
 import { installedRelease } from "../sw/register";
+import download from "./download.json";
 import conflictArt from "./img/conflict.webp";
 import createArt from "./img/create.webp";
 import removedArt from "./img/device-removed.webp";
@@ -36,6 +37,9 @@ const NAV = [
 
 /** The only links that leave this origin. Plain links: nothing is loaded from GitHub (R-SEC-11). */
 const REPO = "https://github.com/hungdohuy/urkey";
+/** The published Mac download (docs/operations/release.md). A test keeps its version equal to this app's. */
+const RELEASE = `${REPO}/releases/tag/v${download.version}`;
+const DMG = `${REPO}/releases/download/v${download.version}/${download.file}`;
 
 const PHRASES = ["your passwords", "your one-time codes", "your SSH keys", "your notes", "your vault"] as const;
 const PHRASE_MS = 1150;
@@ -182,7 +186,7 @@ const HOMES = [
   {
     kind: "device", Icon: HardDrive, name: "This device", status: "Available",
     text: "No server and no account. Your Mac has the only copy, so save encrypted copies elsewhere. Sync through iCloud Drive or Dropbox is planned.",
-    rows: [["You need", "The Mac app, built from source for now"], ["Works with", "Mac"]],
+    rows: [["You need", "The Mac app, a free download"], ["Works with", "Mac"]],
   },
 ] as const;
 
@@ -240,11 +244,14 @@ function Source() {
           <h2 id="source-title">Read the code, check the release</h2>
           <p>UrKey is open source under the MIT license: the apps, the server, the encryption and the threat model.</p>
           <div className={s.sourceLinks}>
-            <a className={s.repoButton} href={REPO} rel="noopener noreferrer">
-              <Code size={18} aria-hidden="true" /> View on GitHub
+            <a className={s.repoButton} href={DMG} rel="noopener noreferrer">
+              <Download size={18} aria-hidden="true" /> Download for Mac
             </a>
-            <a className={s.repoLink} href={`${REPO}/releases`} rel="noopener noreferrer">
-              Releases
+            <a className={s.repoLink} href={REPO} rel="noopener noreferrer">
+              View on GitHub
+            </a>
+            <a className={s.repoLink} href={RELEASE} rel="noopener noreferrer">
+              Release notes
             </a>
             <a className={s.repoLink} href={`${REPO}/blob/main/LICENSE`} rel="noopener noreferrer">
               License
@@ -258,16 +265,25 @@ function Source() {
           <dl>
             <div>
               <dt>Version</dt>
-              <dd>{__APP_VERSION__}, alpha</dd>
+              <dd>{download.version}, alpha</dd>
             </div>
             <div>
-              <dt>Downloads</dt>
-              <dd>None yet. You build the Mac, iPhone and terminal apps from source.</dd>
+              <dt>Mac app</dt>
+              <dd>
+                {download.file}, {download.megabytes} MB, for macOS 26 or newer. Not notarized by Apple yet, so macOS asks you to allow it. The iPhone and terminal
+                apps are built from source.
+              </dd>
+            </div>
+            <div>
+              <dt>SHA-256 of the Mac download</dt>
+              <dd>
+                <code>{download.sha256}</code>
+              </dd>
             </div>
             <div>
               <dt>Release hash of this web app</dt>
               <dd>
-                <code>{release === "" ? "Reading…" : release}</code>
+                <code data-testid="web-release-hash">{release === "" ? "Reading…" : release}</code>
               </dd>
             </div>
           </dl>

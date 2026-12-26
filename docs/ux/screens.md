@@ -88,8 +88,8 @@ screen (§3.4), never to the page.
   only (T-33), with the note that sign-in is not; that note goes when ADR 0029 ships.
 - Every claim must be true of the shipped code: no testimonials, customer logos or invented numbers. The page says that UrKey is
   an alpha for test data only; remove that at M2, not before.
-- The GitHub repository (header, source section, footer), its releases page and its license are the only outside links; they are plain links, so nothing loads from GitHub. The page says
-  UrKey is open source under the MIT license (`LICENSE`, owner decision 2026-12-25), and lists no download until one is published.
+- The GitHub repository (header, source section, footer), the current release with its Mac download, and its license are the only outside links; they are plain links, so nothing loads from GitHub. The page says
+  UrKey is open source under the MIT license (`LICENSE`, owner decision 2026-12-25), and shows the version, size and SHA-256 of the published Mac download (`landing/download.json`; a test keeps its version equal to the web app's).
 - It is part of the app's own bundle: no third-party request, script, font or tracking, same CSP and release hash (R-SEC-11).
   Marketing content shares the vault's origin, so nothing may be added here that the vault itself could not have.
 - New releases: the page updates itself, with one reload and no question (R-SEC-12); the "Update now" banner is only for a browser that holds a vault.
