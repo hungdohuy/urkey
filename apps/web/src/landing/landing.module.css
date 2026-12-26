@@ -109,6 +109,10 @@
 .homes h3 { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 20px; letter-spacing: -0.01em; }
 .homes h3 svg { flex: none; color: var(--accent); }
 .homes p { margin-top: 8px; font-size: 16px; }
+.homes > li { display: flex; flex-direction: column; align-items: flex-start; }
+.homes > li > :first-child, .homes dl { width: 100%; }
+.page .homeSteps { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: auto; padding-top: 8px; color: var(--accent); font-size: 15px; font-weight: 600; }
+.page .homeSteps:hover { text-decoration: underline; text-underline-offset: 4px; }
 .homes dl { margin-top: 20px; }
 .homes dl > div { padding: 10px 0; border-top: 1px solid var(--border); font-size: 15px; }
 .homes dt { color: var(--text-2); font-size: 13px; }

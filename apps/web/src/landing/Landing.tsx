@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { BrandMark, Button, Wordmark } from "../ui/kit";
 import { installedRelease } from "../sw/register";
 import download from "./download.json";
+import { Guides } from "./guides";
 import conflictArt from "./img/conflict.webp";
 import createArt from "./img/create.webp";
 import removedArt from "./img/device-removed.webp";
@@ -19,7 +20,7 @@ import eventsArt from "./img/no-events.webp";
 import waitArt from "./img/wait.webp";
 import welcomeArt from "./img/welcome.webp";
 import s from "./landing.module.css";
-import { BitKey, ClipboardArt, CodesScene, GeneratorScene, Harvest, HomeMap, Hub, Journey, KeyRecipe, MemoryArt, NoExchange, NoTrackersArt, SshScene, VaultScene } from "./scenes";
+import { BitKey, ClipboardArt, CodesScene, GeneratorScene, Harvest, HomeMap, type HomeKind, Hub, Journey, KeyRecipe, MemoryArt, NoExchange, NoTrackersArt, SshScene, VaultScene } from "./scenes";
 
 export type StartMode = "create" | "setup" | "signin" | "recover";
 type Props = { creation: "setup_code" | "open" | null; onStart: (mode: StartMode) => void };
@@ -307,7 +308,7 @@ const ALL = [
 ] as const;
 
 const STEPS = [
-  [createArt, "Get a setup code", "The person who runs your server sends you a code that works once."],
+  [createArt, "Get a setup code", "The person who runs your server sends you a code."],
   [lockedArt, "Choose a master password", "It never leaves your device, so nobody can reset it for you."],
   [kitArt, "Save your Emergency Kit", "Print it or store it offline. It opens your vault on a new device."],
 ] as const;
@@ -324,6 +325,7 @@ function MotionToggle({ paused, onToggle }: { paused: boolean; onToggle: () => v
 export function Landing({ creation, onStart }: Props) {
   const first: StartMode = creation === "open" ? "create" : "setup";
   const [paused, setPaused] = useState(false);
+  const [guide, setGuide] = useState<HomeKind>("hosted");
   return (
     <div className={s.page} id="top" data-paused={paused || undefined}>
       <Header onStart={onStart} />
@@ -456,10 +458,14 @@ export function Landing({ creation, onStart }: Props) {
                       </div>
                     ))}
                   </dl>
+                  <a className={s.homeSteps} href="#guides" onClick={() => setGuide(kind)}>
+                    See the steps <span className={s.srOnly}>for {name}</span> <ArrowRight size={16} aria-hidden="true" />
+                  </a>
                 </li>
               ))}
             </ul>
             <p className={s.small}>With a server, every device also keeps an encrypted copy that opens offline. To move, export and restore.</p>
+            <Guides repo={REPO} dmg={DMG} kind={guide} onKind={setGuide} />
           </div>
         </section>
 

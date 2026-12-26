@@ -1,0 +1,54 @@
+/* "Set it up, step by step" in the hosting section of the landing page. */
+.guides { margin-top: 72px; scroll-margin-top: 24px; }
+.guides .heading { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; text-align: center; }
+.tabs { display: flex; justify-content: center; gap: 4px; width: fit-content; max-width: 100%; margin: 24px auto 0; padding: 5px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
+.tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); font: 600 15px/1.2 var(--font-ui); cursor: pointer; transition: background 160ms ease-out, color 160ms ease-out; }
+.tabs button:hover { color: var(--text-1); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+.panel { display: grid; grid-template-columns: minmax(0, 1fr) 340px; margin-top: 24px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface-2); box-shadow: var(--shadow-1); overflow: hidden; }
+.panel[hidden] { display: none; }
+.main { min-width: 0; padding: 36px; }
+.main h4 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+.guides h5 { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
+
+/* Numbered steps on one line that runs from the first to the last. */
+.guides .steps { counter-reset: guide; margin-top: 24px; }
+.steps > li { counter-increment: guide; position: relative; padding: 0 0 28px 52px; }
+.steps > li:last-child { padding-bottom: 0; }
+.steps > li::before { content: counter(guide); position: absolute; z-index: 1; top: -3px; left: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 15px; font-weight: 700; }
+.steps > li:not(:last-child)::after { content: ""; position: absolute; top: 33px; bottom: 7px; left: 15px; width: 2px; border-radius: 2px; background: linear-gradient(var(--accent), var(--border)); }
+.guides .steps p { max-width: 36em; margin-top: 4px; font-size: 16px; line-height: 1.55; }
+.steps p b { color: var(--text-1); font-weight: 600; }
+.steps p a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+.command { display: flex; align-items: flex-start; margin-top: 12px; border-radius: 12px; background: var(--brand-ink); color: #e3eaff; }
+.command pre { margin: 0; flex: 1; min-width: 0; padding: 14px 4px 14px 16px; border-radius: 12px; overflow-x: auto; font: 14px/1.7 var(--font-mono); }
+.command code { font: inherit; }
+.line { display: block; }
+.line::before { content: "$ "; color: #6fdcff; user-select: none; }
+.command button { flex: none; margin: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--brand-ink); color: #e3eaff; font: 600 13px/1 var(--font-ui); cursor: pointer; }
+.command button:hover { background: #1b2656; }
+.command button span:empty { display: none; }
+
+.side { min-width: 0; padding: 36px 28px; border-left: 1px solid var(--border); background: var(--surface-1); }
+.side h5 { margin-top: 24px; }
+.guides .side ul { margin-top: 8px; }
+.side li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; padding: 6px 0; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.side li svg { margin-top: 4px; color: var(--accent); }
+.guides .doc { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 16px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+@media (max-width: 1023px) {
+  .panel { grid-template-columns: minmax(0, 1fr); }
+  .side { border-top: 1px solid var(--border); border-left: 0; }
+}
+@media (max-width: 639px) {
+  .guides { margin-top: 48px; }
+  .guides .heading { font-size: 24px; }
+  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border-radius: 20px; }
+  .tabs button { padding: 0 8px; border-radius: 15px; font-size: 14px; }
+  .main, .side { padding: 24px 16px; }
+  .steps > li { padding-left: 44px; }
+  .command { margin-left: -44px; }
+  .steps > li:not(:last-child)::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .tabs button { transition: none; } }

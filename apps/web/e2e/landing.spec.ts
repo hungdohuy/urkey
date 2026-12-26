@@ -23,6 +23,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations.map((v) => `${String(width)} ${v.id}`)).toEqual([]);
     }
+    // The other guides, at phone width: the commands scroll inside their box.
+    for (const name of ["Cloudflare", "Docker", "This Mac only"]) {
+      await page.getByRole("tab", { name }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `overflow in ${name}`).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).include("#guides").analyze()).violations.map((v) => `${name} ${v.id}`)).toEqual([]);
+    }
     await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Recovery" }).click();
     await expect(page.getByRole("heading", { name: /lost phone/ })).toBeInViewport();

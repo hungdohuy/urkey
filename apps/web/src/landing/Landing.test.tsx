@@ -37,10 +37,26 @@ describe("landing page (screens.md §3.1)", () => {
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
     expect(links.length).toBeGreaterThan(10);
     const outside = links.filter((h) => !h.startsWith("#"));
-    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", `https://github.com/hungdohuy/urkey/releases/tag/v${download.version}`, `https://github.com/hungdohuy/urkey/releases/download/v${download.version}/${download.file}`, "https://github.com/hungdohuy/urkey/blob/main/LICENSE"]));
+    expect(new Set(outside)).toEqual(new Set(["https://github.com/hungdohuy/urkey", `https://github.com/hungdohuy/urkey/releases/tag/v${download.version}`, `https://github.com/hungdohuy/urkey/releases/download/v${download.version}/${download.file}`, "https://github.com/hungdohuy/urkey/blob/main/LICENSE", ...["deploy", "selfhost", "release"].map((d) => `https://github.com/hungdohuy/urkey/blob/main/docs/operations/${d}.md`)]));
     expect(within(screen.getByRole("banner")).getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/hungdohuy/urkey");
     for (const href of links.filter((h) => h.startsWith("#"))) expect(container.querySelector(`[id="${href.slice(1)}"]`), href).not.toBeNull();
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
+  });
+
+  it("gives steps for each place, chosen from its card, a tab or the arrow keys", () => {
+    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const open = () => screen.getByRole("tabpanel");
+    expect(within(open()).getByRole("heading", { name: "Join with a setup code" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "See the steps for Docker" }));
+    expect(within(open()).getByText("docker compose up -d --build")).toBeInTheDocument();
+    const docker = screen.getByRole("tab", { name: "Docker" });
+    expect(docker).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(docker, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "This Mac only" })).toHaveFocus();
+    expect(within(open()).getByText(`shasum -a 256 ~/Downloads/${download.file}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Cloudflare" }));
+    expect(within(open()).getByText("scripts/deploy.sh api --first")).toBeInTheDocument();
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   });
 
   it("shows the version of the published Mac download, and it is the version of this app", () => {
