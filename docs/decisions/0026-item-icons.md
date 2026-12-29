@@ -27,7 +27,8 @@ without UrKey contacting any site on its own and without a third-party favicon s
   site icon is fetched only by itself, ~3 s after the website stops changing; a manual fetch menu item was
   removed). The menu offers "Choose from collection…", "Choose image…" and "Remove icon". With the Settings
   switch off nothing is ever fetched.
-- **Built-in collection.** 24 symbols on brand-palette tints, drawn once on the device to a 64 px PNG
+- **Built-in collection.** 24 symbols (Lucide drawings since 2026-12-28; the ids did not change, and icons picked earlier keep their
+  stored picture) on brand-palette tints, drawn once on the device to a 64 px PNG
   and stored like a custom icon with `source = "builtin"` and `id` (optional, at most 40 characters of
   `[a-z0-9.-]`, validated in `vault-core`). Unknown `source` strings stay accepted. No network.
 - **Privacy note, plainly.** With the automatic fetch the website learns the user's IP address and the

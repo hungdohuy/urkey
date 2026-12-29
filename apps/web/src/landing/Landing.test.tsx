@@ -9,7 +9,7 @@ import { Landing } from "./Landing";
 describe("landing page (screens.md §3.1)", () => {
   it("opens sign-in, setup and recovery from the page, and Back returns to it", async () => {
     render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
-    await screen.findByRole("button", { name: "First time on this server? Use a setup code" });
+    await screen.findByRole("button", { name: "First time? Use a setup code" });
     for (const [button, heading] of [
       ["Sign in on this device", "Sign in on this device"],
       ["Set up your vault", "Set up your account"],

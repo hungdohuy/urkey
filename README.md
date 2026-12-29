@@ -102,7 +102,7 @@ You need Docker with Compose v2. The first build takes several minutes.
    docker compose exec api urkey-admin user add you@example.com
    ```
 
-3. Open <http://localhost:8080> and choose **First time on this server? Use a setup code**.
+3. Open <http://localhost:8080> and choose **First time? Use a setup code**.
 4. Choose a master password and save your **Emergency Kit** offline. Nobody can reset your password for you.
 
 This works on the same computer only. To use other devices you need HTTPS: see the

@@ -52,7 +52,7 @@ test("known secrets never leak to console, URLs, titles, requests, attributes or
   await page.getByLabel("Email").fill(`canary-${String(Date.now())}@example.test`);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(MASTER);
-  await page.getByLabel("Repeat master password").fill(MASTER);
+  await page.getByLabel("Repeat master password", { exact: true }).fill(MASTER);
   await page.getByRole("button", { name: "Create vault" }).click();
   const secretKey = (await page.getByTestId("kit-secret-key").textContent()) ?? "";
   const recoveryKey = (await page.getByTestId("kit-recovery-key").textContent()) ?? "";
@@ -63,7 +63,7 @@ test("known secrets never leak to console, URLs, titles, requests, attributes or
   await page.getByRole("button", { name: "Open my vault" }).click();
 
   // A login with a fixed password and TOTP secret, and a note.
-  await page.getByRole("button", { name: "Add a login" }).click();
+  await page.getByRole("button", { name: "New login" }).click();
   await page.getByLabel("Title").fill(TITLE);
   await page.getByLabel("Username").fill(USERNAME);
   await page.getByLabel("Password", { exact: true }).fill(ITEM_PASSWORD);

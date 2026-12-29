@@ -30,7 +30,7 @@ test("production build: CSP clean, release pinned, works offline", async ({ brow
   await page.getByLabel("Email").fill(`prod-${String(Date.now())}@example.test`);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("Repeat master password").fill(PASSWORD);
+  await page.getByLabel("Repeat master password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Create vault" }).click();
   const rk = (await page.getByTestId("kit-recovery-key").textContent()) ?? "";
   await page.getByLabel(/last 4 characters/).fill(rk.replace(/-/g, "").slice(-4));

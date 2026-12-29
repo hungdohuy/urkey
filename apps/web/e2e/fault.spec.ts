@@ -19,7 +19,7 @@ async function createAccount(page: Page, email: string): Promise<string> {
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("Repeat master password").fill(PASSWORD);
+  await page.getByLabel("Repeat master password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Create vault" }).click();
   const rk = (await page.getByTestId("kit-recovery-key").textContent()) ?? "";
   await page.getByLabel(/last 4 characters/).fill(rk.replace(/-/g, "").slice(-4));
@@ -30,7 +30,7 @@ async function createAccount(page: Page, email: string): Promise<string> {
 
 async function replaceRecoveryKey(page: Page) {
   await page.getByRole("button", { name: "Replace Recovery Key" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Replace Recovery Key" }).click();
 }
 
 /** Returns the Recovery Key shown, after closing the kit. */
@@ -47,7 +47,7 @@ async function tryRecovery(context: BrowserContext, email: string, rk: string): 
   await page.goto("/");
   await page.getByRole("button", { name: "Use a Recovery Key" }).click();
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Recovery Key").fill(rk);
+  await page.getByLabel("Recovery Key", { exact: true }).fill(rk);
   await page.getByRole("button", { name: "Continue" }).click();
   const next = page.getByLabel("New master password", { exact: true });
   const refused = page.getByRole("alert");

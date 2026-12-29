@@ -1,10 +1,12 @@
 /** The vault: sidebar, list and detail panes (ux/screens.md §2, §3.6–3.8), shortcuts, auto-lock. */
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ArrowLeft, CircleAlert, CloudOff, FileText, Folder, KeyRound, Lock, Plus, RefreshCw, Settings as Cog, SquareTerminal, Star, Tag, TriangleAlert, Wand2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemSummary } from "../core/protocol";
-import { Banner, BrandMark, Button, EmptyState, IconButton, Modal, TypeTile, Wordmark, css } from "../ui/kit";
+import {
+  AddIcon, AllItemsIcon, BackIcon, FavoriteIcon, GenerateIcon, LockIcon, LoginIcon, NoteIcon, NotSyncedIcon, RefreshIcon, SettingsIcon, SshIcon, SyncErrorIcon, SyncedIcon, TagIcon, WarningIcon,
+} from "../ui/icons";
+import { Actions, Banner, BrandMark, Button, EmptyState, IconButton, Modal, TypeTile, Wordmark, css } from "../ui/kit";
 import { Attention } from "./Attention";
 import { GeneratorPage } from "./Generator";
 import { ItemDetail } from "./ItemDetail";
@@ -16,11 +18,11 @@ export type Category = "all" | "favorites" | "login" | "note" | "ssh_key" | "att
 type Mode = { kind: "view" } | { kind: "edit"; id: string } | { kind: "new"; type: "login" | "note" | "ssh_key" };
 
 const NAV: { id: Category; label: string; icon: React.ReactNode }[] = [
-  { id: "all", label: "All items", icon: <Folder size={16} /> },
-  { id: "favorites", label: "Favorites", icon: <Star size={16} /> },
-  { id: "login", label: "Logins", icon: <KeyRound size={16} /> },
-  { id: "note", label: "Secure Notes", icon: <FileText size={16} /> },
-  { id: "ssh_key", label: "SSH Keys", icon: <SquareTerminal size={16} /> },
+  { id: "all", label: "All items", icon: <AllItemsIcon size={16} /> },
+  { id: "favorites", label: "Favorites", icon: <FavoriteIcon size={16} /> },
+  { id: "login", label: "Logins", icon: <LoginIcon size={16} aria-hidden="true" /> },
+  { id: "note", label: "Secure Notes", icon: <NoteIcon size={16} aria-hidden="true" /> },
+  { id: "ssh_key", label: "SSH Keys", icon: <SshIcon size={16} aria-hidden="true" /> },
 ];
 
 function inCategory(i: ItemSummary, c: Category): boolean {
@@ -39,7 +41,9 @@ function SyncIndicator() {
   const { sync, call } = useApp();
   const st = sync?.state ?? "synced";
   const pending = sync?.pending ?? 0;
-  const color = st === "synced" && pending === 0 ? "var(--ok)" : st === "offline" ? "var(--text-3)" : st === "error" || st === "update_required" ? "var(--danger)" : "var(--warn)";
+  const attention = (sync?.conflicts ?? 0) > 0;
+  const Icon = st === "offline" ? NotSyncedIcon : st === "error" || st === "update_required" ? SyncErrorIcon : st === "syncing" ? RefreshIcon : attention ? WarningIcon : pending > 0 ? NotSyncedIcon : SyncedIcon;
+  const color = st === "synced" && pending === 0 && !attention ? "var(--ok)" : st === "offline" ? "var(--text-3)" : st === "error" || st === "update_required" ? "var(--danger)" : "var(--warn)";
   const text =
     st === "syncing"
       ? "Syncing…"
@@ -49,18 +53,18 @@ function SyncIndicator() {
           ? "Sync error"
           : st === "update_required"
             ? "Update required"
-            : (sync?.conflicts ?? 0) > 0
+            : attention
               ? "Needs attention"
               : pending > 0
                 ? `${String(pending)} not synced`
                 : "Synced";
   return (
     <div className={s.sync} role="status" aria-live="polite">
-      <span className={s.dot} style={{ background: color }} aria-hidden="true" />
+      <Icon size={16} color={color} style={{ flex: "none" }} aria-hidden="true" />
       <span className={s.syncText}>{text}</span>
       <span style={{ marginLeft: "auto" }}>
         <IconButton label="Sync now" onClick={() => void call("sync", undefined)}>
-          {st === "offline" ? <CloudOff size={14} /> : <RefreshCw size={14} />}
+          <RefreshIcon size={14} />
         </IconButton>
       </span>
     </div>
@@ -152,6 +156,7 @@ export function Vault() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return; // a dialog or menu took it
         if (mode.kind !== "view") return; // editor handles its own Esc
         if (query !== "") setQuery("");
         return;
@@ -219,7 +224,7 @@ export function Vault() {
             <p>Add your first login, or import an SSH key.</p>
             <div style={{ display: "flex", gap: "var(--space-2)" }}>
               <Button variant="primary" onClick={() => setMode({ kind: "new", type: "login" })}>
-                Add a login
+                New login
               </Button>
               <Button onClick={() => setMode({ kind: "new", type: "ssh_key" })}>Import an SSH key</Button>
             </div>
@@ -241,22 +246,22 @@ export function Vault() {
             <BrandMark size={22} /> <span className={s.brandText}><Wordmark /></span>
           </span>
           <IconButton label="Lock now (Shift+L)" onClick={() => void call("lock", { reason: "manual" })}>
-            <Lock size={16} />
+            <LockIcon size={16} />
           </IconButton>
         </div>
         <ul className={s.nav}>
           {NAV.map((n) => navButton(n.id, n.label, n.icon, <span className={s.navCount}>{count(n.id)}</span>))}
           {tags.length > 0 && <li className={s.navSection}>Tags</li>}
-          {tags.map((t) => navButton(`tag:${t}`, t, <Tag size={16} />, <span className={s.navCount}>{count(`tag:${t}`)}</span>))}
+          {tags.map((t) => navButton(`tag:${t}`, t, <TagIcon size={16} />, <span className={s.navCount}>{count(`tag:${t}`)}</span>))}
           <li className={s.navSection}>Tools</li>
-          {navButton("generator", "Password generator", <Wand2 size={16} />)}
+          {navButton("generator", "Password generator", <GenerateIcon size={16} />)}
           {attentionCount > 0 &&
-            navButton("attention", "Needs attention", <TriangleAlert size={16} className={s.attention} />, <span className={s.navCount}>{attentionCount}</span>)}
+            navButton("attention", "Needs attention", <WarningIcon size={16} className={s.attention} />, <span className={s.navCount}>{attentionCount}</span>)}
         </ul>
         <div className={s.sideFooter}>
           <SyncIndicator />
           <ul className={s.nav} style={{ padding: 0 }}>
-            {navButton("settings", "Settings", <Cog size={16} />)}
+            {navButton("settings", "Settings", <SettingsIcon size={16} />)}
           </ul>
         </div>
       </nav>
@@ -278,19 +283,19 @@ export function Vault() {
             <Menu.Root>
               <Menu.Trigger asChild>
                 <Button variant="primary" aria-label="New item">
-                  <Plus size={16} aria-hidden="true" /> New
+                  <AddIcon size={16} aria-hidden="true" /> New
                 </Button>
               </Menu.Trigger>
               <Menu.Portal>
                 <Menu.Content className={css.menu} align="end" sideOffset={4}>
                   <Menu.Item className={css.menuItem} onSelect={() => setMode({ kind: "new", type: "login" })}>
-                    <KeyRound size={16} /> Login
+                    <LoginIcon size={16} aria-hidden="true" /> Login
                   </Menu.Item>
                   <Menu.Item className={css.menuItem} onSelect={() => setMode({ kind: "new", type: "note" })}>
-                    <FileText size={16} /> Secure Note
+                    <NoteIcon size={16} aria-hidden="true" /> Secure Note
                   </Menu.Item>
                   <Menu.Item className={css.menuItem} onSelect={() => setMode({ kind: "new", type: "ssh_key" })}>
-                    <SquareTerminal size={16} /> SSH Key
+                    <SshIcon size={16} aria-hidden="true" /> SSH Key
                   </Menu.Item>
                 </Menu.Content>
               </Menu.Portal>
@@ -339,9 +344,9 @@ export function Vault() {
                       <span className={s.rowSub}>{i.subtitle}</span>
                     </span>
                     <span className={s.badges}>
-                      {i.favorite && <Star size={14} aria-label="Favorite" />}
-                      {i.pending && <RefreshCw size={14} aria-label="Not synced" />}
-                      {i.conflict && <CircleAlert size={14} aria-label="In conflict" color="var(--warn)" />}
+                      {i.favorite && <FavoriteIcon size={14} fill="currentColor" aria-label="Favorite" />}
+                      {i.pending && <NotSyncedIcon size={14} aria-label="Not synced yet" />}
+                      {i.conflict && <WarningIcon size={14} aria-label="Needs attention" color="var(--warn)" />}
                     </span>
                   </div>
                 </li>
@@ -361,7 +366,7 @@ export function Vault() {
                 if (!listView) setCategory("all");
               }}
             >
-              <ArrowLeft size={16} /> Back
+              <BackIcon size={16} aria-hidden="true" /> Back
             </Button>
           </div>
         )}
@@ -391,6 +396,9 @@ export function Vault() {
             ))}
           </tbody>
         </table>
+        <Actions>
+          <Button onClick={() => setHelp(false)}>Close</Button>
+        </Actions>
       </Modal>
     </div>
   );

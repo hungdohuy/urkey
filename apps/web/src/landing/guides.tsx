@@ -12,7 +12,7 @@ import { HomeMap, type HomeKind } from "./scenes";
 type Step = { title: string; text?: ReactNode; code?: string };
 type Guide = { kind: HomeKind; Icon: LucideIcon; tab: string; title: string; needs: readonly string[]; steps: readonly Step[]; notes: readonly string[]; agent: string; doc?: string };
 
-const FIRST_TIME = "First time on this server? Use a setup code";
+const FIRST_TIME = "First time? Use a setup code";
 /** The API this web app talks to, as in core/worker.ts. */
 const SERVER = (import.meta.env.VITE_API_ORIGIN as string | undefined) ?? "http://localhost:8787";
 /** `agent` names sections of public/agent-install.md. */

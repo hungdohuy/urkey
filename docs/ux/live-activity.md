@@ -8,7 +8,7 @@ Status: built 2026-11-28 (owner request). Related: [`native-ui-refresh.md`](nati
 - **Starts** when the iPhone app copies a secret: the copy buttons of the item detail (password and other
   hidden fields), the one-time code, and the generator. It goes through `AppModel.copySecret`, the same path as the
   "copied, clears in 30 s" toast, so the countdown and the toast always agree.
-- **Shows** (Dynamic Island, iPhone 14 Pro and later): compact leading is a copy symbol in the brand accent,
+- **Shows** (Dynamic Island, iPhone 14 Pro and later): compact leading is the copy icon (Lucide, `ui-language.md`) in the brand accent,
   compact trailing is the seconds left (monospaced digits), minimal is a ring. Expanded: "Password copied",
   "Clears in 0:29", a thin ring and a **Clear now** button. The lock-screen banner has the same content. The numbers
   are `Text(timerInterval:)` and `ProgressView(timerInterval:)`, so they count down without any update from the app.

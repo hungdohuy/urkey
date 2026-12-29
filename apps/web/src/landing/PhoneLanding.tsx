@@ -2,7 +2,7 @@
  * The landing page on a phone (ux/screens.md §3.1): short sections, cards to swipe, details in sheets
  * and a bar at the thumb. The words come from content.tsx, the same as on the wide page.
  */
-import { ArrowRight, ChevronRight, Cloud, Eye, KeyRound, LayoutGrid, LockKeyhole, Pause, Play, ShieldCheck, Smartphone, Sparkles, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronRight, Cloud, Eye, KeyRound, LayoutGrid, Lock, Pause, Play, ShieldCheck, Smartphone, Sparkles, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { BrandMark, Button, TypeTile, Wordmark } from "../ui/kit";
 import { ALL, DMG, FACTS, GitHubMark, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props } from "./content";
@@ -422,7 +422,7 @@ export function PhoneLanding({ creation, onStart }: Props) {
           <h2 id="quantum-title">Harvest now, decrypt later? Not your vault</h2>
           <Deck label="Harvest now, decrypt later" items={[0, 1, 2].map((i) => ({ key: String(i), card: <HarvestFrame at={i} /> }))} />
           <ul className={p.rows}>
-            <Row Icon={LockKeyhole} title="Why recorded data stays shut" text="256-bit keys and no key exchange to break" onClick={() => show("quantum")} />
+            <Row Icon={Lock} title="Why recorded data stays shut" text="256-bit keys and no key exchange to break" onClick={() => show("quantum")} />
           </ul>
         </section>
 

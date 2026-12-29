@@ -74,11 +74,11 @@ function Conflict({ id, reason, onDone }: { id: string; reason: string; onDone: 
         <Side title="Other device" item={data.server} />
       </div>
       <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-        <Button variant="primary" onClick={() => void resolve("local")}>
-          Keep this device&apos;s
+        <Button variant="primary" onClick={() => void resolve("both")}>
+          Keep both
         </Button>
-        <Button onClick={() => void resolve("server")}>Keep other</Button>
-        <Button onClick={() => void resolve("both")}>Keep both</Button>
+        <Button onClick={() => void resolve("local")}>Keep this device&apos;s</Button>
+        <Button onClick={() => void resolve("server")}>Keep the other</Button>
       </div>
     </div>
   );

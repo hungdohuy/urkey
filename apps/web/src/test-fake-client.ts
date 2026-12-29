@@ -66,6 +66,12 @@ export function fakeClient(
       emit({ notice: "items_changed" });
       return key;
     },
+    deleteItem: ({ id }) => {
+      items.delete(id);
+      emit({ notice: "items_changed" });
+      return null;
+    },
+    forget: () => set({ phase: "welcome", email: null }),
     status: () => statusNow(),
     sync: () => statusNow(),
     reregisterDevice: () => {

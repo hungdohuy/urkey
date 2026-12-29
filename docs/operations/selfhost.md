@@ -31,9 +31,8 @@ container; it prints a one-time setup code:
 docker compose exec api urkey-admin user add you@example.com
 ```
 
-In UrKey, choose **Sign in**, then **First time? Use a setup code** (web: "First time on this
-server? Use a setup code"; CLI: `urk account create --email you@example.com`, which asks for the
-code). The device makes the keys and shows the Emergency Kit; the server never sees the master
+In UrKey, choose **Sign in**, then **First time? Use a setup code** (CLI:
+`urk account create --email you@example.com`, which asks for the code). The device makes the keys and shows the Emergency Kit; the server never sees the master
 password or Secret Key. The code works once, only for that email, and expires after 7 days
 (`--days N`, 1 to 90). Other commands: `user list`, `user reissue <email>` (new code, the old one
 stops working), `user cancel <email>`. The command talks to the server through a socket in the
@@ -113,7 +112,7 @@ backup see "The server returned older data than this device has seen" and stop s
 the rollback protection (threat model T-9) working. Other devices may see **no warning at all**
 if enough new activity has raised the server's counter back, and then they silently miss changes
 (zero-knowledge review N-1). So after any restore, on **each** device:
-- web: Settings › Backup › **Resync from the server** (or "accept its data and resync" in the
+- web: Settings › Backup › **Resync from the server** (or "Accept the server's data" in the
   warning);
 - CLI: `urk sync --resync`.
 

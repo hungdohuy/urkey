@@ -179,7 +179,7 @@ and stops pushing until the user acknowledges (§7.1).
 
 The usual cause is an operator restoring an older backup (self-hosting, `docs/operations/
 selfhost.md`); a malicious server is the other possible cause (T-9). Only the user can tell
-which, so the client never decides alone. When the user accepts ("accept its data and resync" in
+which, so the client never decides alone. When the user accepts ("Accept the server's data" in
 the web app, `urk sync --resync` in the CLI):
 1. Remember this device's own records (ciphertext only, `rollback_snapshot`).
 2. Forget `highest_vault_seq_seen`, `keyset_version` and the known revisions, clear the warning,

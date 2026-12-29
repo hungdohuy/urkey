@@ -97,7 +97,7 @@ Needs Docker with Compose v2 (`docker compose version`). Ports 8080 and 8787 mus
    ```
 
    The first build takes several minutes. `docker compose ps` must then show both services as running.
-2. Hand over. In that folder the person makes a setup code, opens <http://localhost:8080> and chooses **First time on this server? Use a setup code**:
+2. Hand over. In that folder the person makes a setup code, opens <http://localhost:8080> and chooses **First time? Use a setup code**:
 
    ```bash
    docker compose exec api urkey-admin code add --accounts 5

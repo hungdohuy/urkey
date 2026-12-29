@@ -1,9 +1,9 @@
 /** urkey UI building blocks (design-principles §3; Radix primitives with our own styling, D-16). */
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { Check, Copy, Eye, EyeOff, FileText, KeyRound, SquareTerminal, CircleAlert } from "lucide-react";
-import { forwardRef, useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { useApp } from "../app/context";
+import { CopyIcon, DoneIcon, ErrorIcon, HideIcon, InfoIcon, LoginIcon, NoteIcon, ShowIcon, SshIcon, SuccessIcon, WarningIcon } from "./icons";
 import s from "./ui.module.css";
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "danger" | "ghost" | "default" };
@@ -60,6 +60,7 @@ export function PasswordField(props: FieldProps & { after?: ReactNode }) {
   const [shown, setShown] = useState(false);
   const id = useId();
   const { label, hint, error, after, ...rest } = props;
+  const spoken = /Key\b/.test(label) ? label : label.toLowerCase(); // "Show Secret Key", "Show master password"
   return (
     <div className={s.field}>
       <label className={s.label} htmlFor={id}>
@@ -67,8 +68,8 @@ export function PasswordField(props: FieldProps & { after?: ReactNode }) {
       </label>
       <div className={s.inputRow}>
         <input id={id} className={`${s.input} ${s.mono}`} type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} {...rest} />
-        <IconButton label={shown ? "Hide" : "Show"} onClick={() => setShown((v) => !v)}>
-          {shown ? <EyeOff size={16} /> : <Eye size={16} />}
+        <IconButton label={`${shown ? "Hide" : "Show"} ${spoken}`} onClick={() => setShown((v) => !v)}>
+          {shown ? <HideIcon size={16} /> : <ShowIcon size={16} />}
         </IconButton>
         {after}
       </div>
@@ -117,7 +118,7 @@ export function typeColor(type: string): string {
 
 export function TypeTile({ type, title }: { type: string; title: string }) {
   const icon =
-    type === "note" ? <FileText size={16} /> : type === "ssh_key" ? <SquareTerminal size={16} /> : type === "login" ? (title.trim().charAt(0).toUpperCase() || <KeyRound size={16} />) : <CircleAlert size={16} />;
+    type === "note" ? <NoteIcon size={16} /> : type === "ssh_key" ? <SshIcon size={16} /> : type === "login" ? (title.trim().charAt(0).toUpperCase() || <LoginIcon size={16} />) : <ErrorIcon size={16} />;
   return (
     <span className={s.tile} style={{ background: typeColor(type) }} aria-hidden="true">
       {icon}
@@ -158,7 +159,7 @@ export function CopyButton({ label, getValue }: { label: string; getValue: () =>
   };
   return (
     <IconButton label={`Copy ${label.toLowerCase()}`} onClick={() => void copy()}>
-      {done ? <Check size={16} /> : <Copy size={16} />}
+      {done ? <DoneIcon size={16} /> : <CopyIcon size={16} />}
     </IconButton>
   );
 }
@@ -174,13 +175,16 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 export function Banner({ tone, children }: { tone: "info" | "warn" | "danger" | "ok"; children: ReactNode }) {
   const cls = { info: s.bannerInfo, warn: s.bannerWarn, danger: s.bannerDanger, ok: s.bannerOk }[tone];
+  const Icon = { info: InfoIcon, warn: WarningIcon, danger: ErrorIcon, ok: SuccessIcon }[tone];
   return (
     <div className={`${s.banner} ${cls ?? ""}`} role={tone === "danger" ? "alert" : "status"}>
-      {children}
+      <Icon size={16} className={s.bannerIcon} aria-hidden="true" />
+      <div className={s.bannerBody}>{children}</div>
     </div>
   );
 }
 
+/** A form or information in a dialog. The first field gets the focus; Escape and a click outside cancel. */
 export function Modal({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; children: ReactNode }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -194,6 +198,52 @@ export function Modal({ open, onOpenChange, title, description, children }: { op
             </Dialog.Description>
           )}
           {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/**
+ * The one pattern of a confirmation (docs/ux/ui-language.md §3): a question, what is lost, Cancel, and a button that names the
+ * action. `safe` is for actions that destroy nothing. When something is destroyed, Cancel has the focus.
+ */
+export function ConfirmDialog({ open, title, description, confirm, busyLabel, busy = false, safe = false, cancel = "Cancel", onConfirm, onCancel }: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirm: string;
+  busyLabel?: string;
+  busy?: boolean;
+  safe?: boolean;
+  cancel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !o && onCancel()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={s.overlay} />
+        <Dialog.Content
+          role="alertdialog"
+          className={s.dialog}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (safe ? confirmRef : cancelRef).current?.focus();
+          }}
+        >
+          <Dialog.Title className={s.dialogTitle}>{title}</Dialog.Title>
+          <Dialog.Description className={s.dialogText}>{description}</Dialog.Description>
+          <Actions>
+            <Button ref={cancelRef} onClick={onCancel}>
+              {cancel}
+            </Button>
+            <Button ref={confirmRef} variant={safe ? "primary" : "danger"} disabled={busy} onClick={onConfirm}>
+              {busy ? (busyLabel ?? confirm) : confirm}
+            </Button>
+          </Actions>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

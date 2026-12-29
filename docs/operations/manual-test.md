@@ -147,7 +147,7 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 Needs a **team-signed device build** (`apps/apple/Config/Local.xcconfig`, O-18); the simulator cannot show the
 system AutoFill sheet. Test data only. The automated suites already cover the screens and the extension's
 logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and a device:
-- [ ] Create an account on the iPhone, lock (button), unlock; background the app: it locks after the chosen time
+- [ ] Create a new vault on the iPhone, lock (button), unlock; background the app: it locks after the chosen time
       ("Immediately" locks as soon as you leave); the app switcher shows only the cover, never a vault screen (R-IOS-6).
 - [ ] Lock the phone and unlock it: UrKey is locked.
 - [ ] Settings › Passwords › Password Options: turn on UrKey. In Safari open a login page of a saved site:
@@ -160,7 +160,7 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
 - [ ] Settings › AutoFill: with Quick fill **on**, a login on a saved site appears as a suggestion above the
       keyboard before you tap the field; turn it **off**, sign out, revoke the device from another device: the
       suggestions are gone (R-IOS-4).
-- [ ] Emergency Kit: Print and Save to Files work; there is no share sheet.
+- [ ] Emergency Kit: "Print…" and "Save as a text file…" (into Files) work; there is no share sheet.
 - [ ] iPad: the vault shows columns; iPhone: a stack. Revoke this device from another one: the screen says
       unsynced changes will be lost (no export on iOS).
 - [ ] **One-time password QR (needs a real iPhone; the simulator has no camera):** make a QR code of
@@ -264,7 +264,7 @@ In the app choose "Sign in on this Mac" (or iPhone) and enter the server, email,
 
 - **Secret Key flow**: sign in on a second device (or after "Sign out") using email, master password
   and the Secret Key; a wrong Secret Key must give the one generic sign-in error.
-- **Recovery Key flow**: choose "I lost my master password", enter the email and the Recovery Key, then set a
+- **Recovery Key flow**: choose "Use a Recovery Key", enter the email and the Recovery Key, then set a
   new password. This signs the other devices out and issues a new Secret Key and Recovery Key, so seed
   again for a fresh account afterwards.
 

@@ -24,7 +24,7 @@ password or one-time code, or jump to it in the main window. It never shows a se
 | Keyboard | ↑ ↓ move the highlight, Return copies the password of the highlighted row, Esc closes. |
 | Feedback | A line in the popover ("Password copied · clears in 30 s", for 3 s, announced to VoiceOver). It never contains a value. |
 | Main window | Closing it does not quit while the menu bar item is shown (`applicationShouldTerminateAfterLastWindowClosed` is false); quit with Quit UrKey. With the item off the usual rule applies. Sessions, sheets and auto-lock are unchanged. |
-| Open in UrKey | Resets the category to All Items, opens the item through the vault's single open-item slot (`VaultModel.select`), reopens the window if it was closed and activates the app. |
+| Open in UrKey | Resets the category to All items, opens the item through the vault's single open-item slot (`VaultModel.select`), reopens the window if it was closed and activates the app. |
 | Open Website | Reads the item's first stored URL on demand and opens it with `NSWorkspace` only if it is `http` or `https` with a host. Anything else says "No website to open." |
 
 ## 3. Security rules (each has a test in `MenuBarModelTests`)

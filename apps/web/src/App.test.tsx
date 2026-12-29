@@ -34,7 +34,7 @@ describe("onboarding", () => {
 describe("onboarding on a server with setup codes (ADR 0027 §4)", () => {
   it("has no sign-up, only sign-in, the setup-code path and recovery", async () => {
     render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
-    expect(await screen.findByRole("button", { name: "First time on this server? Use a setup code" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "First time? Use a setup code" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in on this device" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
   });
@@ -42,7 +42,7 @@ describe("onboarding on a server with setup codes (ADR 0027 §4)", () => {
   it("sends the setup code with the new account and reports a refused code on the first step", async () => {
     const client = fakeClient({}, { accountCreation: "setup_code" });
     render(<App client={client} />);
-    fireEvent.click(await screen.findByRole("button", { name: "First time on this server? Use a setup code" }));
+    fireEvent.click(await screen.findByRole("button", { name: "First time? Use a setup code" }));
     expect(screen.getByRole("heading", { name: "Set up your account" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@example.test" } });
     const cont = screen.getByRole("button", { name: "Continue" });
@@ -106,7 +106,7 @@ describe("vault", () => {
     fireEvent.keyDown(window, { key: "n" });
     fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "New site" } });
     fireEvent.click(screen.getByRole("button", { name: "Generate a password" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Use" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use this password" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect([...client.items.values()].some((i) => i.title === "New site" && i.fields["password"] === "Gen3rated-Passw0rd!")).toBe(true));
   });
@@ -131,5 +131,67 @@ describe("vault", () => {
     await unlockedWithLogin();
     expect(document.title).toBe("UrKey");
     expect(document.title).not.toMatch(/Example/);
+  });
+});
+
+/** docs/ux/ui-language.md §3: a question, what is lost, Cancel with the focus, and a button that names the action. */
+describe("confirmation dialogs", () => {
+  async function openItem(type: "login" | "ssh_key") {
+    const client = fakeClient({ phase: "unlocked", email: "a@example.test" });
+    client.items.set("item1", { schema: 1, type, title: "Example", tags: [], notes: "", fields: type === "login" ? { username: "alice", password: "s3cret!" } : { key_type: "ed25519", private_key: "TEST-ONLY-KEY" } });
+    render(<App client={client} />);
+    fireEvent.click(await screen.findByRole("option", { name: /Example/ }));
+    await screen.findByRole("heading", { name: "Example" });
+    return client;
+  }
+
+  it("forgetting the password asks before it removes the account from this device", async () => {
+    render(<App client={fakeClient({ phase: "locked", email: "a@example.test" })} />);
+    const link = await screen.findByRole("button", { name: "Forgot your password? Use your Recovery Key" });
+    fireEvent.click(link);
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove this account from this device?" });
+    expect(dialog).toHaveAccessibleDescription(/changes that did not sync are lost/);
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("heading", { name: "Your vault is locked" })).toBeInTheDocument();
+    fireEvent.click(link);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove and use Recovery Key" }));
+    expect(await screen.findByRole("button", { name: "Use a Recovery Key" })).toBeInTheDocument();
+  });
+
+  it("deleting an item says what happens and names the action", async () => {
+    const client = await openItem("login");
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete this item?" });
+    expect(dialog).toHaveAccessibleDescription("Your other devices delete it at their next sync. You can undo this for a few seconds.");
+    expect(client.items.size).toBe(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete item" }));
+    await waitFor(() => expect(client.items.size).toBe(0));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(client.items.size).toBe(1));
+  });
+
+  it("a private key asks before it is shown", async () => {
+    await openItem("ssh_key");
+    fireEvent.click(screen.getByRole("button", { name: "Reveal private key" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Reveal the private key?" });
+    expect(screen.queryByText("TEST-ONLY-KEY")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reveal private key" }));
+    expect(await screen.findByText("TEST-ONLY-KEY")).toBeInTheDocument();
+  });
+
+  it("Escape keeps the edits, and only the named button discards them", async () => {
+    await openItem("login");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "bob" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard your changes?" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByLabelText("Username")).toHaveValue("bob");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(screen.queryByLabelText("Username")).toBeNull());
   });
 });

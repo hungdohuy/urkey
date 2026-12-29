@@ -77,7 +77,7 @@ function StartPanel({ creation, onStart }: Props) {
         <Button variant={creation === "open" ? "default" : "primary"} onClick={() => onStart("signin")}>
           Sign in on this device
         </Button>
-        {creation === "setup_code" && <Button onClick={() => onStart("setup")}>First time on this server? Use a setup code</Button>}
+        {creation === "setup_code" && <Button onClick={() => onStart("setup")}>First time? Use a setup code</Button>}
         <Button variant="ghost" onClick={() => onStart("recover")}>
           Use a Recovery Key
         </Button>

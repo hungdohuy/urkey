@@ -1,11 +1,11 @@
 /** Welcome, account creation with the Emergency Kit, sign-in and recovery (ux/screens.md §3.1–3.5). */
-import { LoaderCircle, Printer } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import { CoreError } from "../core/client";
 import { Landing } from "../landing/Landing";
 import { useLatestRelease } from "../sw/register";
-import { Actions, Banner, BrandMark, Button, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
+import { BusyIcon, PrintIcon, SaveFileIcon } from "../ui/icons";
+import { Actions, Banner, BrandMark, Button, ConfirmDialog, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
 import s from "./screens.module.css";
 
 function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
@@ -90,7 +90,7 @@ export function EmergencyKit({ email, secretKey, recoveryKey, server }: { email:
         <span className={s.kitValue}>______________________________</span>
       </div>
       <p className={s.kitNote}>
-        Print this or store the file offline. Anyone with this kit can open your vault. Don&apos;t keep it in email or cloud notes. urkey can&apos;t recover these
+        Print this or store the file offline. Anyone with this kit can open your vault. Don&apos;t keep it in email or cloud notes. UrKey can&apos;t recover these
         for you.
       </p>
     </section>
@@ -128,9 +128,11 @@ export function KitStep({ email, secretKey, recoveryKey, onDone, doneLabel = "Co
       <EmergencyKit email={email} server={state.apiOrigin} {...(secretKey === undefined ? {} : { secretKey })} {...(recoveryKey === undefined ? {} : { recoveryKey })} />
       <Actions>
         <Button onClick={() => window.print()}>
-          <Printer size={16} aria-hidden="true" /> Print
+          <PrintIcon size={16} aria-hidden="true" /> Print…
         </Button>
-        <Button onClick={() => download("urkey-emergency-kit.txt", text)}>Download as text</Button>
+        <Button onClick={() => download("urkey-emergency-kit.txt", text)}>
+          <SaveFileIcon size={16} aria-hidden="true" /> Save as a text file
+        </Button>
       </Actions>
       <TextField
         label={`To continue, type the last 4 characters of your ${recoveryKey === undefined ? "Secret Key" : "Recovery Key"}`}
@@ -244,7 +246,7 @@ function CreateAccount({ onBack, withSetupCode }: { onBack: () => void; withSetu
           <PasswordField label="Repeat master password" value={repeat} onChange={(e) => setRepeat(e.target.value)} disabled={step === "working"} error={error} />
           {step === "working" ? (
             <div className={s.progress} role="status">
-              <LoaderCircle size={16} className="spin" aria-hidden="true" /> Creating your keys…
+              <BusyIcon size={16} className="spin" aria-hidden="true" /> Creating your keys…
             </div>
           ) : (
             <Actions>
@@ -303,7 +305,7 @@ function SignIn({ onBack }: { onBack: () => void }) {
         {error !== null && <Banner tone="danger">{error}</Banner>}
         {busy ? (
           <div className={s.progress} role="status">
-            <LoaderCircle size={16} className="spin" aria-hidden="true" /> Signing in…
+            <BusyIcon size={16} className="spin" aria-hidden="true" /> Signing in…
           </div>
         ) : (
           <Actions>
@@ -396,15 +398,19 @@ function Recover({ onBack }: { onBack: () => void }) {
           <h1 className={s.title}>Choose a new master password</h1>
           <PasswordField label="New master password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
           <StrengthMeter password={password} />
-          <PasswordField label="Repeat it" value={repeat} onChange={(e) => setRepeat(e.target.value)} error={error} />
+          <PasswordField label="Repeat new master password" value={repeat} onChange={(e) => setRepeat(e.target.value)} error={error} />
           <Button variant="primary" type="submit" disabled={busy}>
-            {busy ? "Setting up…" : "Finish recovery"}
+            {busy ? "Creating new keys…" : "Replace my keys"}
           </Button>
         </form>
       )}
     </Shell>
   );
 }
+
+/** What "Remove account from this device" destroys (docs/ux/ui-language.md §3). */
+export const REMOVE_ACCOUNT_TEXT =
+  "Everything UrKey saved in this browser is deleted, and changes that did not sync are lost. Your vault stays on the server and on your other devices.";
 
 const LOCK_REASONS: Record<string, string> = {
   idle: "Locked after a period of inactivity.",
@@ -417,6 +423,7 @@ export function LockScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgetting, setForgetting] = useState(false);
   const submit = async (e: { preventDefault(): void }) => {
     e.preventDefault();
     setBusy(true);
@@ -438,23 +445,40 @@ export function LockScreen() {
         <Button variant="primary" type="submit" disabled={busy || password === ""}>
           {busy ? "Unlocking…" : "Unlock"}
         </Button>
-        <button type="button" className={s.linkButton} onClick={() => void call("forget", undefined)}>
-          Forgot your password? Sign out here, then use your Recovery Key.
+        <button type="button" className={s.linkButton} onClick={() => setForgetting(true)}>
+          Forgot your password? Use your Recovery Key
         </button>
       </form>
+      <ConfirmDialog
+        open={forgetting}
+        title="Remove this account from this device?"
+        description={`${REMOVE_ACCOUNT_TEXT} Then choose "Use a Recovery Key" to set a new password.`}
+        confirm="Remove and use Recovery Key"
+        onConfirm={() => void call("forget", undefined)}
+        onCancel={() => setForgetting(false)}
+      />
     </Shell>
   );
 }
 
 export function Revoked() {
   const { call } = useApp();
+  const [forgetting, setForgetting] = useState(false);
   return (
     <Shell>
       <h1 className={s.title}>This device was removed from your account</h1>
       <p className={s.lead}>It can no longer sync. Remove the encrypted data stored here, then sign in again if this was a mistake.</p>
-      <Button variant="primary" onClick={() => void call("forget", undefined)}>
-        Remove data from this device
+      <Button variant="primary" onClick={() => setForgetting(true)}>
+        Remove account from this device
       </Button>
+      <ConfirmDialog
+        open={forgetting}
+        title="Remove this account from this device?"
+        description="Everything UrKey saved in this browser is deleted, and changes that did not sync are lost."
+        confirm="Remove account"
+        onConfirm={() => void call("forget", undefined)}
+        onCancel={() => setForgetting(false)}
+      />
     </Shell>
   );
 }

@@ -1,10 +1,10 @@
 /** Create / edit items (ux/screens.md §3.9, §3.10). */
 import * as Popover from "@radix-ui/react-popover";
-import { Plus, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemBody } from "../core/protocol";
-import { Actions, Banner, Button, IconButton, Modal, PasswordField, TextField, css } from "../ui/kit";
+import { AddIcon, DeleteIcon, GenerateIcon } from "../ui/icons";
+import { Actions, Banner, Button, ConfirmDialog, IconButton, PasswordField, TextField, css } from "../ui/kit";
 import { GeneratorPanel } from "./Generator";
 import s from "./vault.module.css";
 
@@ -80,7 +80,7 @@ export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void save();
       else if (e.key === "Escape") {
         // Let an open popover or dialog handle its own Escape first.
-        if (genOpen || document.querySelector("[data-radix-popper-content-wrapper], [role='dialog']") !== null) return;
+        if (e.defaultPrevented || genOpen || document.querySelector("[data-radix-popper-content-wrapper], [role='dialog'], [role='alertdialog']") !== null) return;
         cancel();
       }
     };
@@ -140,11 +140,11 @@ export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh
               <Popover.Root open={genOpen} onOpenChange={setGenOpen}>
                 <Popover.Trigger asChild>
                   <IconButton label="Generate a password">
-                    <Wand2 size={16} />
+                    <GenerateIcon size={16} />
                   </IconButton>
                 </Popover.Trigger>
                 <Popover.Portal>
-                  <Popover.Content className={css.menu} style={{ width: 340, padding: "var(--space-4)" }} align="end" sideOffset={4}>
+                  <Popover.Content className={css.menu} style={{ width: "min(380px, calc(100vw - 16px))", padding: "var(--space-4)" }} align="end" sideOffset={4}>
                     <GeneratorPanel
                       onUse={(v) => {
                         setField("password", v);
@@ -162,13 +162,13 @@ export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh
               <div key={i} className={s.inline}>
                 <TextField label={`Website ${String(i + 1)}`} value={u.url} type="url" onChange={(e) => setField("urls", urls.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
                 <IconButton label={`Remove website ${String(i + 1)}`} onClick={() => setField("urls", urls.filter((_, j) => j !== i))}>
-                  <Trash2 size={16} />
+                  <DeleteIcon size={16} />
                 </IconButton>
               </div>
             ))}
             {urls.length < 20 && (
               <Button onClick={() => setField("urls", [...urls, { url: "https://", label: "website" }])}>
-                <Plus size={16} aria-hidden="true" /> Add website
+                <AddIcon size={16} aria-hidden="true" /> Add website
               </Button>
             )}
           </section>
@@ -240,13 +240,13 @@ export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh
             </label>
             <TextField label="Value" value={c.value} type={c.kind === "concealed" ? "password" : "text"} onChange={(e) => update({ custom_fields: custom.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} />
             <IconButton label={`Remove field ${c.label}`} onClick={() => update({ custom_fields: custom.filter((_, j) => j !== i) })}>
-              <Trash2 size={16} />
+              <DeleteIcon size={16} />
             </IconButton>
           </div>
         ))}
         {custom.length < 50 && (
           <Button onClick={() => update({ custom_fields: [...custom, { id: randomId(), label: "", kind: "text", value: "" }] })}>
-            <Plus size={16} aria-hidden="true" /> Add field
+            <AddIcon size={16} aria-hidden="true" /> Add field
           </Button>
         )}
       </section>
@@ -263,14 +263,15 @@ export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh
           {busy ? "Saving…" : "Save"}
         </Button>
       </Actions>
-      <Modal open={confirmCancel} onOpenChange={setConfirmCancel} title="Discard your changes?">
-        <Actions>
-          <Button onClick={() => setConfirmCancel(false)}>Keep editing</Button>
-          <Button variant="primary" onClick={() => onDone(null)}>
-            Discard
-          </Button>
-        </Actions>
-      </Modal>
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Discard your changes?"
+        description="What you changed here is not saved and will be lost."
+        cancel="Keep editing"
+        confirm="Discard changes"
+        onConfirm={() => onDone(null)}
+        onCancel={() => setConfirmCancel(false)}
+      />
     </form>
   );
 }

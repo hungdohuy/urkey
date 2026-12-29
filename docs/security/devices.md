@@ -58,8 +58,8 @@ Limits: 20 active devices per account; enrollment is rate-limited per account an
 ## 4. Removal (revocation)
 
 1. User opens Settings › Devices, chooses a device, **Remove device**.
-2. Confirm dialog explains: "It will be signed out and can't sync. Anything it already has stays
-   on it. To protect future changes, also change your vault key."
+2. Confirm dialog explains: "It is signed out and can no longer sync. Anything it already has stays
+   on it. If it was lost, also change your vault key."
 3. Step-up signature; server sets `revoked_at`, deletes its sessions, records `device_revoked`.
 4. The app offers **Change vault key now** (recovery.md §4.4), preselected when the reason chosen
    is "Lost or stolen".
@@ -71,8 +71,8 @@ Effects:
   (sync.md §8.3).
 - A dishonest or offline client keeps whatever it already had — hence VMK rotation (T-14).
 
-A device cannot remove itself through this path; to leave, use **Sign out and remove data from
-this device**, which revokes it and wipes local state in one step.
+A device cannot remove itself through this path; to leave, use **Remove account from this
+device**, which revokes it and wipes local state in one step.
 
 ## 5. Sessions
 
@@ -107,4 +107,4 @@ this device**, which revokes it and wipes local state in one step.
 - R-DEV-1: list shows all devices; removal → next request 401; refresh fails; sessions deleted.
 - R-DEV-2: enrollment produces a notice on every other device at next sync.
 - Removal requires step-up: a session token alone cannot revoke a device.
-- "Sign out and remove data" leaves no urkey data in IndexedDB / the app directory / Keychain.
+- "Remove account from this device" leaves no urkey data in IndexedDB / the app directory / Keychain.

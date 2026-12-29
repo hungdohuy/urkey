@@ -42,7 +42,7 @@ test.describe.serial("urkey in the browser", () => {
     await device1.getByLabel("Email").fill(email);
     await device1.getByRole("button", { name: "Continue" }).click();
     await device1.getByLabel("Master password", { exact: true }).fill(PASSWORD);
-    await device1.getByLabel("Repeat master password").fill(PASSWORD);
+    await device1.getByLabel("Repeat master password", { exact: true }).fill(PASSWORD);
     await device1.getByRole("button", { name: "Create vault" }).click();
     await expect(device1.getByRole("region", { name: "Emergency Kit" })).toBeVisible();
     secretKey = (await device1.getByTestId("kit-secret-key").textContent()) ?? "";
@@ -57,11 +57,11 @@ test.describe.serial("urkey in the browser", () => {
   });
 
   test("add a login with a generated password and a one-time code", async () => {
-    await device1.getByRole("button", { name: "Add a login" }).click();
+    await device1.getByRole("button", { name: "New login" }).click();
     await device1.getByLabel("Title").fill("Example site");
     await device1.getByLabel("Username").fill("alice");
     await device1.getByRole("button", { name: "Generate a password" }).click();
-    await device1.getByRole("button", { name: "Use" }).click();
+    await device1.getByRole("button", { name: "Use this password" }).click();
     await device1.getByLabel("Paste an otpauth:// link or the secret").fill("otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&issuer=Example");
     await device1.getByRole("button", { name: "Add", exact: true }).click();
     await device1.getByRole("button", { name: "Save" }).click();
@@ -107,7 +107,7 @@ test.describe.serial("urkey in the browser", () => {
     const device2 = await newDevice(browser);
     await device2.getByRole("button", { name: "Sign in on this device" }).click();
     await device2.getByLabel("Email").fill(email);
-    await device2.getByLabel("Secret Key").fill(secretKey);
+    await device2.getByLabel("Secret Key", { exact: true }).fill(secretKey);
     await device2.getByLabel("Master password", { exact: true }).fill(PASSWORD);
     await device2.getByLabel("Device name").fill("Second browser");
     await device2.getByRole("button", { name: "Sign in" }).click();
@@ -140,8 +140,8 @@ test.describe.serial("urkey in the browser", () => {
     await device1.getByRole("button", { name: "Settings" }).click();
     await device1.getByRole("button", { name: "Change master password" }).click();
     await device1.getByLabel("New master password", { exact: true }).fill(NEW_PASSWORD);
-    await device1.getByLabel("Repeat it").fill(NEW_PASSWORD);
-    await device1.getByRole("button", { name: "Continue" }).click();
+    await device1.getByLabel("Repeat new master password", { exact: true }).fill(NEW_PASSWORD);
+    await device1.getByRole("button", { name: "Change password" }).click();
     await expect(device1.getByText(/Master password changed/)).toBeVisible();
     await device1.keyboard.press("Shift+L");
     await device1.getByLabel("Master password", { exact: true }).fill(PASSWORD);
@@ -154,7 +154,7 @@ test.describe.serial("urkey in the browser", () => {
     await device1.getByRole("button", { name: "Settings" }).click();
     await device1.getByRole("button", { name: "Change Secret Key" }).click();
     await device1.getByLabel("Master password", { exact: true }).fill(NEW_PASSWORD);
-    await device1.getByRole("button", { name: "Continue" }).click();
+    await device1.getByRole("button", { name: "Change Secret Key" }).click();
     const newKey = (await device1.getByTestId("kit-secret-key").textContent()) ?? "";
     expect(newKey).toMatch(/^UK1-/);
     expect(newKey).not.toBe(secretKey);
@@ -171,7 +171,7 @@ test.describe.serial("urkey in the browser", () => {
     await device1.getByRole("button", { name: "Settings" }).click();
     await device1.getByRole("button", { name: "Change vault key" }).click();
     await device1.getByLabel("Master password", { exact: true }).fill(NEW_PASSWORD);
-    await device1.getByRole("button", { name: "Continue" }).click();
+    await device1.getByRole("button", { name: "Change vault key" }).click();
     await expect(device1.getByTestId("kit-recovery-key")).toBeVisible();
     recoveryKey = (await device1.getByTestId("kit-recovery-key").textContent()) ?? "";
     await device1.getByLabel(/last 4 characters/).fill(recoveryKey.replace(/-/g, "").slice(-4));
@@ -185,11 +185,11 @@ test.describe.serial("urkey in the browser", () => {
     const device3 = await newDevice(browser);
     await device3.getByRole("button", { name: "Use a Recovery Key" }).click();
     await device3.getByLabel("Email").fill(email);
-    await device3.getByLabel("Recovery Key").fill(recoveryKey);
+    await device3.getByLabel("Recovery Key", { exact: true }).fill(recoveryKey);
     await device3.getByRole("button", { name: "Continue" }).click();
     await device3.getByLabel("New master password", { exact: true }).fill("test-only recovered password");
-    await device3.getByLabel("Repeat it").fill("test-only recovered password");
-    await device3.getByRole("button", { name: "Finish recovery" }).click();
+    await device3.getByLabel("Repeat new master password", { exact: true }).fill("test-only recovered password");
+    await device3.getByRole("button", { name: "Replace my keys" }).click();
     const newRk = (await device3.getByTestId("kit-recovery-key").textContent()) ?? "";
     expect(newRk).not.toBe(recoveryKey);
     await device3.getByLabel(/last 4 characters/).fill(newRk.replace(/-/g, "").slice(-4));
@@ -207,7 +207,7 @@ async function createAccount(page: Page, address: string, password: string): Pro
   await page.getByLabel("Email").fill(address);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(password);
-  await page.getByLabel("Repeat master password").fill(password);
+  await page.getByLabel("Repeat master password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create vault" }).click();
   const sk = (await page.getByTestId("kit-secret-key").textContent()) ?? "";
   const rk = (await page.getByTestId("kit-recovery-key").textContent()) ?? "";
@@ -230,7 +230,7 @@ test("encrypted export restores into a fresh account (roadmap P7, ADR 0017)", as
 
   await source.getByRole("button", { name: "Settings" }).click();
   await source.getByRole("tab", { name: "Backup" }).click();
-  const [download] = await Promise.all([source.waitForEvent("download"), source.getByRole("button", { name: "Export encrypted copy" }).click()]);
+  const [download] = await Promise.all([source.waitForEvent("download"), source.getByRole("button", { name: "Export an encrypted copy" }).click()]);
   const path = await download.path();
   const json = readFileSync(path, "utf8");
   expect(JSON.parse(json)).toMatchObject({ format: "urkey-export", version: 1 });

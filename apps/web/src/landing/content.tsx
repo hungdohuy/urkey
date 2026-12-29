@@ -2,7 +2,7 @@
  * What the landing page says, shared by its wide layout (Landing.tsx) and its phone layout (PhoneLanding.tsx).
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
-import { AtSign, Clock, Cloud, CloudCog, Container, Eye, EyeOff, Globe, HardDrive, Hash, KeyRound, Laptop, LockKeyhole, RefreshCw, Server, ShieldCheck, Smartphone, SquareTerminal, Tag, Timer, Waypoints } from "lucide-react";
+import { AtSign, Clock, Cloud, CloudCog, Container, Eye, EyeOff, Globe, HardDrive, Hash, KeyRound, Laptop, Lock, RefreshCw, Server, ShieldCheck, Smartphone, SquareTerminal, Tag, Timer, Waypoints } from "lucide-react";
 import { useEffect, useState } from "react";
 import { installedRelease } from "../sw/register";
 import download from "./download.json";
@@ -111,7 +111,7 @@ export const HOMES = [
 
 /** What a server holds and what it never gets (threat model §7). Keep both lists complete and true. */
 export const KNOWS = [
-  [EyeOff, "The server never gets", [[KeyRound, "Master password, Secret Key, Recovery Key"], [Globe, "Titles, websites, usernames"], [LockKeyhole, "Passwords and notes"], [Timer, "Secrets of one-time codes"], [SquareTerminal, "SSH private keys"], [Tag, "Tags, favorites, searches"]]],
+  [EyeOff, "The server never gets", [[KeyRound, "Master password, Secret Key, Recovery Key"], [Globe, "Titles, websites, usernames"], [Lock, "Passwords and notes"], [Timer, "Secrets of one-time codes"], [SquareTerminal, "SSH private keys"], [Tag, "Tags, favorites, searches"]]],
   [Eye, "The server can see", [[AtSign, "Your email address"], [Laptop, "Device name, type, app version"], [Hash, "Number of items, rough size"], [Clock, "When you sync"], [RefreshCw, "When you change keys or devices"], [Waypoints, "Your IP address"]]],
 ] as const;
 
@@ -156,7 +156,7 @@ function useRelease(): string {
 
 /** Everything that is built today, by area. Add a line only when the feature ships. */
 export const ALL = [
-  [LockKeyhole, "Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
+  [Lock, "Vault", ["Logins, secure notes and SSH keys", "Your own fields, and several websites per login", "Tags, favorites, search and sorting", "Encrypted export and restore"]],
   [KeyRound, "Passwords and codes", ["Random passwords, 8 to 64 characters", "Passphrases, 4 to 10 words", "One-time codes with a countdown", "Hidden until you ask, then hidden again"]],
   [RefreshCw, "Sync and devices", ["Edit offline, sync later", "Both versions kept when edits clash", "See and remove your devices", "Notices about new devices and changed keys"]],
   [ShieldCheck, "Security", ["Zero-knowledge server", "Post-quantum safe vault encryption", "Master password plus Secret Key", "Auto-lock and lock now", "Change your password, Secret Key, Recovery Key or vault key", "With a vault in it, the web app asks before it updates"]],

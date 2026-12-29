@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { DeviceRecord, SecurityEvent } from "../core/protocol";
-import { KitStep } from "../screens/Onboarding";
+import { KitStep, REMOVE_ACCOUNT_TEXT } from "../screens/Onboarding";
 import { installedRelease } from "../sw/register";
-import { Actions, Banner, Button, Modal, PasswordField, StrengthMeter, TextField, css } from "../ui/kit";
+import { ActivityIcon, AppearanceIcon, BackupIcon, DevicesIcon, InfoIcon, SecurityIcon } from "../ui/icons";
+import { Actions, Banner, Button, ConfirmDialog, Modal, PasswordField, StrengthMeter, TextField, css } from "../ui/kit";
 import s from "./vault.module.css";
 
 const EVENT_TEXT: Record<string, string> = {
@@ -82,6 +83,13 @@ function SecurityTab() {
     vaultKey: "Change vault key",
     showSecretKey: "Your Secret Key",
   };
+  const CONFIRM: Record<Exclude<Dialog, null>, string> = {
+    password: "Change password",
+    secretKey: "Change Secret Key",
+    recoveryKey: "Replace Recovery Key",
+    vaultKey: "Change vault key",
+    showSecretKey: "Show Secret Key",
+  };
   return (
     <div className={s.section}>
       <label className={css.field}>
@@ -95,18 +103,20 @@ function SecurityTab() {
         </select>
       </label>
       <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-        <Button onClick={() => setDialog("showSecretKey")}>Show Secret Key</Button>
-        <Button onClick={() => setDialog("password")}>Change master password</Button>
-        <Button onClick={() => setDialog("secretKey")}>Change Secret Key</Button>
-        <Button onClick={() => setDialog("recoveryKey")}>Replace Recovery Key</Button>
-        <Button onClick={() => setDialog("vaultKey")}>Change vault key</Button>
+        <Button onClick={() => setDialog("showSecretKey")}>Show Secret Key…</Button>
+        <Button onClick={() => setDialog("password")}>Change master password…</Button>
+        <Button onClick={() => setDialog("secretKey")}>Change Secret Key…</Button>
+        <Button onClick={() => setDialog("recoveryKey")}>Replace Recovery Key…</Button>
+        <Button onClick={() => setDialog("vaultKey")}>Change vault key…</Button>
       </div>
       <Modal open={dialog !== null} onOpenChange={(o) => !o && close()} title={dialog === null ? "" : TITLE[dialog]} description={dialog === null ? "" : DESC[dialog]}>
         {kit !== null ? (
           <>
           {kit.unconfirmed === true && (
             <Banner tone="warn">
-              We couldn&apos;t reach the server to confirm this change. Keep <strong>both</strong> your current and this new {kit.secret === undefined ? "Recovery Key" : "Secret Key"} until you can repeat the change online. One of them works.
+              <span>
+                We couldn&apos;t reach the server to confirm this change. Keep <strong>both</strong> your current and this new {kit.secret === undefined ? "Recovery Key" : "Secret Key"} until you can repeat the change online. One of them works.
+              </span>
             </Banner>
           )}
           <KitStep email={state.email ?? ""} {...(kit.secret === undefined ? {} : { secretKey: kit.secret })} {...(kit.recovery === undefined ? {} : { recoveryKey: kit.recovery })} onDone={close} doneLabel="Done" />
@@ -117,7 +127,7 @@ function SecurityTab() {
               <>
                 <PasswordField label="New master password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
                 <StrengthMeter password={pw} />
-                <PasswordField label="Repeat it" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+                <PasswordField label="Repeat new master password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
               </>
             )}
             {(dialog === "secretKey" || dialog === "vaultKey") && <PasswordField label="Master password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />}
@@ -125,7 +135,7 @@ function SecurityTab() {
             <Actions>
               <Button onClick={close}>Cancel</Button>
               <Button variant="primary" type="submit" disabled={busy}>
-                {busy ? "Working…" : dialog === "showSecretKey" ? "Show" : "Continue"}
+                {busy ? "Working…" : dialog === null ? "" : CONFIRM[dialog]}
               </Button>
             </Actions>
           </form>
@@ -188,11 +198,11 @@ function DevicesTab() {
                       setName(d.name);
                     }}
                   >
-                    Rename
+                    Rename…
                   </Button>
                 )}
                 {d.revoked_at === null && d.device_id !== me && (
-                  <Button variant="ghost" className={css.danger} onClick={() => setTarget(d)}>
+                  <Button variant="ghost" className={css.dangerText} onClick={() => setTarget(d)}>
                     Remove
                   </Button>
                 )}
@@ -201,26 +211,23 @@ function DevicesTab() {
           ))}
         </tbody>
       </table>
-      <Modal open={target !== null} onOpenChange={(o) => !o && setTarget(null)} title={`Remove "${target?.name ?? ""}"?`} description="It will be signed out and can't sync. Anything it already has stays on it. To protect future changes, also change your vault key (Security tab).">
-        <Actions>
-          <Button onClick={() => setTarget(null)}>Cancel</Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (target === null) return;
-              void call("revokeDevice", { deviceId: target.device_id })
-                .then(() => {
-                  toast("Device removed. Consider changing your vault key.", "ok");
-                  setTarget(null);
-                  load();
-                })
-                .catch((e: unknown) => toast(errorText(e), "error"));
-            }}
-          >
-            Remove device
-          </Button>
-        </Actions>
-      </Modal>
+      <ConfirmDialog
+        open={target !== null}
+        title={`Remove "${target?.name ?? ""}"?`}
+        description="It is signed out and can no longer sync. Anything it already has stays on it. If it was lost, also change your vault key (Security tab)."
+        confirm="Remove device"
+        onCancel={() => setTarget(null)}
+        onConfirm={() => {
+          if (target === null) return;
+          void call("revokeDevice", { deviceId: target.device_id })
+            .then(() => {
+              toast("Device removed. If it was lost, change your vault key.", "ok");
+              setTarget(null);
+              load();
+            })
+            .catch((e: unknown) => toast(errorText(e), "error"));
+        }}
+      />
       <Modal open={rename !== null} onOpenChange={(o) => !o && setRename(null)} title="Rename device">
         <TextField label="Name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
         <Actions>
@@ -236,7 +243,7 @@ function DevicesTab() {
               });
             }}
           >
-            Save
+            Rename
           </Button>
         </Actions>
       </Modal>
@@ -245,7 +252,8 @@ function DevicesTab() {
 }
 
 function ActivityTab() {
-  const { call, sync } = useApp();
+  const { call, sync, toast } = useApp();
+  const [accepting, setAccepting] = useState(false);
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const load = useCallback(() => void call("events", undefined).then((e) => setEvents([...e].reverse())), [call]);
   useEffect(load, [load, sync?.unread_events]);
@@ -253,12 +261,21 @@ function ActivityTab() {
     <div className={s.section}>
       {sync?.rollback === true && (
         <Banner tone="danger">
-          The server returned older data than this device has seen, so syncing is paused. This happens when the server was restored from an older backup. If you trust the server again,
-          <Button variant="ghost" onClick={() => void call("resyncFromServer", undefined)}>
-            accept its data and resync
-          </Button>
+          <span>The server returned older data than this device has seen, so syncing is paused. This happens when the server was restored from an older backup.</span>
+          <Button onClick={() => setAccepting(true)}>Accept the server&apos;s data</Button>
         </Banner>
       )}
+      <ConfirmDialog
+        open={accepting}
+        title="Accept the server's data?"
+        description="Do this only if you trust the server again. Newer items that only this device has are kept and sent back to it. Items you deleted since the server's backup can come back."
+        confirm="Accept and resync"
+        onCancel={() => setAccepting(false)}
+        onConfirm={() => {
+          setAccepting(false);
+          void call("resyncFromServer", undefined).catch((e: unknown) => toast(errorText(e), "error"));
+        }}
+      />
       {events.length === 0 ? (
         <p>No security events yet.</p>
       ) : (
@@ -345,7 +362,7 @@ function BackupTab() {
         An export is an encrypted copy of your items. It opens only with the master password and Secret Key you have when you make it, so keep it with your Emergency Kit.
       </p>
       <div>
-        <Button onClick={() => void download()}>Export encrypted copy</Button>
+        <Button onClick={() => void download()}>Export an encrypted copy</Button>
       </div>
       <div style={{ display: "grid", gap: "var(--space-2)" }}>
         <h2 style={{ margin: 0, fontSize: "var(--text-ml)" }}>After a server restore</h2>
@@ -404,30 +421,34 @@ function AboutTab() {
       </p>
       <p className={s.meta} style={{ margin: 0 }}>
         EFF Large Wordlist © Electronic Frontier Foundation, CC BY 3.0 US.
+        <br />
+        Icons by Lucide, ISC License (<a href="/lucide-license.txt">license text</a>).
       </p>
-      <Button className={css.danger} onClick={() => setForget(true)}>
-        Sign out and remove data from this device
-      </Button>
-      <Modal open={forget} onOpenChange={setForget} title="Remove UrKey from this device?" description="Encrypted data and keys stored in this browser are deleted. Unsynced changes are lost. Your account and other devices are not affected.">
-        <Actions>
-          <Button onClick={() => setForget(false)}>Cancel</Button>
-          <Button variant="primary" onClick={() => void call("forget", undefined)}>
-            Remove
-          </Button>
-        </Actions>
-      </Modal>
+      <div>
+        <Button className={css.dangerText} onClick={() => setForget(true)}>
+          Remove account from this device
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={forget}
+        title="Remove this account from this device?"
+        description={REMOVE_ACCOUNT_TEXT}
+        confirm="Remove account"
+        onConfirm={() => void call("forget", undefined)}
+        onCancel={() => setForget(false)}
+      />
     </div>
   );
 }
 
-const TABS: { id: string; label: string }[] = [
-  { id: "security", label: "Security" },
-  { id: "devices", label: "Devices" },
-  { id: "activity", label: "Activity" },
-  { id: "backup", label: "Backup" },
-  { id: "appearance", label: "Appearance" },
-  { id: "about", label: "About" },
-];
+const TABS = [
+  { id: "security", label: "Security", Icon: SecurityIcon },
+  { id: "devices", label: "Devices", Icon: DevicesIcon },
+  { id: "activity", label: "Activity", Icon: ActivityIcon },
+  { id: "backup", label: "Backup", Icon: BackupIcon },
+  { id: "appearance", label: "Appearance", Icon: AppearanceIcon },
+  { id: "about", label: "About", Icon: InfoIcon },
+] as const;
 
 export function SettingsPage({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
   return (
@@ -436,7 +457,7 @@ export function SettingsPage({ tab, onTab }: { tab: string; onTab: (t: string) =
       <div className={s.tabs} role="tablist">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`${s.tab} ${tab === t.id ? s.tabActive : ""}`} onClick={() => onTab(t.id)}>
-            {t.label}
+            <t.Icon size={16} aria-hidden="true" /> {t.label}
           </button>
         ))}
       </div>

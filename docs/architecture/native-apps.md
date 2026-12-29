@@ -382,7 +382,7 @@ of its own (after a server restore) only events new in that pull count.
 2. Revoked screen: "This Mac was removed from your account." If `n > 0`: **Export unsynced
    changes** → password → `C.unlock` (offline, from cached envelope) → `C.export_vault(now_ms)` →
    save panel → `C.lock()`.
-3. **Remove from this Mac** (required before anything else): delete `ask:`, `device-seed:`,
+3. **Remove account from this Mac** (asks first; required before anything else): delete `ask:`, `device-seed:`,
    `profile.json`, `sync.json` → phase `welcome`.
 
 ### 4.9 Key changes (Settings › Security; each needs the master password in the dialog)
@@ -495,8 +495,8 @@ enum SyncUIState { case synced, syncing, offline(pending: Int), needsAttention(I
 | unlocked | lock trigger (§4.12) | locked(reason) |
 | unlocked | `keyset_changed` | locked(.keysChanged) |
 | unlocked / locked | `device_revoked` | revoked(n) |
-| revoked | "Remove from this Mac" | welcome |
-| unlocked | Settings › Remove this account | welcome |
+| revoked | "Remove account from this Mac", confirmed | welcome |
+| unlocked | Settings › Remove account from this Mac, confirmed | welcome |
 
 Syncing / offline / conflict are `SyncUIState` values inside `unlocked`, shown in the sidebar
 footer and banners, not phases: the vault stays usable in all of them (R-SYNC-2).

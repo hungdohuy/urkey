@@ -68,6 +68,8 @@ of the list; **+ New** is a floating button. Copy buttons stay at least 44 × 44
 
 ## 3. Screens
 
+Icons, button words and the one dialog pattern: [`ui-language.md`](ui-language.md).
+
 Each screen lists its states; every state must exist in the UI and in tests (R-UX-3).
 
 ### 3.1 Welcome
@@ -76,7 +78,7 @@ what urkey is and that nothing readable leaves the device. macOS also has "No se
 
 **Web: the landing page** (owner request 2026-12-25, `apps/web/src/landing/`). A browser without an account shows the
 product page with these actions in a panel in its first view; "Sign in" is also in the header and at the end. On a server with
-setup codes the first action is replaced by "First time on this server? Use a setup code" (ADR 0027 §4). The forms
+setup codes the first action is replaced by "First time? Use a setup code" (ADR 0027 §4). The forms
 (§3.2–3.5) open as their own screens and Back returns to the page. A browser that already holds a vault goes straight to the lock
 screen (§3.4), never to the page.
 - Sections: zero knowledge (what the server never gets and what it can see), harvest now / decrypt later, the vault, one-time codes, where it runs, four places for the vault (hosted by UrKey, own Cloudflare, Docker, this device), the SSH agent, facts, recovery,
@@ -118,8 +120,8 @@ screen (§3.4), never to the page.
    below the policy (crypto §3.1); explains "we can't reset it for you; your Recovery Key can".
 3. **Creating your keys** — progress (Argon2id ~1–2 s).
 4. **Emergency Kit** (D-18) — shows sign-in address, email, **Secret Key** and **Recovery Key**
-   with a short explanation of each. Actions: **Print** (print-only page, rendered locally) and
-   **Download as text**. To continue, the user types the last 4 characters of the Recovery Key
+   with a short explanation of each. Actions: **Print…** (print-only page, rendered locally) and
+   **Save as a text file**. To continue, the user types the last 4 characters of the Recovery Key
    (proves they saved it). Copy is offered only for the Secret Key.
 5. **Done** — short tour (3 hints: search, copy, lock).
 
@@ -138,7 +140,8 @@ States: wrong combination (one generic message), rate limited, offline ("You nee
 add this device").
 
 ### 3.4 Lock screen (R-ACC-3, R-ACC-4)
-Email shown, master password field, **Unlock**, link "Forgot your password? Use your Recovery Key".
+Email shown, master password field, **Unlock**, link "Forgot your password? Use your Recovery Key"
+(asks first: it removes the account from this device).
 Shows sync state (e.g. "Offline — your saved vault is available"). Unlock progress text.
 States: wrong password (generic), "Your password was changed on another device — use the new
 one", "Enter your new Secret Key" (after rotation elsewhere), revoked device (sync.md §8.3).
@@ -163,8 +166,8 @@ title menu of the Vault tab, not a sidebar.
 ### 3.7 Vault — item list (R-ITEM-3)
 - Search filters as you type across title, username, URLs, tags (in-memory, local).
 - Sort: Title (A–Z, with letter group headers) or Recently edited.
-- Row: type tile, title, subtitle (design-principles §3.3), unsynced dot, conflict badge.
-- Empty states: new vault ("Add your first login" + "Import an SSH key"), empty category
+- Row: type tile, title, subtitle (design-principles §3.3), "not synced yet" and "needs attention" icons.
+- Empty states: new vault ("New login" + "Import an SSH key"), empty category
   ("No secure notes yet — + New note"), no search results ("No items match 'xyz'"). The native apps show an illustration above the new-vault and
   no-results text ([`brand.md`](brand.md) §5).
 
@@ -181,8 +184,7 @@ title menu of the Vault tab, not a sidebar.
   Clicking a value copies it (same as the Copy button).
 - TOTP row: current code grouped `123 456`, countdown ring, copy; turns amber in the last 5 s.
 - SSH key: public key (Copy), fingerprint, key type, "Available to SSH agent" toggle, private
-  key concealed with Reveal behind a confirmation ("Only reveal this if you need to copy it
-  somewhere safe").
+  key concealed with Reveal behind a confirmation ("Anyone who can see your screen can read it.").
 - Footer: created/edited times, "Edited on <device name>", password history (collapsed).
 - States: unsynced, in conflict (banner linking to resolution), unsupported schema (read-only
   banner), damaged.
@@ -230,13 +232,13 @@ be stored but not used by the SSH agent yet").
 ### 3.11 Password generator (R-ITEM-6)
 Popover (from a password field) or standalone page. Tabs: **Random** (length slider 8–64,
 toggles: digits, symbols, avoid look-alike characters) and **Passphrase** (words 4–10, separator,
-capitalize). Live preview in mono, **Regenerate**, **Copy**, **Use** (when opened from a field).
+capitalize). Live preview in mono, **Make another**, **Copy**, **Use this password** (when opened from a field).
 Shows an estimated strength in bits.
 
 ### 3.12 Needs attention (sync.md §6–§7)
 List of conflicts, failed changes and integrity problems. Conflict view: two columns ("This
 device" / "Other device", changed fields highlighted, concealed values masked with per-field
-reveal), actions **Keep this device's**, **Keep other**, **Keep both**. Native apps: a sheet with a
+reveal), actions **Keep both** (the main button: nothing is lost), **Keep this device's**, **Keep the other**. Native apps: a sheet with a
 **Done** button in the toolbar (detented on iOS, one grouped list with the comparison below it; list beside
 the comparison on the Mac). Nothing has a fixed height.
 
@@ -270,7 +272,7 @@ login". Full spec: [`menu-bar-quick-access.md`](menu-bar-quick-access.md).
 | Indicator | Where | States |
 |-----------|-------|--------|
 | Lock | Sidebar header button; document title | unlocked / locked |
-| Sync | Sidebar footer (dot + text, live region) | Synced · Syncing… · Offline (n pending) · Needs attention · Sync error (Retry) · Update required |
+| Sync | Sidebar footer (icon + text, live region) | Synced · Syncing… · Offline (n pending) · Needs attention · Sync error (Retry) · Update required |
 | Security notices | Banner above the list | New device added · Password changed elsewhere · Integrity problem · Removed from account |
 | Auto-lock | Lock screen | Locks silently; the lock screen then says "Locked after 10 minutes of inactivity" |
 

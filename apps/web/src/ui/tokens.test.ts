@@ -40,6 +40,7 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["ok", "ok-bg", 4.5],
   ["warn", "warn-bg", 4.5],
   ["danger", "danger-bg", 4.5],
+  ["accent-text", "danger", 4.5], // the solid red confirm button
   ["info", "info-bg", 4.5],
 ];
 

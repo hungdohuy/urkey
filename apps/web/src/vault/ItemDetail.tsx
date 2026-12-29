@@ -1,12 +1,13 @@
 /** Item detail (ux/screens.md §3.8): field rows with copy/reveal, live TOTP, delete with undo. */
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Eye, EyeOff, ExternalLink, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemBody, TotpCode } from "../core/protocol";
-import { Actions, Banner, Button, CopyButton, IconButton, Modal, PasswordText, TypeTile, css, useTick } from "../ui/kit";
+import { DeleteIcon, EditIcon, FavoriteIcon, HideIcon, MoreIcon, OpenWebsiteIcon, ShowIcon } from "../ui/icons";
+import { Banner, Button, ConfirmDialog, CopyButton, IconButton, PasswordText, TypeTile, css, useTick } from "../ui/kit";
 import s from "./vault.module.css";
 
+/** Asked once per session: after that, Undo in the toast is enough (design-principles §3.5). */
 let deleteConfirmed = false;
 
 type Fields = Record<string, unknown>;
@@ -22,10 +23,11 @@ function Row({ label, children, actions }: { label: string; children: React.Reac
   );
 }
 
-/** A concealed value: 8 fixed dots until revealed; re-masks after 30 s, on blur or item change. */
+/** A concealed value: 8 fixed dots until revealed; re-masks after 30 s, on blur or item change. A private key asks first. */
 function Concealed({ id, field, label, shortcut = false }: { id: string; field: string; label: string; shortcut?: boolean }) {
   const { call, toast } = useApp();
   const [value, setValue] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (value === null) return;
     const t = setTimeout(() => {
@@ -40,17 +42,19 @@ function Concealed({ id, field, label, shortcut = false }: { id: string; field: 
       window.removeEventListener("blur", hide);
     };
   }, [value]);
-  const toggle = useCallback(async () => {
-    if (value !== null) {
-      setValue(null);
-      return;
-    }
+  const reveal = useCallback(async () => {
+    setAsking(false);
     try {
       setValue(await call("reveal", { id, field }));
     } catch (e) {
       toast(errorText(e), "error");
     }
-  }, [call, field, id, toast, value]);
+  }, [call, field, id, toast]);
+  const toggle = useCallback(async () => {
+    if (value !== null) setValue(null);
+    else if (field === "private_key") setAsking(true);
+    else await reveal();
+  }, [field, reveal, value]);
   useEffect(() => {
     if (!shortcut) return;
     const onKey = (e: KeyboardEvent) => {
@@ -69,7 +73,7 @@ function Concealed({ id, field, label, shortcut = false }: { id: string; field: 
       actions={
         <>
           <IconButton label={value === null ? `Reveal ${label.toLowerCase()}` : `Hide ${label.toLowerCase()}`} onClick={() => void toggle()}>
-            {value === null ? <Eye size={16} /> : <EyeOff size={16} />}
+            {value === null ? <ShowIcon size={16} /> : <HideIcon size={16} />}
           </IconButton>
           <CopyButton label={label} getValue={() => call("reveal", { id, field })} />
         </>
@@ -86,6 +90,15 @@ function Concealed({ id, field, label, shortcut = false }: { id: string; field: 
       ) : (
         <PasswordText value={value} />
       )}
+      <ConfirmDialog
+        open={asking}
+        safe
+        title="Reveal the private key?"
+        description="Anyone who can see your screen can read it."
+        confirm="Reveal private key"
+        onConfirm={() => void reveal()}
+        onCancel={() => setAsking(false)}
+      />
     </Row>
   );
 }
@@ -208,23 +221,23 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
           {item.title}
         </h1>
         <IconButton label={item.favorite === true ? "Remove from favorites" : "Add to favorites"} onClick={() => void toggleFavorite()}>
-          <Star size={18} fill={item.favorite === true ? "currentColor" : "none"} />
+          <FavoriteIcon size={18} fill={item.favorite === true ? "currentColor" : "none"} />
         </IconButton>
         {item.editable === true && (
           <Button onClick={onEdit}>
-            <Pencil size={16} aria-hidden="true" /> Edit
+            <EditIcon size={16} aria-hidden="true" /> Edit
           </Button>
         )}
         <Menu.Root>
           <Menu.Trigger asChild>
             <IconButton label="More actions">
-              <MoreHorizontal size={18} />
+              <MoreIcon size={18} />
             </IconButton>
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content className={css.menu} align="end">
-              <Menu.Item className={css.menuItem} onSelect={() => (deleteConfirmed ? void doDelete() : setConfirmDelete(true))}>
-                <Trash2 size={16} /> Delete
+              <Menu.Item className={`${css.menuItem} ${css.dangerText}`} onSelect={() => (deleteConfirmed && item.editable === true ? void doDelete() : setConfirmDelete(true))}>
+                <DeleteIcon size={16} aria-hidden="true" /> Delete
               </Menu.Item>
             </Menu.Content>
           </Menu.Portal>
@@ -249,7 +262,7 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
                 actions={
                   /^https?:\/\//i.test(u.url) ? (
                     <IconButton label="Open website" onClick={() => window.open(u.url, "_blank", "noopener,noreferrer")}>
-                      <ExternalLink size={16} />
+                      <OpenWebsiteIcon size={16} />
                     </IconButton>
                   ) : undefined
                 }
@@ -304,14 +317,14 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
         Edited {str(item["updated_at"]) === "" ? "—" : new Date(str(item["updated_at"])).toLocaleString()}
         {(item.tags ?? []).length > 0 ? ` · Tags: ${(item.tags ?? []).join(", ")}` : ""}
       </span>
-      <Modal open={confirmDelete} onOpenChange={setConfirmDelete} title="Delete this item?" description="You can undo right after deleting. Other devices remove it at their next sync.">
-        <Actions>
-          <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
-          <Button variant="primary" className={css.danger} onClick={() => void doDelete()}>
-            Delete
-          </Button>
-        </Actions>
-      </Modal>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this item?"
+        description={`Your other devices delete it at their next sync. ${item.editable === true ? "You can undo this for a few seconds." : "You can't undo this."}`}
+        confirm="Delete item"
+        onConfirm={() => void doDelete()}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </article>
   );
 }

@@ -1,8 +1,8 @@
 /** Password generator (ux/screens.md §3.11). Values never leave the device. */
-import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { Generated } from "../core/protocol";
+import { RefreshIcon } from "../ui/icons";
 import { Button, CopyButton, PasswordText, Toggle, css } from "../ui/kit";
 import s from "./vault.module.css";
 
@@ -75,14 +75,14 @@ export function GeneratorPanel({ onUse }: { onUse?: (value: string) => void }) {
           {row("Capitalize", <Toggle label="Capitalize" checked={capitalize} onChange={setCapitalize} />)}
         </>
       )}
-      <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
         <Button onClick={() => void generate()}>
-          <RefreshCw size={16} aria-hidden="true" /> Regenerate
+          <RefreshIcon size={16} aria-hidden="true" /> Make another
         </Button>
         {out !== null && <CopyButton label="Password" getValue={() => Promise.resolve(out.value)} />}
         {onUse !== undefined && out !== null && (
           <Button variant="primary" onClick={() => onUse(out.value)}>
-            Use
+            Use this password
           </Button>
         )}
       </div>

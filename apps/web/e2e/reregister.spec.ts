@@ -57,7 +57,7 @@ test("a device the restored server does not know signs in again and keeps its da
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("Repeat master password").fill(PASSWORD);
+  await page.getByLabel("Repeat master password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Create vault" }).click();
   const secretKey = (await page.getByTestId("kit-secret-key").textContent()) ?? "";
   const recoveryKey = (await page.getByTestId("kit-recovery-key").textContent()) ?? "";
@@ -90,7 +90,7 @@ test("a device the restored server does not know signs in again and keeps its da
   const other = await newDevice(browser);
   await other.getByRole("button", { name: "Sign in on this device" }).click();
   await other.getByLabel("Email").fill(email);
-  await other.getByLabel("Secret Key").fill(secretKey);
+  await other.getByLabel("Secret Key", { exact: true }).fill(secretKey);
   await other.getByLabel("Master password", { exact: true }).fill(PASSWORD);
   await other.getByLabel("Device name").fill("Fresh browser");
   await other.getByRole("button", { name: "Sign in" }).click();

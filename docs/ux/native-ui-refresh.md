@@ -8,6 +8,10 @@ Related: [`design-principles.md`](design-principles.md), [`brand.md`](brand.md),
 [`../architecture/native-apps.md`](../architecture/native-apps.md),
 [`live-activity.md`](live-activity.md) (the iPhone copy countdown).
 
+**Icons and words since 2026-12-28:** the owner chose Lucide icons everywhere, so the SF Symbol names, button labels and dialog
+texts below are history; [`ui-language.md`](ui-language.md) holds the current ones. Only Face ID, Touch ID and the icons the system
+draws itself are still Apple's. Layout, materials and accessibility rules here still apply.
+
 **HIG source.** The owner chose the Apple design skill `dickwu/apple-design-skill` (MIT), whose
 `references/hig/*.md` pages are Apple's HIG text. Citations below use its format,
 `file.md › Heading`. The skill was used as reference data only. Its five review lenses (accessibility,
@@ -133,11 +137,11 @@ The tab bar holds three sections plus search (`tab-bars.md › Best practices`: 
 appropriate number of tabs … easier to navigate among fewer tabs"; "Use a tab bar to support
 navigation, not to provide actions").
 
-| Tab (`AppTab` value) | Symbol | Content | Why |
+| Tab (`AppTab` value) | Icon | Content | Why |
 |---|---|---|---|
-| **Vault** (`.vault`, default) | `key.fill` | item list → item → editor; Lock, New, Sort, category title menu | the main job: find and copy |
-| **Generator** (`.generator`) | `wand.and.stars` | standalone generator: copy, regenerate, options | a frequent standalone task. Today it only exists inside the editor |
-| **Settings** (`.settings`) | `gearshape.fill` | today's `SettingsList` pages: General, Security, AutoFill, Devices, Activity, About | settings were a sheet, which is modal and kept the vault from being reached |
+| **Vault** (`.vault`, default) | `AppIcon.login` | item list → item → editor; Lock, New, Sort, category title menu | the main job: find and copy |
+| **Generator** (`.generator`) | `AppIcon.generate` | standalone generator: copy, make another, options | a frequent standalone task. Today it only exists inside the editor |
+| **Settings** (`.settings`) | `AppIcon.settings` | today's `SettingsList` pages: General, Security, AutoFill, Devices, Activity, About | settings were a sheet, which is modal and kept the vault from being reached |
 | **Search** (role `.search`) | system | global search over every item, ignoring the category | `search-fields.md › Search as a tab`, "button appearance" |
 
 - **Needs attention is not a tab.** A tab that is empty most of the time breaks "Don't disable or
@@ -147,8 +151,7 @@ navigation, not to provide actions").
   `AttentionView`. Password-health checks in the style of other managers are a new feature
   (Q-U2).
 - Lock is an **action**, so it is a toolbar button in the Vault tab, not a tab.
-- Labels are single words. Symbols are filled where a filled variant exists. Check symbol names in
-  SF Symbols before building (risk R5).
+- Labels are single words. Icons are Lucide outlines (`ui-language.md` §1).
 - `.tabBarMinimizeBehavior(.onScrollDown)` on iPhone. Tapping a tab or scrolling to the top
   restores the bar (`tab-bars.md › Phone`).
 - The tab selection is `@State` inside the unlocked view. A lock destroys it, so every unlock
@@ -156,10 +159,10 @@ navigation, not to provide actions").
 
 ```swift
 TabView(selection: $tab) {
-    Tab("Vault", systemImage: "key.fill", value: AppTab.vault) { VaultTab(vault: vault) }
+    Tab("Vault", image: AppIcon.login.asset, value: AppTab.vault) { VaultTab(vault: vault) }
         .badge(vault.conflicts.count)
-    Tab("Generator", systemImage: "wand.and.stars", value: AppTab.generator) { GeneratorTab(vault: vault) }
-    Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsList() }
+    Tab("Generator", image: AppIcon.generate.asset, value: AppTab.generator) { GeneratorTab(vault: vault) }
+    Tab("Settings", image: AppIcon.settings.asset, value: AppTab.settings) { SettingsList() }
     Tab(value: AppTab.search, role: .search) { SearchTab(vault: vault) }
 }
 .tabViewStyle(.sidebarAdaptable)
@@ -343,7 +346,8 @@ Label(message, systemImage: "checkmark.circle.fill")
   Lock ⌘L (exists).
 - **Detail column:** the item stays in the third column, as in Mail or Notes. It is the primary
   content, so it is not an inspector. `inspector(isPresented:)` is reserved for a future secondary
-  panel (item history) and not used now. Editor Save and Cancel go in the window toolbar (§6.3).
+  panel (item history) and not used now. Editor Save and Cancel were in the window toolbar until 2026-12-28; now
+  they are in a bar above the item, which stays while the form scrolls (Q-U11).
   If the Mac UI tests show that toolbar placement in the detail column hides them at narrow widths,
   keep inline buttons on macOS only (risk R7).
 - **Settings window:** keep the `Settings` scene with its `TabView`. The tab labels General,
@@ -523,7 +527,8 @@ any order. U9 comes last.
 - **Q-U9 Toast timing.** **3 s, 6 s while VoiceOver runs, plus an announcement.**
 - **Q-U10 Bottom accessory.** **Not used.** A sync-state accessory would compete with the tab bar.
   `isEnabled:` needs iOS 26.1.
-- **Q-U11 Editor Save/Cancel on Mac.** **Toolbar, as on iOS.** Fall back to inline if R7 bites.
+- **Q-U11 Editor Save/Cancel on Mac.** **Inline since 2026-12-28 (owner):** a bar above the item, where Edit and More are; before
+  that the toolbar, as on iOS.
 
 ## 12. Risks
 
@@ -572,4 +577,4 @@ there is no "Add another website" row). "Add more" (`editor.addMore`) is a discl
 (`TotpEditorBlock`; `editor.totp.*` unchanged) and starts expanded when the item already has one. Notes are a soft card
 (`editor.notes`), tags a row of chips with an "Add tag" pill (`editor.tags.add`; the model validates like vault-core: at most 20 tags of
 1 to 50 characters, no duplicates). The SSH key editor shows the key card with an import row (`editor.importSSH`); the note editor makes
-notes the main card. Save and Cancel stay in the toolbar. Review shots: `scripts/apple.sh shots mac --debug`, files 08 to 13e.
+notes the main card. Save and Cancel are in a bar above the title (Q-U11). Review shots: `scripts/apple.sh shots mac --debug`, files 08 to 13e.

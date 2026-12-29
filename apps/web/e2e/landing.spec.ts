@@ -42,7 +42,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Recovery" }).click();
     await expect(page.getByRole("heading", { name: /lost phone/ })).toBeInViewport();
     await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
-    await expect(page.getByLabel("Secret Key")).toBeVisible();
+    await expect(page.getByLabel("Secret Key", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     expect(errors).toEqual([]);
     expect([...hosts]).toEqual([new URL(page.url()).hostname]);
@@ -152,7 +152,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: /^Hosted by UrKey/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Use a setup code" }).click();
-    await expect(page.getByLabel("Setup code")).toBeVisible();
+    await expect(page.getByLabel("Setup code", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     expect(errors).toEqual([]);
     await context.close();
