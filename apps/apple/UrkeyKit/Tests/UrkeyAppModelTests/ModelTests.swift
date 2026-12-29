@@ -330,6 +330,66 @@ import Testing
 
 // MARK: the list
 
+@Test @MainActor func aVaultNarrowsTheListTheTagsAndWhereNewItemsGo() async throws {
+    let h = await Harness.unlocked()
+    var bank = summary("1", "Bank", tags: ["money"])
+    var server = summary("2", "Server", type: "ssh_key", tags: ["work"], conflict: true)
+    server.vaultId = "w"
+    bank.vaultId = nil
+    h.data.items = [bank, server]
+    h.data.vaults = [ItemVault(id: "w", name: "Work"), ItemVault(id: "f", name: "Family")]
+    let vault = try #require(h.app.vault)
+    await vault.reload()
+    #expect(vault.scope == .all && vault.visibleItems.count == 2 && vault.vaults.map(\.name) == ["Family", "Work"])
+
+    vault.filter = .tag("money")
+    vault.scope = .vault("w")
+    #expect(vault.filter == .all && vault.tags == ["work"])   // a tag of another vault is let go
+    #expect(vault.visibleItems.map(\.id) == ["2"] && vault.scopeName == "Work")
+    vault.newItem(type: "login")
+    let editor = try #require(vault.editor)
+    #expect(editor.vaultId == "w" && !editor.hasChanges)
+    editor.vaultId = nil
+    #expect(editor.hasChanges)
+    vault.closeEditor()
+    vault.scope = .personal
+    #expect(vault.visibleItems.map(\.id) == ["1"])
+    vault.filter = .needsAttention
+    #expect(vault.visibleItems.map(\.id) == ["2"])   // a conflict is never hidden by the vault
+}
+
+@Test @MainActor func vaultsAreMadeRenamedFilledAndDeleted() async throws {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("1", "Bank")]
+    let vault = try #require(h.app.vault)
+    await vault.reload()
+
+    #expect(await vault.saveVault(id: nil, name: "  Work "))
+    let work = try #require(vault.currentVault)
+    #expect(work.name == "Work" && vault.visibleItems.isEmpty)   // the new vault is shown
+    #expect(vault.vaultNameProblem("WORK", id: nil) != nil && vault.vaultNameProblem("personal", id: nil) != nil)
+    #expect(vault.vaultNameProblem("work", id: work.id) == nil && vault.vaultNameProblem("", id: nil) == nil)
+    #expect(vault.vaultNameProblem(String(repeating: "x", count: 51), id: nil) != nil)
+
+    await vault.move("1", toVault: work.id)
+    #expect(vault.vaultName(vault.vaultId(ofItem: "1")) == "Work" && vault.itemCount(inVault: work.id) == 1)
+    await vault.saveVault(id: work.id, name: "Office")
+    #expect(vault.scopeName == "Office" && vault.vaultName("gone") == "Personal")
+
+    await vault.deleteVault(work.id)
+    #expect(vault.scope == .all && vault.vaults.isEmpty && vault.visibleItems.map(\.id) == ["1"])
+}
+
+@Test @MainActor func theChosenVaultIsKeptOverALock() async throws {
+    let h = await Harness.unlocked()
+    h.data.vaults = [ItemVault(id: "w", name: "Work")]
+    let first = try #require(h.app.vault)
+    await first.reload()
+    first.scope = .vault("w")
+    h.app.lock()
+    #expect(first.vaults.isEmpty && h.app.lastVaultScope == .vault("w"))
+}
+
 @Test @MainActor func theListIsFilteredSearchedAndSorted() async throws {
     let h = await Harness.unlocked()
     h.data.items = [
@@ -1159,4 +1219,20 @@ private func fetched(_ side: Int = 64) -> Result<FetchedIcon, IconFetchError> {
     #expect(ItemTimestamp.date("2026-11-20T10:00:00Z") != nil)
     #expect(ItemTimestamp.date("2026-11-20T10:00:00.123Z") != nil)
     #expect(ItemTimestamp.date("yesterday") == nil && ItemTimestamp.date(nil) == nil)
+}
+
+@Test @MainActor func theGeneratorPageKeepsTheOpenEditorAndGoesAwayForAnItem() async {
+    let h = await Harness.unlocked()
+    let vault = h.app.vault!
+    vault.newItem(type: "login")
+    vault.editor?.title = "Draft"
+    vault.showGenerator()
+    #expect(vault.showsGenerator && vault.editor?.title == "Draft")
+
+    vault.filter = .all   // the same category as before still leaves the page
+    #expect(!vault.showsGenerator && vault.editor?.title == "Draft")
+
+    vault.showGenerator()
+    vault.newItem(type: "note")
+    #expect(!vault.showsGenerator && vault.asksToDiscard, "the question is asked by the editor, so it must be on screen")
 }

@@ -206,8 +206,20 @@ Emergency Kit / Secret Key (`password_required` → the app asks once and upgrad
   fail) and `unlockWithBiometrics()`. Auto-prompt **once** each time the lock screen appears for a
   manual/idle/background/sleep/screen-lock/user-switch lock (macOS: when the window is key; iOS: when the
   scene becomes active); never after `keysChanged`, never again after a cancel in the same appearance.
-- **macOS lock screen** (`apps/apple/Urkey/LockView.swift`): "Unlock with Touch ID" button above the
-  password field; the field stays usable at all times; the error line uses §3.4 texts.
+- **macOS lock screen and menu bar panel** (`LockView.swift`, `MenuBarViews.swift`; owner request 2026-12-29, replaces
+  the once-per-lock prompt on the Mac): the lock screen stays as it is, but in place of the password field and
+  "Unlock" it shows Apple's embedded fingerprint with "Touch ID to unlock"; in the panel the fingerprint is the picture. The sensor waits **whenever the
+  window or the panel is the key window**, without a click and without a system window (`BiometricSurface`, as in ADR
+  0030). It also waits right after the user pressed Lock: Touch ID needs a deliberate touch, unlike Face ID. It stops
+  when the window loses the focus, the panel closes, the Mac's screen locks, the Mac sleeps or the user is switched
+  (`MacScreen`), and only one of lock screen, panel and SSH dialog waits at a time (the SSH dialog wins). "Use master
+  password" (also Return) shows the password field for the rest of this lock, with the fingerprint button to go back; in
+  the panel it opens the main window. After a cancel or an unrecognised finger nothing asks again by itself in the same
+  appearance: "Try Touch ID again". Never after `keysChanged`; after a lockout or a refusal the password field with the
+  §3.4 text.
+  Apple's fingerprint fades while something covers it (its guard against fake overlays; we do not switch it off). macOS
+  27.2 also reports a cover about a second after a window stops drawing, so `TouchIDView` keeps one faint point
+  behind the fingerprint changing; nothing of ours may be drawn over it.
 - **iOS lock screen** (same `LockView`, iOS layout): "Unlock with Face ID" (or Touch ID on iPad);
   `PrivacyCover` unchanged; `NSFaceIDUsageDescription` added to `Config/Urkey-iOS-Info.plist` and
   `Config/UrkeyAutoFill-Info.plist`.
@@ -281,7 +293,8 @@ owner's review of N5.1/N5.2 is a gate for M2, not for continuing N5 with test da
   no format change; a policy addition to §8.4). Alternative: rely on the boot-time binding only.
 - **Q-N5-7** Emergency Kit / Secret Key display in a biometric session: **needs the password**, like
   step-up (the ASK is not loaded into a `VaultOnly` core).
-- **Q-N5-8** Auto-prompt: **once per lock-screen appearance**, not after `keysChanged` or a cancel.
+- **Q-N5-8** Auto-prompt: **once per lock-screen appearance**, not after `keysChanged` or a cancel. *Mac, changed by the
+  owner 2026-12-29: the sensor waits while the lock screen or the menu bar panel is in front (§5).*
 - **Q-N5-9** Biometric unlock without a team id (ad-hoc builds): **unavailable**; no legacy-keychain
   fallback for `BUK`.
 

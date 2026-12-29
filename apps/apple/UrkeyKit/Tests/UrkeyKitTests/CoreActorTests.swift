@@ -22,6 +22,23 @@ private func editable(_ json: String) throws -> EditableItem {
     try JSONDecoder().decode(EditableItem.self, from: Data(json.utf8))
 }
 
+@Test func vaultsWorkWithTheRealCoreAndAreSaved() async throws {
+    let (actor, store) = try makeActor()
+    let now = Date(timeIntervalSince1970: 0)
+    let item = try await actor.save(id: nil, item: try editable(loginJSON), now: now)
+    let work = try await actor.saveVault(id: nil, name: "Work", now: now)
+    try await actor.move(item, toVault: work, now: now)
+    #expect(try await actor.listVaults() == [ItemVault(id: work, name: "Work")])
+    #expect(try await actor.listItems().map(\.vaultId) == [work])
+    #expect(try await actor.itemForEdit(item).document["vault_id"]?.stringValue == work)
+    #expect(try store.readSync() != nil)
+    await #expect(throws: UrkeyError.invalid("invalid: a vault with this name already exists")) {
+        _ = try await actor.saveVault(id: nil, name: "work", now: now)
+    }
+    try await actor.deleteVault(work)
+    #expect(try await actor.listItems().map(\.vaultId) == [nil])
+}
+
 @Test func modelsDecodeWhatTheRealCoreProduces() async throws {
     let (actor, _) = try makeActor()
     let id = try await actor.save(id: nil, item: try editable(loginJSON), now: Date(timeIntervalSince1970: 0))

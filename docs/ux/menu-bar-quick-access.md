@@ -16,11 +16,12 @@ password or one-time code, or jump to it in the main window. It never shows a se
 | Area | Behaviour |
 |------|-----------|
 | Item | On by default. A template (monochrome) glyph, the brand mark's hexagon and keyhole (`MenuBarGlyph`, vector PDF, `scripts/brand/menubar-glyph.swift`), so macOS tints it for light and dark menu bars. The title and tooltip are the fixed word "UrKey", never decrypted text. |
-| Locked | "UrKey is locked" and **Unlock UrKey…** (brings the main window forward), under the locked picture. If biometric unlock is on and available, a prominent **Unlock with Touch ID** uses the lock screen's own path (`LockModel`), with **Use Master Password…** below it for the main window. The master password is never typed in the popover. No search, no rows. |
+| Locked | "UrKey is locked" under the locked picture. If biometric unlock is on and available, Apple's fingerprint is the picture and the sensor waits as soon as the panel is open ("Touch ID to unlock."), with **Use master password** below it for the main window. A finger that was not recognised: **Unlock with Touch ID** to try again. Otherwise **Unlock UrKey…** (brings the main window forward). The master password is never typed in the popover. |
 | Unlocked | A search field (focused on open) and up to 8 login rows: favourites then newest when the query is blank, matches sorted by title otherwise. A row shows title and username (or host). Notes and SSH keys are not listed. |
 | Row | Click or Return: **Copy Password**. The ⋯ menu: Copy Username, Copy Password, Copy One-Time Code (only with a TOTP), Open in UrKey, Open Website (only if the login has a host). |
 | Not ready | A picture, the next step and one button that opens the main window (`MenuBarSetupState`): "Set up UrKey" (Get Started), "Save your Emergency Kit", "This Mac was removed", otherwise "Open UrKey to continue". |
-| Bottom bar | Unlocked: Open UrKey, then icons for Lock Now (⌘L), Settings… and Quit UrKey, with tooltips. Locked or not ready: only Quit UrKey, because the main button already opens UrKey and Settings has nothing to show then. |
+| Bottom bar | Unlocked: Open UrKey, then icons for the generator (⌘G), Lock Now (⌘L), Settings… and Quit UrKey, with tooltips. Locked or not ready: only Quit UrKey, because the main button already opens UrKey and Settings has nothing to show then. |
+| Generator | The wand in the bottom bar (⌘G), unlocked only: the password generator in place of the search, with a value at once and **Copy**. The arrow or Esc goes back. |
 | Keyboard | ↑ ↓ move the highlight, Return copies the password of the highlighted row, Esc closes. |
 | Feedback | A line in the popover ("Password copied · clears in 30 s", for 3 s, announced to VoiceOver). It never contains a value. |
 | Main window | Closing it does not quit while the menu bar item is shown (`applicationShouldTerminateAfterLastWindowClosed` is false); quit with Quit UrKey. With the item off the usual rule applies. Sessions, sheets and auto-lock are unchanged. |
@@ -35,6 +36,8 @@ password or one-time code, or jump to it in the main window. It never shows a se
    auto-clear after 30 s) in the same call and drops it. The feedback text has no value.
 3. Nothing works while locked: `refresh()` and every action check the phase first, and after the `await` again, so a
    lock that arrives mid-reveal wins and nothing is copied after the clipboard was cleared for the lock.
+   The one value the panel may show is a freshly generated password (`MenuBarModel.generator`): the user is looking at it, it is in no
+   item, and it goes with going back, a lock or the 30 s of rule 4.
 4. Lock, auto-lock, sign-out and revocation call `MenuBarModel.discard()` (from `AppModel.discardUnlockedState`):
    query, rows, selection, message and biometric option are dropped. The popover also drops them 30 s after it lost
    focus (`popoverDidClose`, cancelled by `popoverDidOpen`).
@@ -66,12 +69,12 @@ Every control has a label (rows: "Copy password for <title>", the menu: "More ac
 tests: `menubar.search`, `menubar.row.<i>`, `menubar.copyPassword.<i>`, `menubar.more.<i>`, `menubar.copyUsername`,
 `menubar.copyPassword`, `menubar.copyCode`, `menubar.openInApp`, `menubar.openWebsite`, `menubar.lock`,
 `menubar.open`, `menubar.settings`, `menubar.quit`, `menubar.unlock`, `menubar.unlockBiometric`, `menubar.locked`,
-`menubar.empty`, `menubar.feedback`, `menubar.unavailable`. Text uses text styles (Dynamic Type safe); only system materials and colours
-(Reduce Transparency needs nothing); every action has a menu or keyboard path.
+`menubar.empty`, `menubar.generator`, `menubar.generator.back`, `menubar.feedback`, `menubar.unavailable`. Text uses text styles (Dynamic Type safe); a solid surface and the
+`Theme` text colours, because macOS blends text on its see-through panel until it looks rough (so Reduce Transparency needs nothing); every action has a menu or keyboard path.
 
 ## 6. Tests
 
-- `MenuBarModelTests` (25): states, summaries only, no retained secret, copy through the fake clipboard and its 30 s
+- `MenuBarModelTests` (28): states, summaries only, no retained secret, copy through the fake clipboard and its 30 s
   clear, lock and auto-lock clear everything, 30 s idle clear, Open in UrKey slot, URL schemes, locked popover and
   biometrics, settings persisted, shortcut register/unregister through a fake registrar (no real hotkey), taken
   shortcut, login item failure.

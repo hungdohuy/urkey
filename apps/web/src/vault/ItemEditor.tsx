@@ -6,6 +6,7 @@ import type { ItemBody } from "../core/protocol";
 import { AddIcon, DeleteIcon, GenerateIcon } from "../ui/icons";
 import { Actions, Banner, Button, ConfirmDialog, IconButton, PasswordField, TextField, css } from "../ui/kit";
 import { GeneratorPanel } from "./Generator";
+import { PERSONAL } from "./Vaults";
 import s from "./vault.module.css";
 
 type Url = { url: string; label: string };
@@ -15,14 +16,14 @@ function randomId(): string {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(8)))).replace(/[+/=]/g, "").slice(0, 11);
 }
 
-function blank(type: "login" | "note" | "ssh_key"): ItemBody {
+function blank(type: "login" | "note" | "ssh_key", vaultId: string | null): ItemBody {
   const fields: Record<string, unknown> = type === "login" ? { username: "", password: "", urls: [], totp: null } : {};
-  return { schema: 1, type, title: "", favorite: false, tags: [], notes: "", fields, custom_fields: [] };
+  return { schema: 1, type, title: "", favorite: false, tags: [], notes: "", fields, custom_fields: [], ...(vaultId === null ? {} : { vault_id: vaultId }) };
 }
 
-export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh_key" | null; id: string | null; onDone: (id: string | null) => void }) {
-  const { call, toast } = useApp();
-  const [item, setItem] = useState<ItemBody | null>(type === null ? null : blank(type));
+export function ItemEditor({ type, id, vaultId, onDone }: { type: "login" | "note" | "ssh_key" | null; id: string | null; /** The vault a new item starts in. */ vaultId: string | null; onDone: (id: string | null) => void }) {
+  const { call, toast, vaults } = useApp();
+  const [item, setItem] = useState<ItemBody | null>(type === null ? null : blank(type, vaultId));
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -255,6 +256,23 @@ export function ItemEditor({ type, id, onDone }: { type: "login" | "note" | "ssh
         <span className={css.label}>{item.type === "note" ? "Note" : "Notes"}</span>
         <textarea className={css.textarea} value={typeof item.notes === "string" ? item.notes : ""} onChange={(e) => update({ notes: e.target.value })} rows={item.type === "note" ? 12 : 4} />
       </label>
+      {vaults.length > 0 && (
+        <label className={css.field}>
+          <span className={css.label}>Vault</span>
+          <select
+            className={css.input}
+            value={vaults.some((v) => v.id === item.vault_id) ? item.vault_id : ""}
+            onChange={(e) => update({ vault_id: e.target.value === "" ? undefined : e.target.value })}
+          >
+            <option value="">{PERSONAL}</option>
+            {vaults.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <TextField label="Tags (comma separated)" value={(item.tags ?? []).join(", ")} onChange={(e) => update({ tags: e.target.value.split(",") })} />
       {error !== null && <Banner tone="danger">{error}</Banner>}
       <Actions>

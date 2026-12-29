@@ -80,7 +80,7 @@ struct GeneralTab: View {
                     .onChange(of: autoIcons) { _, on in model.setAutoFetchIcons(on) }
                     .onAppear { autoIcons = model.autoFetchIcons }
                     .accessibilityIdentifier("settings.icons.auto")
-                Text("While you edit a login, UrKey asks the website you typed, directly, for its icon once, about 3 seconds after you stop typing it (even if you then cancel).")
+                Text("While you edit a login, UrKey asks Google once for the icon of the website you typed, about 3 seconds after you stop typing (even if you then cancel). Google sees the website's name and your IP address. If it has no icon, UrKey asks the website itself.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             #if os(macOS)

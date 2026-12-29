@@ -15,6 +15,7 @@ private struct StubReply {
     var headers: [String: String] = [:]
     var body = Data()
     var error: URLError.Code?
+    var hangs = false
     static func html(_ text: String) -> StubReply { StubReply(headers: ["Content-Type": "text/html"], body: Data(text.utf8)) }
     static func image(_ data: Data) -> StubReply { StubReply(headers: ["Content-Type": "image/png"], body: data) }
     static func redirect(_ to: String) -> StubReply { StubReply(status: 302, headers: ["Location": to]) }
@@ -31,7 +32,9 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
             requests = []
         }
     }
-    static var seen: [URLRequest] { lock.withLock { requests } }
+    /// The requests to the site itself; `asked` has the one to Google's icon service too.
+    static var seen: [URLRequest] { asked.filter { $0.url?.host != "www.google.com" } }
+    static var asked: [URLRequest] { lock.withLock { requests } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -46,6 +49,7 @@ private final class StubProtocol: URLProtocol, @unchecked Sendable {
         guard let url = request.url, let reply else {
             return client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost)) ?? ()
         }
+        if reply.hangs { return }
         if let code = reply.error { return client?.urlProtocol(self, didFailWithError: URLError(code)) ?? () }
         let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)!
         if (300..<400).contains(reply.status), let location = reply.headers["Location"], let next = URL(string: location, relativeTo: url) {
@@ -264,6 +268,47 @@ private let red = testImage(width: 180, height: 180)
     @Test func aFailureStatusIsNoIcon() async {
         let fetcher = stubbedFetcher(["https://nine.example/": StubReply(status: 404), "https://nine.example/favicon.ico": StubReply(status: 500)])
         await #expect(throws: IconFetchError.noIconFound) { try await fetcher.fetchIcon(forWebsite: "https://nine.example/") }
+    }
+
+    // MARK: Google's icon service
+
+    private static func google(_ host: String) -> String { "https://www.google.com/s2/favicons?domain=\(host)&sz=64" }
+
+    @Test func googleIsAskedFirstWithTheHostNameOnly() async throws {
+        let fetcher = stubbedFetcher([
+            Self.google("g1.example"): .redirect("https://t1.gstatic.example/faviconV2?size=64"),
+            "https://t1.gstatic.example/faviconV2?size=64": .image(red),
+        ])
+        let icon = try await fetcher.fetchIcon(forWebsite: "https://alice:pw@g1.example:8443/account?token=abc#x")
+        #expect(icon.origin == "https://g1.example:8443" && dimensions(icon.png)! == (64, 64))
+        #expect(StubProtocol.asked.map(\.url?.absoluteString) == [Self.google("g1.example"), "https://t1.gstatic.example/faviconV2?size=64"])
+        #expect(StubProtocol.asked.allSatisfy { $0.value(forHTTPHeaderField: "Cookie") == nil && $0.value(forHTTPHeaderField: "Referer") == nil })
+    }
+
+    @Test func theSiteItselfIsAskedWhenGoogleHasNoIcon() async throws {
+        let fetcher = stubbedFetcher([
+            Self.google("g2.example"): StubReply(status: 404, body: red),
+            "https://g2.example/": .html("<link rel=icon href=/i.png>"), "https://g2.example/i.png": .image(red),
+        ])
+        _ = try await fetcher.fetchIcon(forWebsite: "g2.example/")
+        #expect(StubProtocol.seen.map(\.url?.path) == ["/", "/i.png"])
+    }
+
+    @Test func privateAndLocalHostsAreNeverNamedToGoogle() {
+        for host in ["localhost", "router", "nas.local", "10.0.0.5", "192.168.1.1", "8.8.8.8", "::1", "app.internal", "x.test"] {
+            #expect(IconFetcher.serviceURL(forHost: host) == nil, "\(host)")
+        }
+        #expect(IconFetcher.serviceURL(forHost: "GitHub.com")?.absoluteString == Self.google("github.com"))
+    }
+
+    @Test func aNetworkThatNeverAnswersEndsInTime() async {
+        StubProtocol.reset([Self.google("slow.example"): StubReply(hangs: true), "https://slow.example/": StubReply(hangs: true)])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let fetcher = IconFetcher(configuration: configuration, totalTimeout: .milliseconds(200))
+        let start = ContinuousClock.now
+        await #expect(throws: IconFetchError.unreachable) { try await fetcher.fetchIcon(forWebsite: "https://slow.example/") }
+        #expect(ContinuousClock.now - start < .seconds(3))
     }
 
     // MARK: redirects

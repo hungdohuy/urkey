@@ -333,6 +333,13 @@ function syncSoon(): void {
   changeTimer = setTimeout(() => void syncNow(), 2000);
 }
 
+/** After a change of items or vaults: save, tell the page, send it soon. */
+async function itemsChanged(): Promise<void> {
+  await saveSync();
+  notify({ notice: "items_changed" });
+  syncSoon();
+}
+
 // ------------------------------------------------------------------ handlers
 
 async function newDeviceId(): Promise<string> {
@@ -478,9 +485,27 @@ const handlers: { [M in Method]: (p: Methods[M]["params"]) => Promise<Methods[M]
 
   async deleteItem({ id }) {
     need().delete_item(id);
-    await saveSync();
-    notify({ notice: "items_changed" });
-    syncSoon();
+    await itemsChanged();
+    return null;
+  },
+
+  listVaults: async () => JSON.parse(need().list_vaults()) as Methods["listVaults"]["result"],
+
+  async saveVault({ id, name }) {
+    const saved = need().save_vault(id ?? "", name, new Date().toISOString());
+    await itemsChanged();
+    return saved;
+  },
+
+  async deleteVault({ id }) {
+    need().delete_vault(id);
+    await itemsChanged();
+    return null;
+  },
+
+  async moveItem({ id, vaultId }) {
+    need().move_item(id, vaultId ?? "", new Date().toISOString());
+    await itemsChanged();
     return null;
   },
 

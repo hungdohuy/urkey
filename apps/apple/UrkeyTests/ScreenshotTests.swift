@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LocalAuthenticationEmbeddedUI
 import SwiftUI
 import Testing
 @testable import Urkey
@@ -121,13 +122,17 @@ private final class StubData: VaultData, @unchecked Sendable {
     private var items: [ItemSummary] { isEmpty ? [] : loginsOnly ? Self.items.filter { $0.type == "login" } : Self.items }
     private static let items: [ItemSummary] = [
         ItemSummary(id: "1", type: "login", title: "Bank of Example", subtitle: "alice", favorite: true, tags: ["finance"], pending: false, conflict: false, editable: true, hasTotp: false, host: "bank.example.com", updatedAt: "2026-11-20T10:00:00Z"),
-        ItemSummary(id: "2", type: "login", title: "GitHub", subtitle: "alice@example.test", favorite: false, tags: ["work"], pending: true, conflict: false, editable: true, hasTotp: true, host: "github.com", updatedAt: "2026-11-21T10:00:00Z"),
+        ItemSummary(id: "2", type: "login", title: "GitHub", subtitle: "alice@example.test", favorite: false, tags: ["work"], pending: true, conflict: false, editable: true, hasTotp: true, host: "github.com", updatedAt: "2026-11-21T10:00:00Z", vaultId: "work"),
         ItemSummary(id: "3", type: "note", title: "Wi-Fi at home", subtitle: "Router admin and guest network", favorite: false, tags: [], pending: false, conflict: false, editable: true, hasTotp: false, host: "", updatedAt: "2026-11-10T10:00:00Z"),
-        ItemSummary(id: "4", type: "ssh_key", title: "Build server", subtitle: "ssh-ed25519 · SHA256:D+NRn8Pd/laiBPIXh", favorite: false, tags: ["work"], pending: false, conflict: false, editable: true, hasTotp: false, host: "", updatedAt: "2026-11-05T10:00:00Z"),
+        ItemSummary(id: "4", type: "ssh_key", title: "Build server", subtitle: "ssh-ed25519 · SHA256:D+NRn8Pd/laiBPIXh", favorite: false, tags: ["work"], pending: false, conflict: false, editable: true, hasTotp: false, host: "", updatedAt: "2026-11-05T10:00:00Z", vaultId: "work"),
         ItemSummary(id: "5", type: "login", title: "Old forum", subtitle: "alice", favorite: false, tags: [], pending: false, conflict: true, editable: true, hasTotp: false, host: "forum.example.org", updatedAt: "2026-10-01T10:00:00Z"),
     ]
 
     func listItems() async throws -> [ItemSummary] { items }
+    func listVaults() async throws -> [ItemVault] { isEmpty ? [] : [ItemVault(id: "family", name: "Family"), ItemVault(id: "work", name: "Work")] }
+    func saveVault(id: String?, name: String, now: Date) async throws -> String { id ?? "new" }
+    func deleteVault(_ id: String) async throws {}
+    func move(_ id: String, toVault vault: String?, now: Date) async throws {}
     func search(_ query: String) async throws -> [String] { query.contains("zz") ? [] : items.map(\.id) }
     func item(_ id: String) async throws -> ItemDetail {
         let found = Self.items.first { $0.id == id }!
@@ -153,6 +158,7 @@ private final class StubData: VaultData, @unchecked Sendable {
         if found.hasTotp { fields["totp"] = .object(["secret": .string("JBSWY3DPEHPK3PXP"), "algorithm": .string("SHA1"), "digits": .number(6), "period": .number(30)]) }
         return EditableItem(document: .object(["schema": .number(1), "type": .string(found.type), "title": .string(found.title),
             "notes": .string(found.id == "1" ? "Security answer is on the paper in the safe." : ""),
+            "vault_id": found.vaultId.map(JSONValue.string) ?? .null,
             "tags": .array(found.tags.map(JSONValue.string)), "fields": .object(fields)]))
     }
     func reveal(_ id: String, _ field: ConcealedField) async throws -> String { "test-only-Pw-8f3k2" }
@@ -177,6 +183,36 @@ private final class StubData: VaultData, @unchecked Sendable {
     func credentialIdentities() async throws -> [CredentialIdentity] { [] }
 }
 
+/// A made-up website icon: a full blue square, or a disc on nothing.
+private func testIcon(square: Bool) -> String {
+    let context = CGContext(
+        data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(red: 0.1, green: 0.4, blue: 0.9, alpha: 1)
+    let all = CGRect(x: 0, y: 0, width: 64, height: 64)
+    if square { context.fill(all) } else { context.fillEllipse(in: all) }
+    return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!.base64EncodedString()
+}
+
+/// Apple draws its fingerprint only in a window on screen: a stand-in symbol, exactly where and as large as its view is.
+@MainActor
+private func drawTouchID(of host: NSView, into rep: NSBitmapImageRep) {
+    func find(_ view: NSView) -> LAAuthenticationView? {
+        (view as? LAAuthenticationView) ?? view.subviews.lazy.compactMap(find).first
+    }
+    guard let view = find(host), let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+    let style = NSImage.SymbolConfiguration(pointSize: view.bounds.height * 0.875, weight: .regular).applying(.init(paletteColors: [.systemPink]))
+    guard let symbol = NSImage(systemSymbolName: "touchid", accessibilityDescription: nil)?.withSymbolConfiguration(style) else { return }
+    let frame = view.convert(view.bounds, to: host)
+    let bottom = host.isFlipped ? host.bounds.height - frame.maxY : frame.minY
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    symbol.draw(in: NSRect(
+        x: frame.midX - symbol.size.width / 2, y: bottom + (frame.height - symbol.size.height) / 2,
+        width: symbol.size.width, height: symbol.size.height))
+    NSGraphicsContext.restoreGraphicsState()
+}
+
 @MainActor
 private func render<V: View>(_ view: V, named name: String, appearance: NSAppearance.Name, size: NSSize = NSSize(width: 560, height: 700), into directory: URL) throws {
     let dark = appearance == .darkAqua
@@ -195,6 +231,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     host.display()
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
     host.cacheDisplay(in: host.bounds, to: rep)
+    drawTouchID(of: host, into: rep)
     guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
     let file = "\(name)-\(dark ? "dark" : "light").png"
     try png.write(to: directory.appendingPathComponent(file))
@@ -248,6 +285,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(WelcomeView(model: badServer), named: "03b-signin-bad-server", appearance: appearance, into: directory)
         try render(WelcomeView(model: recoverKey), named: "04-recover", appearance: appearance, into: directory)
         try render(EmergencyKitView(model: kit), named: "05-kit", appearance: appearance, into: directory)
+        await lock.prepare()
         try render(LockView(model: lock), named: "06-lock", appearance: appearance, into: directory)
         try render(RevokedView(pending: 3).environment(app), named: "07-revoked", appearance: appearance, into: directory)
     }
@@ -305,6 +343,15 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         await vault.edit("2")
         try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13b-vault-editor-totp", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
+        vault.scope = .vault("work")
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "12a-vault-work", appearance: appearance, size: big, into: directory)
+        vault.scope = .all
+        try render(VaultNameSheet(vault: vault, renaming: nil).environment(vaultApp), named: "12b-new-vault", appearance: appearance, size: NSSize(width: 400, height: 240), into: directory)
+        try render(HStack(spacing: 24) {
+            TypeTile(kind: .login, size: 96, iconPNG: testIcon(square: true))
+            TypeTile(kind: .login, size: 96, iconPNG: testIcon(square: false))
+            TypeTile(kind: .login, iconPNG: testIcon(square: true))
+        }, named: "12c-icon-corners", appearance: appearance, size: NSSize(width: 340, height: 140), into: directory)
         await vault.edit("3")
         try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13c-vault-editor-note", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
@@ -315,14 +362,19 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         await vault.detail?.reveal(.password)
         try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13e-vault-narrow", appearance: appearance, size: NSSize(width: 760, height: 640), into: directory)
         vault.closeEditor()
+        vault.showGenerator()
+        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "14a-generator-page", appearance: appearance, size: big, into: directory)
         let generator = vault.generatorModel()
         generator.generate()
-        try render(GeneratorView(model: generator, onUse: {}).environment(vaultApp).environment(toast), named: "14-generator", appearance: appearance, size: NSSize(width: 360, height: 420), into: directory)
+        try render(GeneratorView(model: generator, onUse: {}).environment(vaultApp).environment(toast), named: "14-generator", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
         let conflict = vault.conflictModel()
         await conflict.load()
         await conflict.open("5")
         try render(AttentionView(model: conflict, items: vault.items), named: "15-attention", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        menuBar.openGenerator()
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21a-menubar-generator", appearance: appearance, size: NSSize(width: 380, height: 340), into: directory)
+        menuBar.closeGenerator()
         let small = NSSize(width: 560, height: 460)
         try render(GeneralTab().environment(vaultApp), named: "16-settings-general", appearance: appearance, size: small, into: directory)
         try render(SecurityTab(model: securityModel).environment(vaultApp), named: "17-settings-security", appearance: appearance, size: small, into: directory)
@@ -330,9 +382,9 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(ActivityTab().environment(vaultApp), named: "19-settings-activity", appearance: appearance, size: small, into: directory)
         try render(AboutTab().environment(vaultApp), named: "20-settings-about", appearance: appearance, size: small, into: directory)
         try render(SSHTab(model: sshModel).environment(vaultApp), named: "34-settings-ssh", appearance: appearance, size: NSSize(width: 560, height: 860), into: directory)
-        try render(promptView(sshRequest), named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 420, height: 360), into: directory)
-        try render(promptView(forwardedRequest), named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 420, height: 380), into: directory)
-        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 420, height: 410), into: directory)
+        try render(promptView(sshRequest), named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 440, height: 430), into: directory)
+        try render(promptView(forwardedRequest), named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 440, height: 450), into: directory)
+        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 440, height: 420), into: directory)
     }
     // The same popover locked: no search, no rows.
     vaultApp.lock()
@@ -351,10 +403,21 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let unlockModel = try #require(held.model)
     await unlockModel.appeared()
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-        try render(SSHUnlockView(model: unlockModel), named: "36b-ssh-unlock", appearance: appearance, size: NSSize(width: 420, height: 440), into: directory)
+        try render(SSHUnlockView(model: unlockModel), named: "36b-ssh-unlock", appearance: appearance, size: NSSize(width: 440, height: 440), into: directory)
     }
     unlockModel.cancel()
     _ = await waiting.value
+    // Touch ID unlock is on: the fingerprint is the lock screen, and the menu bar panel.
+    let fingerLock = LockModel(app: vaultApp)
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        await fingerLock.cameToFront()   // again: the first picture's view is gone, which stops the sensor
+        try render(LockView(model: fingerLock).environment(\.controlActiveState, .key), named: "06a-lock-touch-id", appearance: appearance, into: directory)
+    }
+    await menuBar.popoverDidOpen()
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "22a-menubar-touch-id", appearance: appearance, size: NSSize(width: 380, height: 340), into: directory)
+    }
+    menuBar.popoverDidClose()
     // Empty states: a new vault, and a search with no match (the illustrations, brand.md §5).
     let emptyApp = AppModel(
         accounts: LiveAccounts(environment: environment),
@@ -415,11 +478,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let allClear = emptyVault.conflictModel()
     await allClear.load()
     let throttled = LockModel(app: app)
-    throttled.throttle.start(seconds: 150)
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
         try render(SyncStatusDetail(state: .offline(pending: 2)), named: "25-sync-offline", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
         try render(SyncStatusDetail(state: .updateRequired), named: "26-sync-update", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
         try render(AttentionView(model: allClear, items: []), named: "27-all-clear", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
+        await throttled.prepare()
+        throttled.throttle.start(seconds: 150)
         try render(LockView(model: throttled), named: "28-lock-throttled", appearance: appearance, into: directory)
         try render(DetailPane(vault: emptyVault), named: "29-select-item", appearance: appearance, size: NSSize(width: 560, height: 420), into: directory)
         try render(ItemListView(vault: loginsVault, selection: .constant(nil)).environment(loginsApp), named: "30-type-empty", appearance: appearance, size: NSSize(width: 360, height: 420), into: directory)
@@ -428,6 +492,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 18 + 26 + 6 + 4 + 4 + 18 + 8 + 16 + 4)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 18 + 26 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6)
 }
 #endif

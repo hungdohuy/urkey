@@ -13,7 +13,7 @@ struct UrkeyLiveActivityBundle: WidgetBundle {
 /// The brand accent (`ThemeHex.accent`: azure in light mode, cyan in dark mode).
 private extension Color {
     static let urkeyAccent = Color(uiColor: UIColor { traits in
-        let hex: UInt32 = traits.userInterfaceStyle == .dark ? 0x2CC5FF : 0x1756E6
+        let hex: UInt32 = traits.userInterfaceStyle == .dark ? 0x2CC5FF : 0x0A6BC7
         return UIColor(
             red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1)

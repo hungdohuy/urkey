@@ -1,7 +1,7 @@
 /** App-wide state: the core client, worker state, sync status, item list, toasts, settings. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CoreError, type CoreClient } from "../core/client";
-import type { AppState, ItemSummary, Method, Methods, Settings, SyncStatus } from "../core/protocol";
+import type { AppState, ItemSummary, ItemVault, Method, Methods, Settings, SyncStatus } from "../core/protocol";
 
 export interface Toast {
   id: number;
@@ -15,6 +15,8 @@ interface Ctx {
   state: AppState;
   sync: SyncStatus | null;
   items: ItemSummary[];
+  /** The vaults the user made (ADR 0031); Personal is not in it. */
+  vaults: ItemVault[];
   refreshItems: () => Promise<void>;
   toast: (text: string, tone?: Toast["tone"], action?: Toast["action"]) => void;
   toasts: Toast[];
@@ -61,6 +63,7 @@ export function AppProvider({ client, children }: { client: CoreClient; children
   const [state, setState] = useState<AppState>({ phase: "loading", email: null, deviceName: null, apiOrigin: "", lockReason: null });
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [items, setItems] = useState<ItemSummary[]>([]);
+  const [vaults, setVaults] = useState<ItemVault[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [fatal, setFatal] = useState(false);
@@ -73,7 +76,9 @@ export function AppProvider({ client, children }: { client: CoreClient; children
   const refreshItems = useCallback(async () => {
     if (phaseRef.current !== "unlocked") return;
     try {
-      setItems(await client.call("listItems", undefined));
+      const [nextItems, nextVaults] = await Promise.all([client.call("listItems", undefined), client.call("listVaults", undefined)]);
+      setItems(nextItems);
+      setVaults(nextVaults);
     } catch {
       /* locked meanwhile */
     }
@@ -84,8 +89,10 @@ export function AppProvider({ client, children }: { client: CoreClient; children
       if (n.notice === "state") {
         phaseRef.current = n.state.phase;
         setState(n.state);
-        if (n.state.phase !== "unlocked") setItems([]);
-        else void refreshItems();
+        if (n.state.phase !== "unlocked") {
+          setItems([]);
+          setVaults([]);
+        } else void refreshItems();
       } else if (n.notice === "sync") setSync(n.status);
       else void refreshItems();
     });
@@ -120,6 +127,7 @@ export function AppProvider({ client, children }: { client: CoreClient; children
       state,
       sync,
       items,
+      vaults,
       refreshItems,
       toast,
       toasts,
@@ -133,7 +141,7 @@ export function AppProvider({ client, children }: { client: CoreClient; children
         setSettings(s);
       },
     }),
-    [client, state, sync, items, refreshItems, toast, toasts, settings, fatal],
+    [client, state, sync, items, vaults, refreshItems, toast, toasts, settings, fatal],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

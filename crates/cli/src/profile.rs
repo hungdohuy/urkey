@@ -315,8 +315,24 @@ impl Profile {
         }
     }
 
-    /// Decrypted items as this device sees them.
+    /// Decrypted items as this device sees them, without the vaults they are grouped in.
     pub fn items(&self, key: &VaultKey) -> Result<Vec<ViewItem>> {
+        let mut out = self.entries(key)?;
+        out.retain(|v| !v.item.is_vault());
+        Ok(out)
+    }
+
+    /// Id and name of the vaults the user made (ADR 0031), by name.
+    pub fn vaults(&self, key: &VaultKey) -> Result<Vec<(String, String)>> {
+        Ok(self
+            .entries(key)?
+            .into_iter()
+            .filter(|v| v.item.is_vault())
+            .map(|v| (b64::encode(v.id.as_bytes()), v.item.title.clone()))
+            .collect())
+    }
+
+    fn entries(&self, key: &VaultKey) -> Result<Vec<ViewItem>> {
         let state = self.sync_state()?;
         let mut out = Vec::new();
         for (_, e) in sync_core::effective(&state)? {

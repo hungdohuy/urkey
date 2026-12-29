@@ -17,10 +17,11 @@ public final class BiometricSurface: @unchecked Sendable {   // LAContext may be
     @MainActor public let view: LAAuthenticationView
     #endif
 
-    @MainActor public init() {
+    /// `small`: beside text (32 pt instead of 64).
+    @MainActor public init(small: Bool = false) {
         context = LAContext()
         #if os(macOS)
-        view = LAAuthenticationView(context: context, controlSize: .regular)
+        view = LAAuthenticationView(context: context, controlSize: small ? .small : .regular)
         #endif
     }
 

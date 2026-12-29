@@ -205,6 +205,22 @@ impl Core {
         js(self.inner.restore_item(id, item_json, now))
     }
 
+    pub fn list_vaults(&self) -> JsResult<String> {
+        js(self.inner.list_vaults())
+    }
+
+    pub fn save_vault(&mut self, id: &str, name: &str, now: &str) -> JsResult<String> {
+        js(self.inner.save_vault(id, name, now))
+    }
+
+    pub fn delete_vault(&mut self, id: &str) -> JsResult<()> {
+        js(self.inner.delete_vault(id))
+    }
+
+    pub fn move_item(&mut self, id: &str, vault_id: &str, now: &str) -> JsResult<()> {
+        js(self.inner.move_item(id, vault_id, now))
+    }
+
     pub fn export_vault(&self, now_ms: f64) -> JsResult<String> {
         js(self.inner.export_vault(now_ms as i64))
     }

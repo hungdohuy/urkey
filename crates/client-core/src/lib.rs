@@ -13,6 +13,8 @@
 /// Re-exported so binding crates can guard their own wrapper types (O-2).
 pub use sync_core::vault_core::crypto_core::assert_not_debug;
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 use sync_core::vault_core::account::{
@@ -29,7 +31,7 @@ use sync_core::vault_core::crypto_core::secret::{
 use sync_core::vault_core::crypto_core::sign;
 use sync_core::vault_core::domain::{self, Rank};
 use sync_core::vault_core::generator::{self, PassphraseOptions, PasswordOptions};
-use sync_core::vault_core::item::{Content, Item, TotpConfig};
+use sync_core::vault_core::item::{Content, Item, TotpConfig, VaultFields};
 use sync_core::vault_core::record::{self, VaultKey};
 use sync_core::vault_core::search;
 use sync_core::vault_core::totp::{self, Totp};
@@ -710,18 +712,102 @@ impl Core {
 
     // ---------------------------------------------------------------- items
 
-    /// Display list (no concealed values).
+    /// Display list (no concealed values), without the vaults (`list_vaults`). `vault_id` is the id of the item's
+    /// vault, or null for Personal; a vault that no longer exists counts as Personal (ADR 0031).
     pub fn list_items(&self) -> Result<String> {
         let vault = self.vault()?;
-        let mut out = Vec::new();
+        let mut vaults = HashSet::new();
+        let mut items = Vec::new();
         for (key, e) in sync_core::effective(&self.sync).map_err(verr)? {
             let Ok(opened) = record::open(vault, &e.record) else {
                 continue;
             };
             let Some(item) = opened.item else { continue };
-            out.push(summary(&key, &item, e.pending, e.conflict));
+            if item.is_vault() {
+                vaults.insert(key);
+                continue;
+            }
+            let shown = summary(&key, &item, e.pending, e.conflict);
+            items.push((shown, item.vault().map(str::to_owned)));
         }
+        let out: Vec<Value> = items
+            .into_iter()
+            .map(|(mut shown, id)| {
+                shown["vault_id"] = json!(id.filter(|id| vaults.contains(id)));
+                shown
+            })
+            .collect();
         to_json(&out)
+    }
+
+    // ---------------------------------------------------------------- vaults (ADR 0031)
+
+    /// The vaults the user made, `[{"id", "name"}]` by name. Personal is not in it: it has no record.
+    pub fn list_vaults(&self) -> Result<String> {
+        let mut out = self.vaults()?;
+        out.sort_by_key(|(_, name)| name.to_lowercase());
+        let out: Vec<Value> = out
+            .into_iter()
+            .map(|(id, name)| json!({ "id": id, "name": name }))
+            .collect();
+        to_json(&out)
+    }
+
+    fn vaults(&self) -> Result<Vec<(String, String)>> {
+        let vault = self.vault()?;
+        Ok(sync_core::effective(&self.sync)
+            .map_err(verr)?
+            .into_iter()
+            .filter_map(|(key, e)| Some((key, record::open(vault, &e.record).ok()?.item?)))
+            .filter(|(_, item)| item.is_vault())
+            .map(|(key, item)| (key, item.title.clone()))
+            .collect())
+    }
+
+    /// Creates (`id` empty) or renames a vault. Returns its id. A name may be used once, whatever its case.
+    pub fn save_vault(&mut self, id: &str, name: &str, now: &str) -> Result<String> {
+        let name = name.trim();
+        let same = |other: &str| other.to_lowercase() == name.to_lowercase();
+        if same("Personal") || self.vaults()?.iter().any(|(k, n)| k != id && same(n)) {
+            return Err(err("invalid: a vault with this name already exists"));
+        }
+        let mut item = if id.is_empty() {
+            Item::new(
+                Content::Vault(VaultFields::default()),
+                name,
+                now,
+                &self.device_id,
+            )
+        } else {
+            self.load(id)?
+        };
+        if !item.is_vault() {
+            return Err(err("invalid: not a vault"));
+        }
+        item.title = name.to_owned();
+        self.write_item(id, item, now)
+    }
+
+    /// Deletes a vault. Its items stay: they are in Personal from then on.
+    pub fn delete_vault(&mut self, id: &str) -> Result<()> {
+        if !self.load(id)?.is_vault() {
+            return Err(err("invalid: not a vault"));
+        }
+        self.delete_item(id)
+    }
+
+    /// Moves an item into a vault; an empty `vault_id` is Personal.
+    pub fn move_item(&mut self, id: &str, vault_id: &str, now: &str) -> Result<()> {
+        let mut item = self.load(id)?;
+        if !item.is_editable() || item.is_vault() {
+            return Err(err("read_only"));
+        }
+        if !vault_id.is_empty() && !self.load(vault_id)?.is_vault() {
+            return Err(err("invalid: not a vault"));
+        }
+        item.set_vault((!vault_id.is_empty()).then_some(vault_id));
+        self.write_item(id, item, now)?;
+        Ok(())
     }
 
     /// The SSH keys the agent may serve: every SSH item whose agent switch is on and whose key the
@@ -904,7 +990,11 @@ impl Core {
 
     /// Creates (`id` empty) or updates an item from its JSON body. Returns the item id.
     pub fn save_item(&mut self, id: &str, item_json: &str, now: &str) -> Result<String> {
-        let mut item = Item::from_json(item_json.as_bytes()).map_err(verr)?;
+        let item = Item::from_json(item_json.as_bytes()).map_err(verr)?;
+        self.write_item(id, item, now)
+    }
+
+    fn write_item(&mut self, id: &str, mut item: Item, now: &str) -> Result<String> {
         item.updated_at = now.to_owned();
         item.updated_by = self.device_id.clone();
         item.validate().map_err(verr)?;
@@ -982,15 +1072,19 @@ impl Core {
         let ask = encoding::parse_account_secret_key(secret_key_text)
             .map_err(|_| err("invalid: secret key"))?;
         let items = export::open(&file, password, &ask).map_err(verr)?;
+        let existing = self.vaults()?;
         let vault = session_vault(&self.session)?;
-        for item in &items {
+        let (sync, device_id) = (&mut self.sync, &self.device_id);
+        let added = export::restore(&items, &existing, |item| {
             let mut item = item.clone();
             item.updated_at = now.to_owned();
-            item.updated_by = self.device_id.clone();
-            sync_core::write(&mut self.sync, vault, Write::Create(&item)).map_err(verr)?;
-        }
+            item.updated_by = device_id.clone();
+            sync_core::write(sync, vault, Write::Create(&item))
+                .map(|out| out.item_id)
+                .map_err(verr)
+        })?;
         self.settle()?;
-        Ok(items.len() as u32)
+        Ok(added as u32)
     }
 
     /// The current TOTP code of an item.
@@ -1020,6 +1114,7 @@ impl Core {
         for (key, e) in sync_core::effective(&self.sync).map_err(verr)? {
             if let Ok(o) = record::open(vault, &e.record)
                 && let Some(item) = o.item
+                && !item.is_vault()
                 && search::matches(&item, query)
             {
                 ids.push(key);
@@ -1505,6 +1600,7 @@ fn summary(id: &str, item: &Item, pending: bool, conflict: bool) -> Value {
             false,
             String::new(),
         ),
+        Content::Vault(_) => (String::new(), false, String::new()),
         Content::Unknown { .. } => ("Update urkey to view".into(), false, String::new()),
     };
     json!({
@@ -1721,6 +1817,56 @@ mod tests {
         assert_eq!(titles(&other), ["One", "Two"]);
         let status: Value = serde_json::from_str(&other.status().unwrap()).unwrap();
         assert_eq!(status["pending"], 0);
+    }
+
+    #[test]
+    fn vaults_group_items() {
+        let now = "2026-12-29T10:00:00Z";
+        let mut core = Core::new("AAAAAAAAAAAAAAAAAAAAAA");
+        core.create_account("t@example.test", "test-only password".into(), DEVICE, true)
+            .unwrap();
+        let list = |c: &Core| -> Vec<Value> { from_json(&c.list_items().unwrap()).unwrap() };
+        let vaults = |c: &Core| -> Vec<Value> { from_json(&c.list_vaults().unwrap()).unwrap() };
+        let item = core.save_item("", &login("Mail", "me", &[]), now).unwrap();
+        assert!(list(&core)[0]["vault_id"].is_null(), "Personal");
+
+        let work = core.save_vault("", " Work ", now).unwrap();
+        let home = core.save_vault("", "home", now).unwrap();
+        assert_eq!(
+            vaults(&core),
+            [
+                json!({"id": home, "name": "home"}),
+                json!({"id": work, "name": "Work"})
+            ]
+        );
+        for taken in ["WORK", "personal"] {
+            assert!(core.save_vault("", taken, now).is_err(), "{taken}");
+        }
+        core.save_vault(&work, "Office", now).unwrap();
+        core.save_vault(&work, "OFFICE", now).unwrap(); // its own name in another case
+
+        core.move_item(&item, &work, now).unwrap();
+        assert_eq!(list(&core).len(), 1, "vaults are not items");
+        assert_eq!(list(&core)[0]["vault_id"], json!(work));
+        assert_eq!(core.reveal_field(&item, "password").unwrap(), "SECRET-PW");
+        assert_eq!(core.search("office").unwrap(), "[]");
+        assert!(core.move_item(&item, &item, now).is_err(), "not a vault");
+        assert!(
+            core.move_item(&work, &home, now).is_err(),
+            "a vault is not moved"
+        );
+        assert!(core.save_vault(&item, "x", now).is_err());
+        assert!(core.delete_vault(&item).is_err());
+
+        core.delete_vault(&work).unwrap();
+        assert_eq!(vaults(&core).len(), 1);
+        assert_eq!(list(&core).len(), 1, "deleting a vault keeps its items");
+        assert!(list(&core)[0]["vault_id"].is_null());
+        core.move_item(&item, &home, now).unwrap();
+        core.move_item(&item, "", now).unwrap();
+        assert!(list(&core)[0]["vault_id"].is_null());
+        core.lock();
+        assert_eq!(core.list_vaults().map(|_| ()), Err(err("locked")));
     }
 
     #[test]
@@ -2186,6 +2332,10 @@ mod tests {
         "save_item",
         "delete_item",
         "restore_item",
+        "list_vaults",
+        "save_vault",
+        "delete_vault",
+        "move_item",
         "totp",
         "search",
         "conflicts",

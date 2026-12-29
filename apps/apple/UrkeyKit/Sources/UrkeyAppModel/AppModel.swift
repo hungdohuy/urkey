@@ -79,6 +79,8 @@ public final class AppModel {
     public private(set) var syncState: SyncUIState = .synced
     /// Exists only while the vault is unlocked.
     public private(set) var vault: VaultModel?
+    /// The chosen vault (an id, never a name), so that a lock does not change it (ADR 0031).
+    @ObservationIgnored var lastVaultScope: VaultScope = .all
     /// The last counts a sync cycle reported.
     public private(set) var counts: SyncCounts?
     /// Another device rotated the Secret Key: the next unlock asks for the new one.
@@ -247,9 +249,9 @@ public final class AppModel {
     func unlockThrottleSeconds() async -> Int { await session?.unlockThrottleSeconds() ?? 0 }
 
     /// Unlocks with biometrics (the lock screen's button or auto-prompt). The phase changes only on
-    /// `.unlocked`; every other outcome leaves the lock screen as it is. `surface` is the dialog of a
-    /// waiting SSH request, which the finger then also allows.
-    func unlockWithBiometrics(on surface: BiometricSurface? = nil) async throws -> BiometricUnlockOutcome {
+    /// `.unlocked`; every other outcome leaves the lock screen as it is. `surface`: asked inside our own window.
+    /// `forSSH`: that window is the dialog of a waiting SSH request, which the finger then also allows.
+    func unlockWithBiometrics(on surface: BiometricSurface? = nil, forSSH: Bool = false) async throws -> BiometricUnlockOutcome {
         guard let session else { throw UrkeyError.locked }
         await lockTask?.value
         let outcome = if let surface {
@@ -261,7 +263,7 @@ public final class AppModel {
         let profile = await session.profile
         finishSetupNeeded = !profile.kitConfirmed
         needsNewSecretKey = false
-        await enterUnlocked(sshProof: surface == nil ? .none : .touchID)
+        await enterUnlocked(sshProof: forSSH ? .touchID : .none)
         return outcome
     }
 
@@ -270,6 +272,22 @@ public final class AppModel {
         guard case .locked = phase, let session else { return nil }
         return await session.biometricOption()
     }
+
+    // Mac: the sensor waits in one of our windows at a time.
+    private weak var listener: LockModel?
+
+    func startsListening(_ model: LockModel) {
+        if listener !== model { listener?.stopListening() }
+        listener = model
+    }
+
+    func stopListening() {
+        listener?.stopListening()
+        listener = nil
+    }
+
+    /// Mac: "Use master password" was chosen for this lock, here or in the menu bar panel.
+    var unlocksWithPassword = false
 
     /// True once per lock: the lock screen auto-prompts only the first time it appears for a lock.
     func consumeAutoPrompt() -> Bool {
@@ -294,6 +312,7 @@ public final class AppModel {
     private func enterLocked(_ reason: LockReason?) {
         phase = .locked(reason)
         isVaultOnly = false
+        unlocksWithPassword = false
         // The vault key changed elsewhere: the password path rotates the envelope, so no prompt. After the
         // user pressed Lock themselves there is none either: a prompt right then would unlock a vault they
         // just locked (Face ID sees the same face); the biometric button is still there.
@@ -301,6 +320,7 @@ public final class AppModel {
     }
 
     private func enterUnlocked(sshProof: SSHUnlockProof = .none) async {
+        stopListening()
         guard let session else { return }
         isVaultOnly = !(await session.hasPasswordSession)
         vault = VaultModel(app: self, session: session)
@@ -311,6 +331,7 @@ public final class AppModel {
         autoLock?.start()
         startSyncLoop()
         await vault?.reload()
+        if let menuBar, menuBar.isOpen { await menuBar.refresh() }   // unlocked from the open panel
         await refreshBackupAdvice()
         await startSSHAgent()
         sshUnlock.finish(sshProof)   // the agent has its keys: a waiting request goes on

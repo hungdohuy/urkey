@@ -156,7 +156,7 @@ States: invalid key (generic), offline, rate limited.
 
 ### 3.6 Vault — sidebar
 Sections: All items, Favorites, Logins, Secure Notes, SSH Keys, Tags (collapsible), Needs
-attention (only when > 0, with count). Footer: sync indicator (§4). Header: the app name as a text row
+attention (only when > 0, with count), Tools: Generator (Mac, §3.11). Footer: sync indicator (§4), and on the Mac the version ("v0.1.4", the build in its tooltip). Header: the app name as a text row
 (no mark). Settings is not a sidebar button: it is in the app menu (⌘,) on the Mac and the Settings tab on
 iOS. **Lock** is a toolbar button and ⌘L. Native apps: the window or navigation title is the fixed
 category name ("Tagged" for any tag) and the subtitle the sync state, never decrypted text
@@ -189,6 +189,16 @@ title menu of the Vault tab, not a sidebar.
 - States: unsynced, in conflict (banner linking to resolution), unsupported schema (read-only
   banner), damaged.
 
+### 3.8a Vaults (ADR 0031)
+- **Mac, web:** a button at the top of the sidebar shows the chosen vault ("All vaults" at first) and opens the list: All
+  vaults, Personal, the others by name, then "New vault…" and, for a chosen vault, "Rename vault…" and "Delete vault".
+- **iPhone, iPad:** the same list under "Vaults" in the title menu; a chosen vault shows as a row above the items that
+  takes it off again, like a tag.
+- Categories, tags, counts and new items follow the chosen vault. It stays chosen over a lock (apps).
+- A name sheet for new and rename: one field, the problem under it, "Create vault" / "Rename vault".
+- The editor has a "Vault" choice, the item menu "Move to vault", and the item says "Login · Work", once there is a vault
+  besides Personal.
+
 ### 3.9 Create / edit item
 - **+ New** opens a type menu: Login, Secure Note, SSH Key.
 - **Mac layout (native, 2026-11-29):** the 60 pt icon tile (display only in the alpha, see Icon) beside a large filled title field; a card with username and
@@ -211,7 +221,7 @@ title menu of the Vault tab, not a sidebar.
   creating and when editing. Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil
   badge is always on it. It opens a menu (there is no fetch button: the site icon is fetched by itself ~3 s after the website stops changing): "Choose from collection…" (a sheet with a grid of 24
   built-in icons), "Choose image…" (Mac open panel, Photos on iOS), "Remove icon" (only with an icon).
-  Under the header: "Fetching contacts the website you entered, directly. UrKey sends nothing else."
+  Under the header: that UrKey asks Google for the icon, or the website itself, and that Settings turns it off;
   and, after a failure, one plain line ("No icon found for this website.", "Couldn't reach the website.",
   "That website's icon is too large.", "Enter a website address first.", "That file isn't an image UrKey
   can use."); the current icon is kept. The icon is also fetched automatically while editing: once, about
@@ -234,6 +244,9 @@ Popover (from a password field) or standalone page. Tabs: **Random** (length sli
 toggles: digits, symbols, avoid look-alike characters) and **Passphrase** (words 4–10, separator,
 capitalize). Live preview in mono, **Make another**, **Copy**, **Use this password** (when opened from a field).
 Shows an estimated strength in bits.
+The Mac has one small panel for all its places (value, strength, Copy, one line for the length, one for the switches), without a picture; the iPhone a form.
+On its own: the Generator tab (iPhone), the sidebar's Generator page (Mac; an open item, a draft and the search are still there afterwards) and the
+menu bar panel ([`menu-bar-quick-access.md`](menu-bar-quick-access.md)). The value is dropped on leaving it and on a lock.
 
 ### 3.12 Needs attention (sync.md §6–§7)
 List of conflicts, failed changes and integrity problems. Conflict view: two columns ("This

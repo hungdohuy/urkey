@@ -90,6 +90,11 @@ enum Command {
     /// Vault items.
     #[command(subcommand)]
     Item(ItemCmd),
+    /// List the vaults your items are grouped in (make them in the apps).
+    Vaults {
+        #[arg(long)]
+        password_stdin: bool,
+    },
     /// SSH keys stored in the vault.
     #[command(subcommand)]
     Ssh(SshCmd),
@@ -148,6 +153,9 @@ enum ItemCmd {
     /// List items (optionally matching a search).
     List {
         query: Option<String>,
+        /// Only items in this vault (its name, or Personal).
+        #[arg(long)]
+        vault: Option<String>,
         #[arg(long)]
         password_stdin: bool,
     },
@@ -263,8 +271,9 @@ fn run(cli: Cli) -> Result<()> {
         } => sync(password_stdin, resync),
         Command::Item(ItemCmd::List {
             query,
+            vault,
             password_stdin,
-        }) => item_list(query.as_deref(), password_stdin),
+        }) => item_list(query.as_deref(), vault.as_deref(), password_stdin),
         Command::Item(ItemCmd::Get {
             query,
             field,
@@ -282,6 +291,7 @@ fn run(cli: Cli) -> Result<()> {
             url,
             password_stdin,
         }) => add_login(&title, &username, url, password_stdin),
+        Command::Vaults { password_stdin } => vault_list(password_stdin),
         Command::Ssh(SshCmd::List { password_stdin }) => ssh_list(password_stdin),
         Command::Ssh(SshCmd::Import {
             file,
@@ -530,10 +540,11 @@ fn restore(path: &std::path::Path, password_stdin: bool) -> Result<()> {
     let secret_text = read_password(password_stdin, "Secret Key of the export (UK1-…): ")?;
     let secret_key = encoding::parse_account_secret_key(&secret_text)?;
     let items = vault_core::export::open(&file, &export_password, &secret_key)?;
-    for item in &items {
-        p.write(&unlocked.vault, sync_core::Write::Create(item))?;
-    }
-    say(&format!("Restored {} items as new items.", items.len()));
+    let existing = p.vaults(&unlocked.vault)?;
+    let added = vault_core::export::restore(&items, &existing, |item| {
+        p.write(&unlocked.vault, sync_core::Write::Create(item))
+    })?;
+    say(&format!("Restored {added} items as new items."));
     match p.sync(&mut unlocked, &password) {
         Ok(s) if s.pending == 0 => say("Synced."),
         Ok(_) => say("Some changes are not synced yet; run `urk sync` later."),
@@ -666,15 +677,52 @@ fn kind_label(item: &Item) -> &str {
         Content::Login(_) => "login",
         Content::Note(_) => "note",
         Content::SshKey(_) => "ssh-key",
+        Content::Vault(_) => "vault",
         Content::Unknown { kind, .. } => kind,
     }
 }
 
-fn item_list(query: Option<&str>, password_stdin: bool) -> Result<()> {
+/// The name of the vault an item is in. One that no longer exists counts as Personal (ADR 0031).
+fn vault_name<'a>(item: &Item, vaults: &'a [(String, String)]) -> &'a str {
+    vaults
+        .iter()
+        .find(|(id, _)| item.vault() == Some(id))
+        .map_or(PERSONAL, |(_, name)| name)
+}
+
+const PERSONAL: &str = "Personal";
+
+fn vault_list(password_stdin: bool) -> Result<()> {
     let mut p = Profile::open()?;
     let (unlocked, _) = unlock_and_sync(&mut p, password_stdin)?;
+    let vaults = p.vaults(&unlocked.vault)?;
+    let items = p.items(&unlocked.vault)?;
+    for name in std::iter::once(PERSONAL).chain(vaults.iter().map(|(_, n)| n.as_str())) {
+        let count = items
+            .iter()
+            .filter(|v| vault_name(&v.item, &vaults) == name)
+            .count();
+        say(&format!("{name}  {count}"));
+    }
+    Ok(())
+}
+
+fn item_list(query: Option<&str>, vault: Option<&str>, password_stdin: bool) -> Result<()> {
+    let mut p = Profile::open()?;
+    let (unlocked, _) = unlock_and_sync(&mut p, password_stdin)?;
+    let vaults = p.vaults(&unlocked.vault)?;
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    if let Some(name) = vault
+        && !same(name, PERSONAL)
+        && !vaults.iter().any(|(_, n)| same(n, name))
+    {
+        return Err(CliError::new("no vault has that name; see `urk vaults`"));
+    }
     for v in p.items(&unlocked.vault)? {
         if query.is_some_and(|q| !sync_core::vault_core::search::matches(&v.item, q)) {
+            continue;
+        }
+        if vault.is_some_and(|name| !same(name, vault_name(&v.item, &vaults))) {
             continue;
         }
         let sub = match &v.item.content {
@@ -780,6 +828,10 @@ fn item_get(query: &str, field: Option<&str>, reveal: bool, password_stdin: bool
         return Ok(());
     }
     say(&format!("{} ({})", v.item.title, kind_label(&v.item)));
+    let vaults = p.vaults(&unlocked.vault)?;
+    if !vaults.is_empty() {
+        say(&format!("  vault      {}", vault_name(&v.item, &vaults)));
+    }
     match &v.item.content {
         Content::Login(l) => {
             say(&format!("  username   {}", l.username));

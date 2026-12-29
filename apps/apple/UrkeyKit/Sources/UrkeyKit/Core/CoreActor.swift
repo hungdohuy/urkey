@@ -170,6 +170,26 @@ public actor CoreActor {
         try persistAfterMutation()
     }
 
+    public func listVaults() throws -> [ItemVault] {
+        try decode([ItemVault].self, try call { try core.listVaults() })
+    }
+
+    public func saveVault(id: String?, name: String, now: Date) throws -> String {
+        let saved = try call { try core.saveVault(id: id ?? "", name: name, now: now.ISO8601Format()) }
+        try persistAfterMutation()
+        return saved
+    }
+
+    public func deleteVault(_ id: String) throws {
+        try call { try core.deleteVault(id: id) }
+        try persistAfterMutation()
+    }
+
+    public func move(_ id: String, toVault vault: String?, now: Date) throws {
+        try call { try core.moveItem(id: id, vaultId: vault ?? "", now: now.ISO8601Format()) }
+        try persistAfterMutation()
+    }
+
     public func totp(_ id: String, at date: Date) throws -> TotpCode {
         let seconds = UInt64(max(date.timeIntervalSince1970, 0))
         return try decode(TotpCode.self, try call { try core.totp(id: id, unixSeconds: seconds) })

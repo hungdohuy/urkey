@@ -13,7 +13,7 @@ use crate::{Result, VaultError};
 /// Highest item body schema this client can write.
 pub const SCHEMA: u32 = 1;
 
-/// Largest decoded icon PNG (data-model §1.8, ADR 0026).
+/// Largest decoded icon PNG (data-model §1.7, ADR 0026).
 pub const ICON_MAX_BYTES: usize = 24 * 1024;
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -87,6 +87,8 @@ pub enum Content {
     Note(NoteFields),
     /// An SSH private key.
     SshKey(SshKeyFields),
+    /// A named group of items (ADR 0031): the title is its name. Items point to it with `vault_id`.
+    Vault(VaultFields),
     /// A type this client does not know; kept verbatim and read-only.
     Unknown {
         /// The `type` string.
@@ -103,6 +105,7 @@ impl Content {
             Self::Login(_) => "login",
             Self::Note(_) => "note",
             Self::SshKey(_) => "ssh_key",
+            Self::Vault(_) => "vault",
             Self::Unknown { kind, .. } => kind,
         }
     }
@@ -173,6 +176,14 @@ fn default_period() -> u32 {
 /// Secure note fields (content lives in `notes`).
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NoteFields {
+    /// Preserved unknown keys.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Vault fields (data-model §1.8): none yet.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct VaultFields {
     /// Preserved unknown keys.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -295,6 +306,29 @@ impl Item {
         icon.get("png").and_then(Value::as_str)
     }
 
+    /// The id of the vault (ADR 0031) this item is in, `None` for Personal. A newer or odd value counts as `None`.
+    pub fn vault(&self) -> Option<&str> {
+        self.extra
+            .get("vault_id")?
+            .as_str()
+            .filter(|v| !v.is_empty())
+    }
+
+    /// Moves the item into a vault; `None` is Personal.
+    pub fn set_vault(&mut self, vault: Option<&str>) {
+        match vault {
+            Some(id) => self
+                .extra
+                .insert("vault_id".into(), Value::String(id.into())),
+            None => self.extra.remove("vault_id"),
+        };
+    }
+
+    /// Whether this is a vault, not something to show in an item list.
+    pub fn is_vault(&self) -> bool {
+        matches!(self.content, Content::Vault(_))
+    }
+
     /// Whether this client may edit the item (known schema and type).
     pub fn is_editable(&self) -> bool {
         self.schema <= SCHEMA && !matches!(self.content, Content::Unknown { .. })
@@ -319,6 +353,9 @@ impl Item {
                 ),
                 "ssh_key" => Content::SshKey(
                     serde_json::from_value(v).map_err(|_| VaultError::Invalid("ssh key fields"))?,
+                ),
+                "vault" => Content::Vault(
+                    serde_json::from_value(v).map_err(|_| VaultError::Invalid("vault fields"))?,
                 ),
                 other => Content::Unknown {
                     kind: other.to_owned(),
@@ -365,6 +402,7 @@ impl Item {
             Content::Login(f) => serde_json::to_value(f),
             Content::Note(f) => serde_json::to_value(f),
             Content::SshKey(f) => serde_json::to_value(f),
+            Content::Vault(f) => serde_json::to_value(f),
             Content::Unknown { fields, .. } => Ok(fields.clone()),
         }
         .map_err(|_| VaultError::Invalid("item fields"))?;
@@ -438,6 +476,13 @@ impl Item {
                 }
             }
             Content::Note(_) => {}
+            Content::Vault(_) => {
+                check(
+                    chars(self.title.trim()) <= 50,
+                    "vault name is limited to 50 characters",
+                )?;
+                check(self.vault().is_none(), "a vault cannot be in a vault")?;
+            }
             Content::SshKey(k) => {
                 check(
                     !k.private_key.is_empty() && !k.public_key.is_empty(),
@@ -603,6 +648,31 @@ mod tests {
         let item = Item::from_json(unknown).unwrap();
         assert_eq!(item.content.kind(), "passport");
         assert!(!item.is_editable());
+    }
+
+    #[test]
+    fn items_point_to_a_vault_and_survive_a_round_trip() {
+        let mut i = login();
+        assert_eq!(i.vault(), None);
+        i.set_vault(Some("AAAA"));
+        let mut back = Item::from_json(&i.to_json().unwrap()).unwrap();
+        assert_eq!(back.vault(), Some("AAAA"));
+        back.set_vault(None);
+        assert!(
+            !String::from_utf8(back.to_json().unwrap())
+                .unwrap()
+                .contains("vault_id")
+        );
+
+        let mut v = Item::new(Content::Vault(VaultFields::default()), "Work", "t", "d");
+        assert!(v.is_vault() && v.is_editable());
+        let read = Item::from_json(&v.to_json().unwrap()).unwrap();
+        assert!(read.is_vault() && read.title == "Work");
+        v.set_vault(Some("AAAA"));
+        assert!(v.validate().is_err(), "no vaults inside vaults");
+        v.set_vault(None);
+        v.title = "x".repeat(51);
+        assert!(v.validate().is_err());
     }
 
     #[test]

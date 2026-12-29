@@ -54,7 +54,7 @@ struct IconEditorHeader: View {
                     .font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("editor.icon.message")
             }
-            Text("UrKey fetches the site's icon by itself a few seconds after you enter its website, contacting only that website. Turn this off in Settings.")
+            Text("UrKey fetches the site's icon by itself a few seconds after you enter its website. It asks Google for it, or the website itself. Turn this off in Settings.")
                 .font(.caption).foregroundStyle(.secondary)
                 .accessibilityIdentifier("editor.icon.caption")
         }

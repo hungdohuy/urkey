@@ -211,6 +211,24 @@ private struct LockedRig {
     #expect(!rig.presenter.isOpen && rig.agent.starts == 1)
 }
 
+@Test @MainActor func theFingerGoesToTheDialogAndNotToTheLockScreenBehindIt() async throws {
+    let rig = await LockedRig(touchID: true)
+    let window = LockModel(app: rig.h.app)
+    await window.cameToFront()
+    #expect(window.surface != nil)
+    let ssh = await rig.ask()
+    #expect(window.surface == nil)
+    await window.cameToFront()
+    #expect(window.surface == nil, "not while the dialog is open")
+    rig.unlock.current?.cancel()
+    #expect(await ssh.value == SSHUnlockProof.none)
+
+    // Without a dialog the finger on the lock screen opens the vault and allows no request.
+    await window.cameToFront()
+    rig.h.session.touch(.unlocked)
+    await eventually("not unlocked") { rig.h.app.phase == .unlocked }
+}
+
 @Test @MainActor func onlyTheRequestInTheDialogIsAllowedByIt() async throws {
     let rig = await LockedRig(touchID: true)
     let named = await rig.ask(1)

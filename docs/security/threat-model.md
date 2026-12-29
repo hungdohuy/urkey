@@ -156,10 +156,11 @@ size buckets.
 ### 7a. Item icons (ADR 0026, proposed)
 
 Item icons are stored inside the encrypted item, so the server sees nothing about them beyond the
-(padded) record size. The one place UrKey contacts a third-party site is the user-initiated
-"Fetch icon" button in the native login editor: a plain GET to the website the user entered (and its
-own icon URLs), no cookies, no credentials, no referrer, no third-party favicon service. That site
-learns the request's IP address and time, and nothing from the vault. Fetched images are decoded
+(padded) record size. While the user edits a login in a native app, the app fetches the icon of the website they typed,
+once (a Settings switch turns this off). It asks **Google's icon service** for the host name (owner decision 2026-12-29),
+and the site itself when Google has no icon. **Google therefore learns which websites the user has logins for**, with the
+IP address and the time; the asked site learns the IP address and the time. Neither gets a path, a title, a user name,
+cookies, credentials or a referrer, and private or local hosts are not named to Google. Fetched images are decoded
 locally, re-encoded as small metadata-free PNGs, size-capped, and redirects are limited to https and
 away from private addresses (basic SSRF guard).
 

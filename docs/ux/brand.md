@@ -48,14 +48,15 @@ UI tokens (all text pairs ≥ 4.5:1, checked by `apps/web/src/ui/tokens.test.ts`
 | `--surface-0` / `-1` / `-2` | `#F3F6FC` / `#FFFFFF` / `#FFFFFF` | `#070B22` / `#0C1332` / `#131B42` |
 | `--border` | `#D8DFEE` | `#25305C` |
 | `--text-1` / `-2` / `-3` | `#0A1130` / `#434E78` / `#5C6890` | `#EEF3FF` / `#AAB6D8` / `#8693BB` |
-| `--accent` / `-hover` / `-text` | `#1756E6` / `#1145C4` / `#FFFFFF` | `#2CC5FF` / `#62D6FF` / `#03122E` |
+| `--accent` / `-hover` / `-text` | `#0A6BC7` / `#08569F` / `#FFFFFF` | `#2CC5FF` / `#62D6FF` / `#03122E` |
 | `--ok` / `-bg` | `#12763F` / `#E3F4EA` | `#4FD08C` / `#0E2D1E` |
 | `--warn` / `-bg` | `#8A5700` / `#FDF1DA` | `#F2B94B` / `#33270C` |
 | `--danger` / `-bg` | `#C1252C` / `#FDECEC` | `#FF8E8A` / `#3A1518` |
-| `--info` / `-bg` | `#1756E6` / `#E7EEFE` | `#2CC5FF` / `#0E2347` |
-| `--type-login` / `-note` / `-ssh` / `-unknown` | `#1756E6` / `#9A5F00` / `#6A3CC8` / `#6B7795` | `#2CC5FF` / `#F2B94B` / `#B89BFF` / `#8D99BE` |
+| `--info` / `-bg` | `#0A6BC7` / `#E7EEFE` | `#2CC5FF` / `#0E2347` |
+| `--type-login` / `-note` / `-ssh` / `-unknown` | `#0A6BC7` / `#9A5F00` / `#6A3CC8` / `#6B7795` | `#2CC5FF` / `#F2B94B` / `#B89BFF` / `#8D99BE` |
 
-Light mode uses the azure end of the gradient as the accent (cyan fails contrast on white);
+Light mode uses the azure of the icon's ribbon, darkened until white text on it keeps 4.5:1 (cyan fails contrast on white; until 2026-12-29
+it was the stronger royal blue `#1756E6`);
 dark mode uses the cyan end on navy, matching the wordmark's "Key". The macOS app mirrors these
 values in `apps/apple/Urkey/Theme.swift`.
 
@@ -66,7 +67,7 @@ values in `apps/apple/Urkey/Theme.swift`.
 - The gradient appears in a few places only: the mark and the onboarding/lock header. Buttons
   and everything else stay flat (accent colour).
 - Web landing page (`screens.md` §3.1): navy hero and footer in both themes, the gradient as the hero's ribbons, two blue
-  bands (`#1756E6` to navy, so white text keeps 4.5:1). It may show several illustrations and animated diagrams (`apps/web/src/landing/scenes.tsx`).
+  bands (`#0A6BC7` to navy, so white text keeps 4.5:1). It may show several illustrations and animated diagrams (`apps/web/src/landing/scenes.tsx`).
   The illustrations are WebP from `scripts/brand/vector-art.mjs` (§5.2; they are in every install: keep them few).
 - Item-type tints, states and the writing style are unchanged (§3.3–3.6).
 - Native apps: the same palette, but the system draws the chrome (Liquid Glass, sidebars, sheets). The

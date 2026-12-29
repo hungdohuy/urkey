@@ -15,14 +15,15 @@ public enum IconFetchError: Error, Sendable, Equatable {
     case noWebsite, unreachable, noIconFound, tooLarge
 }
 
-/// Fetches a site's icon. The one thing in the app that contacts a website, and only when the user
-/// presses "Fetch icon" (ADR 0026). A protocol so models are tested with a fake.
+/// Fetches a site's icon, once, while the user edits a login (ADR 0026). A protocol so models are tested with a fake.
 public protocol IconFetching: Sendable {
     func fetchIcon(forWebsite website: String) async throws -> FetchedIcon
 }
 
-/// The real fetcher. Plain GETs to the site's own origin(s): an ephemeral session with no cookies,
-/// credentials, cache or referrer, a generic `User-Agent: UrKey`, an 8 s timeout, at most 3 redirects
+/// The real fetcher. It asks Google's icon service for the site's host name (owner decision 2026-12-29), and the site
+/// itself when Google has no icon or does not answer. A private or local host is never named to Google. Plain GETs: an
+/// ephemeral session with no cookies, credentials, cache or referrer, a generic `User-Agent: UrKey`, 5 s for each
+/// request and 10 s for everything (a bad network ends the fetch, it never holds up the editor), at most 3 redirects
 /// that must stay on https (http only for local test hosts) and must not reach a loopback, private or
 /// link-local address unless the site itself is one, and hard body caps (256 KB page, 512 KB image).
 /// SVG icons are skipped. Images go through `IconNormalizer`.
@@ -31,19 +32,23 @@ public struct IconFetcher: IconFetching {
     public static let imageCap = 512 * 1024
     public static let maxRedirects = 3
     static let maxCandidates = 8
+    static let requestTimeout: TimeInterval = 5
+    static let iconSize = 64
 
     private let session: URLSession
+    private let totalTimeout: Duration
 
     /// `configuration` is for tests (a stub `URLProtocol`); the app uses the default.
-    public init(configuration: URLSessionConfiguration? = nil) {
+    public init(configuration: URLSessionConfiguration? = nil, totalTimeout: Duration = .seconds(10)) {
+        self.totalTimeout = totalTimeout
         let c = configuration ?? .ephemeral
         c.urlCache = nil
         c.httpCookieStorage = nil
         c.httpShouldSetCookies = false
         c.urlCredentialStorage = nil
         c.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        c.timeoutIntervalForRequest = 8
-        c.timeoutIntervalForResource = 8
+        c.timeoutIntervalForRequest = Self.requestTimeout
+        c.timeoutIntervalForResource = Self.requestTimeout
         c.waitsForConnectivity = false
         c.httpAdditionalHeaders = ["User-Agent": "UrKey"]
         session = URLSession(configuration: c)
@@ -119,10 +124,46 @@ public struct IconFetcher: IconFetching {
         return s
     }
 
+    /// Google's address for the icon of `host`: the host name only, never the path, the port or anything else typed.
+    /// Nil for a host that is private, local, a single word or an IP address.
+    static func serviceURL(forHost host: String) -> URL? {
+        let h = host.lowercased()
+        guard h.contains("."), !h.contains(":"), !isPrivateHost(h), h.split(separator: ".").last?.contains(where: \.isLetter) == true
+        else { return nil }
+        var parts = URLComponents(string: "https://www.google.com/s2/favicons")
+        parts?.queryItems = [URLQueryItem(name: "domain", value: h), URLQueryItem(name: "sz", value: String(iconSize))]
+        return parts?.url
+    }
+
     // MARK: fetching
 
     public func fetchIcon(forWebsite website: String) async throws -> FetchedIcon {
-        guard let page = Self.websiteURL(from: website), let originalHost = page.host else { throw IconFetchError.noWebsite }
+        guard let page = Self.websiteURL(from: website), let host = page.host else { throw IconFetchError.noWebsite }
+        return try await withThrowingTaskGroup(of: FetchedIcon.self) { group in
+            group.addTask {
+                if let icon = await iconFromService(host: host, page: page) { return icon }
+                return try await iconFromSite(page, originalHost: host)
+            }
+            group.addTask { [totalTimeout] in
+                try await Task.sleep(for: totalTimeout)
+                throw IconFetchError.unreachable
+            }
+            defer { group.cancelAll() }
+            guard let icon = try await group.next() else { throw IconFetchError.unreachable }
+            return icon
+        }
+    }
+
+    /// Nil when Google has no icon (it answers 404), cannot be reached or is too slow.
+    private func iconFromService(host: String, page: URL) async -> FetchedIcon? {
+        guard let url = Self.serviceURL(forHost: host), let serviceHost = url.host,
+            let (data, _) = try? await get(url, cap: Self.imageCap, originalHost: serviceHost),
+            let png = IconNormalizer.normalize(data)
+        else { return nil }
+        return FetchedIcon(png: png, origin: Self.origin(of: page))
+    }
+
+    private func iconFromSite(_ page: URL, originalHost: String) async throws -> FetchedIcon {
         var sawResponse = false
         var sawTooLarge = false
         var sawOther = false

@@ -28,6 +28,7 @@ final class FakeData: VaultData, @unchecked Sendable {
         var secrets: [String: String] = [:]          // "<id>|<field name>" -> value
         var searchIds: [String] = []
         var conflicts: [ConflictSummary] = []
+        var vaults: [ItemVault] = []
         var saved: [(id: String?, item: EditableItem)] = []
         var deleted: [String] = []
         var resolved: [(String, ConflictChoice)] = []
@@ -43,6 +44,23 @@ final class FakeData: VaultData, @unchecked Sendable {
     }
     /// The non-concealed fields `item(_:)` returns for an id (for example `urls`).
     func setFields(_ id: String, _ fields: JSONValue) { lock.withLock { state.itemFields[id] = fields } }
+    var vaults: [ItemVault] {
+        get { lock.withLock { state.vaults } }
+        set { lock.withLock { state.vaults = newValue } }
+    }
+    func listVaults() async throws -> [ItemVault] { vaults.sorted { $0.name < $1.name } }
+    func saveVault(id: String?, name: String, now: Date) async throws -> String {
+        let id = id ?? "vault-\(vaults.count + 1)"
+        vaults = vaults.filter { $0.id != id } + [ItemVault(id: id, name: name)]
+        return id
+    }
+    func deleteVault(_ id: String) async throws {
+        vaults.removeAll { $0.id == id }
+        items = items.map { var item = $0; if item.vaultId == id { item.vaultId = nil }; return item }
+    }
+    func move(_ id: String, toVault vault: String?, now: Date) async throws {
+        items = items.map { var item = $0; if item.id == id { item.vaultId = vault }; return item }
+    }
     var searchIds: [String] {
         get { lock.withLock { state.searchIds } }
         set { lock.withLock { state.searchIds = newValue } }

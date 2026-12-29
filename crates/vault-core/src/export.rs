@@ -14,7 +14,7 @@
 //! attacker holding the file can drop whole records without detection (they could also delete
 //! the file). Anything else, such as changed, swapped or replayed records, fails authentication.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crypto_core::CryptoError;
 use crypto_core::ids::{AccountId, ItemId, KdfSalt, VmkId};
@@ -23,7 +23,7 @@ use crypto_core::secret::AccountSecretKey;
 use serde::{Deserialize, Serialize};
 
 use crate::account::{self, UnlockMaterial};
-use crate::b64::B64;
+use crate::b64::{self, B64};
 use crate::item::Item;
 use crate::record::{self, ItemRecord};
 use crate::{Result, VaultError};
@@ -129,9 +129,13 @@ pub fn parse(json: &[u8]) -> Result<ExportFile> {
 }
 
 /// Opens an export with the master password and Secret Key current when it was made. Returns
-/// the decrypted items. Any authentication failure (wrong password, wrong Secret Key, or a
+/// the decrypted items with the ids they had. Any authentication failure (wrong password, wrong Secret Key, or a
 /// changed envelope or record) is the same [`CryptoError::Decrypt`].
-pub fn open(file: &ExportFile, password: &str, secret_key: &AccountSecretKey) -> Result<Vec<Item>> {
+pub fn open(
+    file: &ExportFile,
+    password: &str,
+    secret_key: &AccountSecretKey,
+) -> Result<Vec<(String, Item)>> {
     let material = UnlockMaterial {
         account_id: AccountId::from_slice(&file.account_id.0)?,
         kdf_salt: KdfSalt::from_slice(&file.kdf_salt.0)?,
@@ -159,11 +163,44 @@ pub fn open(file: &ExportFile, password: &str, secret_key: &AccountSecretKey) ->
             .map_err(|_| VaultError::from(CryptoError::Decrypt))?
             .item
         {
-            Some(item) => items.push(item),
+            Some(item) => items.push((b64::encode(item_id.as_bytes()), item)),
             None => return Err(CryptoError::Decrypt.into()),
         }
     }
     Ok(items)
+}
+
+/// Adds exported items as new ones through `create`, which returns the new id, and returns how many items (not
+/// vaults) were added. Ids change, so vaults go first and the items in them get the new id of their vault
+/// (ADR 0031). A vault whose name is in `existing` (id and name) is not made again: its items join that one.
+pub fn restore<E>(
+    items: &[(String, Item)],
+    existing: &[(String, String)],
+    mut create: impl FnMut(&Item) -> std::result::Result<ItemId, E>,
+) -> std::result::Result<usize, E> {
+    let mut by_name: BTreeMap<String, String> = existing
+        .iter()
+        .map(|(id, name)| (name.to_lowercase(), id.clone()))
+        .collect();
+    let mut new_ids: BTreeMap<&str, String> = BTreeMap::new();
+    for (old_id, item) in items.iter().filter(|(_, i)| i.is_vault()) {
+        let name = item.title.to_lowercase();
+        let id = match by_name.get(&name) {
+            Some(id) => id.clone(),
+            None => b64::encode(create(item)?.as_bytes()),
+        };
+        by_name.insert(name, id.clone());
+        new_ids.insert(old_id, id);
+    }
+    let mut added = 0;
+    for (_, item) in items.iter().filter(|(_, i)| !i.is_vault()) {
+        let mut item = item.clone();
+        let vault = item.vault().and_then(|v| new_ids.get(v)).cloned();
+        item.set_vault(vault.as_deref());
+        create(&item)?;
+        added += 1;
+    }
+    Ok(added)
 }
 
 #[cfg(test)]
@@ -222,9 +259,45 @@ mod tests {
         let parsed = parse(&json).unwrap();
         let items = open(&parsed, PASSWORD, &a.secret_key).unwrap();
         assert_eq!(items.len(), 1);
-        assert_eq!(items[0].notes, "kept");
+        assert_eq!(items[0].1.notes, "kept");
+        assert_eq!(items[0].0, b64::encode(&file.items[0].item_id.0));
         // No plaintext in the file.
         assert!(!String::from_utf8(json).unwrap().contains("kept"));
+    }
+
+    #[test]
+    fn restored_items_stay_in_their_vault_under_its_new_id() {
+        let vault = |n: &str| Item::new(Content::Vault(Default::default()), n, "t", "d");
+        let note = |n: &str, v: Option<&str>| {
+            let mut i = Item::new(Content::Note(NoteFields::default()), n, "t", "d");
+            i.set_vault(v);
+            i
+        };
+        let items = vec![
+            ("i1".to_owned(), note("in work", Some("v1"))),
+            ("i2".to_owned(), note("in home", Some("v2"))),
+            ("i3".to_owned(), note("lost", Some("gone"))),
+            ("v1".to_owned(), vault("Work")),
+            ("v2".to_owned(), vault("Home")),
+        ];
+        let mut made = Vec::new();
+        let existing = [("old-home".to_owned(), "HOME".to_owned())];
+        let added = restore(&items, &existing, |i| {
+            let id = ItemId::generate()?;
+            made.push((b64::encode(id.as_bytes()), i.clone()));
+            Ok::<_, CryptoError>(id)
+        })
+        .unwrap();
+        assert_eq!(added, 3);
+        let titles: Vec<_> = made.iter().map(|(_, i)| i.title.as_str()).collect();
+        assert_eq!(titles, ["Work", "in work", "in home", "lost"]);
+        assert_eq!(made[1].1.vault(), Some(made[0].0.as_str()));
+        assert_eq!(
+            made[2].1.vault(),
+            Some("old-home"),
+            "joins the vault of that name"
+        );
+        assert_eq!(made[3].1.vault(), None);
     }
 
     #[test]

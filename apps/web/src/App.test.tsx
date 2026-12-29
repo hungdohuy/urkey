@@ -195,3 +195,41 @@ describe("confirmation dialogs", () => {
     await waitFor(() => expect(screen.queryByLabelText("Username")).toBeNull());
   });
 });
+
+describe("vaults", () => {
+  const login = (title: string) => ({ schema: 1, type: "login", title, tags: [], notes: "", fields: { username: "alice", password: "s3cret!" } });
+  const openMenu = (name: string | RegExp) => fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
+
+  it("a new vault is made, filled and deleted; its items stay", async () => {
+    const client = fakeClient({ phase: "unlocked", email: "a@example.test" });
+    client.items.set("item1", login("Mail"));
+    client.items.set("item2", login("Office"));
+    render(<App client={client} />);
+    await screen.findByRole("option", { name: /Office/ });
+    openMenu("Vault: All vaults");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New vault…" }));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Work" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
+    await screen.findByRole("button", { name: "Vault: Work" });
+    expect(screen.queryByRole("option", { name: /Office/ })).toBeNull();
+
+    await client.call("moveItem", { id: "item2", vaultId: "vault1" });
+    fireEvent.click(await screen.findByRole("option", { name: /Office/ }));
+    expect(screen.queryByRole("option", { name: /Mail/ })).toBeNull();
+    expect(await screen.findByText(/Vault: Work/)).toBeInTheDocument();
+
+    // A new item starts in the vault that is shown.
+    openMenu("New item");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Login" }));
+    expect(await screen.findByRole("combobox", { name: "Vault" })).toHaveDisplayValue("Work");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    openMenu("Vault: Work");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete vault" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete the vault “Work”?" });
+    expect(dialog).toHaveAccessibleDescription("Its item is kept and moved to Personal. You can't undo this.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete vault" }));
+    await screen.findByRole("button", { name: "Vault: All vaults" });
+    expect(await screen.findByRole("option", { name: /Office/ })).toBeInTheDocument();
+  });
+});

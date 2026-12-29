@@ -380,11 +380,14 @@ public final class LockModel {
     /// The dialog of a waiting SSH request uses this model: an unlock here also allows that request (ADR 0030).
     private let forSSH: Bool
 
+    private let isMenuBar: Bool
+
     public convenience init(app: AppModel) { self.init(app: app, forSSH: false) }
 
-    init(app: AppModel, forSSH: Bool) {
+    init(app: AppModel, forSSH: Bool = false, isMenuBar: Bool = false) {
         self.app = app
         self.forSSH = forSSH
+        self.isMenuBar = isMenuBar
         throttle = ThrottleCountdown(clock: app.clock) { [unowned app] in await app.unlockThrottleSeconds() }
     }
 
@@ -419,6 +422,7 @@ public final class LockModel {
     public var needsNewSecretKey: Bool { app.needsNewSecretKey }
 
     public func unlock() async {
+        if surface == nil { await asking?.value }   // a sensor that was just stopped ends first
         guard !isBusy, !throttle.isThrottled else { return }
         let secret = SecretBytes(utf8: password)
         password = ""
@@ -476,7 +480,7 @@ public final class LockModel {
         biometricNotice = nil
         defer { isBusy = false }
         do {
-            let outcome = try await app.unlockWithBiometrics(on: surface)
+            let outcome = try await app.unlockWithBiometrics(on: surface, forSSH: forSSH)
             switch outcome {
             case .unlocked, .cancelled: break
             case .passwordNeeded, .biometryChanged, .lockedOut, .unavailable:
@@ -487,6 +491,91 @@ public final class LockModel {
             error = failure
         } catch {
             self.error = .invalid("unexpected")
+        }
+    }
+
+    // MARK: Touch ID inside our own window (Mac, biometric-unlock.md §5)
+
+    // While the lock screen or the menu bar panel is in front, the sensor waits: no click, no system window. That is
+    // also so right after "Lock": Touch ID needs a deliberate touch, unlike Face ID, which would see the same face.
+
+    /// Show the fingerprint in place of the password field.
+    public private(set) var asksForTouchID = false
+    /// False until the first check: neither of the two is shown before that.
+    public private(set) var isPrepared = false
+    /// The question ended by itself (finger not recognised, cancelled by the system): offer to ask again.
+    public private(set) var needsRetry = false
+    /// Where the finger is asked for, while the sensor waits.
+    public private(set) var surface: BiometricSurface?
+    private var asking: Task<Void, Never>?
+    private var isInFront = false
+
+    /// Which of the two to show. The menu bar panel has no password field, so it always starts with the finger.
+    public func prepare() async {
+        await throttle.refresh()
+        await refreshBiometrics()
+        asksForTouchID = biometricOption != nil && reason != .keysChanged && (isMenuBar || !app.unlocksWithPassword)
+        isPrepared = true
+    }
+
+    /// Our window became the key window. A finger meant for another app must not unlock UrKey, so never otherwise.
+    public func cameToFront() async {
+        isInFront = true
+        await prepare()
+        listen()
+    }
+
+    /// The window is no longer in front, or another of our windows asks now.
+    public func stopListening() {
+        isInFront = false
+        stopSensor()
+    }
+
+    /// The fingerprint button beside the password field, or "Unlock with Touch ID" in the menu bar panel.
+    public func askForTouchID() {
+        guard biometricOption != nil else { return }
+        app.unlocksWithPassword = false
+        asksForTouchID = true
+        needsRetry = false
+        isInFront = true
+        listen()
+    }
+
+    /// "Use master password".
+    public func usePassword() {
+        app.unlocksWithPassword = true
+        asksForTouchID = false
+        stopSensor()
+    }
+
+    /// The lock screen is gone.
+    public func disappeared() {
+        stopListening()
+        throttle.stop()
+        isPrepared = false
+        needsRetry = false
+    }
+
+    private func stopSensor() {
+        surface?.cancel()
+        surface = nil
+    }
+
+    private func listen() {
+        guard isInFront, asksForTouchID, surface == nil, app.sshUnlock.current == nil, case .locked = app.phase else { return }
+        app.startsListening(self)
+        needsRetry = false
+        let surface = BiometricSurface(small: !isMenuBar)
+        self.surface = surface
+        asking = Task { [before = asking] in
+            await before?.value
+            guard !surface.isCancelled else { return }
+            await unlockWithBiometrics(on: surface)
+            // Stopped by us: the next `cameToFront` asks again.
+            guard self.surface === surface else { return }
+            self.surface = nil
+            needsRetry = biometricOption != nil
+            if !needsRetry { asksForTouchID = false }   // locked out or no longer allowed: the password
         }
     }
 

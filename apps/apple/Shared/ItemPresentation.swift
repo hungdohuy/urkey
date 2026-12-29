@@ -52,17 +52,46 @@ enum IconCache {
         return c
     }()
 
-    final class CGImageBox { let image: CGImage?; init(_ image: CGImage?) { self.image = image } }
+    final class CGImageBox {
+        let image: CGImage?
+        /// The picture reaches into its corners (a square, not a logo on nothing).
+        let fillsCorners: Bool
+        init(_ image: CGImage?) {
+            self.image = image
+            fillsCorners = image.map(IconCache.fillsCorners) ?? false
+        }
+    }
 
-    static func image(_ base64: String) -> CGImage? {
+    static func image(_ base64: String) -> CGImage? { box(base64).image }
+    static func fillsCorners(_ base64: String) -> Bool { box(base64).fillsCorners }
+
+    /// Whether three or more corners are painted, looked at a little inside so that slightly rounded squares count.
+    nonisolated private static func fillsCorners(_ image: CGImage) -> Bool {
+        let n = 16
+        var pixels = [UInt8](repeating: 0, count: n * n * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(
+                data: bytes.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard drawn else { return false }
+        let near = 1, far = n - 2
+        return [(near, near), (far, near), (near, far), (far, far)].filter { pixels[($0.1 * n + $0.0) * 4 + 3] > 200 }.count >= 3
+    }
+
+    private static func box(_ base64: String) -> CGImageBox {
         let key = base64 as NSString
-        if let hit = cache.object(forKey: key) { return hit.image }
+        if let hit = cache.object(forKey: key) { return hit }
         var image: CGImage?
         if let data = Data(base64Encoded: base64), let source = CGImageSourceCreateWithData(data as CFData, nil) {
             image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         }
-        cache.setObject(CGImageBox(image), forKey: key)
-        return image
+        let box = CGImageBox(image)
+        cache.setObject(box, forKey: key)
+        return box
     }
 }
 
@@ -101,9 +130,12 @@ struct TypeTile: View {
 
     @ViewBuilder private var tile: some View {
         if let icon {
+            // A square picture fills the tile, so the tile's round corners cut it; a logo keeps a margin.
+            let margin = iconPNG.map(IconCache.fillsCorners) == true ? 0 : size * 0.08
             Image(decorative: icon, scale: 1)
                 .resizable().interpolation(.high).scaledToFit()
-                .padding(size * 0.08)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.28 - margin, style: .continuous))
+                .padding(margin)
                 .frame(width: size, height: size)
                 .background(Theme.iconBackdrop)
                 .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.iconStroke, lineWidth: 0.5))
