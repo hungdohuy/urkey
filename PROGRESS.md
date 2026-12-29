@@ -234,6 +234,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-29** (k) — 0.1.5 is GitHub's latest release instead of a pre-release, so the repository's front page shows it; `scripts/release.sh` publishes the next versions the same way (owner decision). The title and notes still say alpha, test data only.
 - **2026-12-29** — Version 0.1.5, `UrKey-0.1.5.dmg` (SHA-256 `59068933…`) and `urk-0.1.5-macos.tar.gz`, both built from `59bbf08` (tag `v0.1.5`) by `scripts/release.sh`.
 - **2026-12-29** (j) — SSH agent of the Touch ID build fixed: it could not start ("The SSH agent could not start.") since that build keeps its socket in the App Group container. macOS refuses a sandboxed app any chmod of that folder, also one that changes nothing, and `ssh_agent::server::bind` always did one. It now does so only when others have access. Found by a small sandboxed test program with its own group; an ordinary program reaches a socket there. The agent of a build without a team was not affected.
 - **2026-12-29** (i) — Branches: work on `dev`, pull request to `main`, version and tag on `main` by `scripts/release.sh`, which refuses commits that did not come through a pull request, makes its unpublished commits again when `main` moved, and brings `dev` along. The search for private values is now `scripts/release/private.sh`, run before `dev` is pushed, and also looks at commits that a later one undid.

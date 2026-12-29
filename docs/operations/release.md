@@ -1,6 +1,8 @@
 # Mac downloads (GitHub release)
 
 The DMG on the [releases page](https://github.com/hungdohuy/urkey/releases) is an alpha for **test data only** (M2).
+The newest version is GitHub's "latest" release, not a pre-release (owner decision 2026-12-29): the front page of the repository shows only that one.
+Its title and notes say that it is an alpha.
 
 ## What the DMG is
 - Built by `scripts/apple.sh dmg` from a clean copy of the committed code, never from the working folder. `Local.xcconfig` (team id)
