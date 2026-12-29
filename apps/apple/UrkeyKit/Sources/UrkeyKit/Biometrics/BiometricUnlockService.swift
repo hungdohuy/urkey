@@ -91,13 +91,13 @@ struct BiometricUnlockService: Sendable {
     /// Reads `BUK` (this shows the system prompt) and opens the wrap into a vault-only session.
     /// `epoch` is the core's lock epoch taken before the prompt: a lock that ran meanwhile stops the
     /// unlock (`locked`) and leaves the core locked.
-    func unlock(into target: CoreActor, epoch: UInt64) async throws -> BiometricUnlockOutcome {
+    func unlock(into target: CoreActor, epoch: UInt64, on surface: BiometricSurface? = nil) async throws -> BiometricUnlockOutcome {
         switch availability() {
         case .available: break
         case .lockedOut: return .lockedOut
         case .notEnrolled, .noPasscode, .unavailable: return .unavailable
         }
-        let attempt = try await storage.begin(accountId: accountId, reason: Self.promptReason)
+        let attempt = try await storage.begin(accountId: accountId, reason: Self.promptReason, on: surface)
         guard await target.lockEpoch == epoch else { throw UrkeyError.locked }
         switch attempt {
         case .off, .passwordNeeded: return .passwordNeeded

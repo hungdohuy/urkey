@@ -74,6 +74,16 @@ extension VaultSession {
         return try await biometricService.unlock(into: core, epoch: epoch)
     }
 
+    /// The same, asked on `surface`. `unlocked` means that this very question was answered with a finger:
+    /// a vault that was opened another way meanwhile is reported as `cancelled` (ADR 0030).
+    public func unlockWithBiometrics(on surface: BiometricSurface) async throws -> BiometricUnlockOutcome {
+        guard biometricPreconditions else { return .passwordNeeded }
+        if await core.isUnlocked { return .cancelled }
+        let epoch = await core.lockEpoch
+        defer { refreshBiometricFields() }
+        return try await biometricService.unlock(into: core, epoch: epoch, on: surface)
+    }
+
     // MARK: password session
 
     /// Confirms the master password and upgrades a vault-only session to a full one, so a step-up

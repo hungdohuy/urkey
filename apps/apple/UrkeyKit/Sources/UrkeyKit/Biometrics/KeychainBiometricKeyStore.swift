@@ -52,8 +52,15 @@ public final class KeychainBiometricKeyStore: BiometricKeyStore, @unchecked Send
     /// Runs `SecItemCopyMatching` off the caller's executor: with a biometric item it blocks until
     /// the user answers the system prompt.
     public func read(accountId: String, reason: String) async throws -> SecretBytes {
+        try await read(accountId: accountId, reason: reason, context: LAContext())
+    }
+
+    public func read(accountId: String, reason: String, on surface: BiometricSurface) async throws -> SecretBytes {
+        try await read(accountId: accountId, reason: reason, context: surface.context)
+    }
+
+    private func read(accountId: String, reason: String, context: LAContext) async throws -> SecretBytes {
         var query = base(accountId)
-        let context = LAContext()
         context.localizedReason = reason
         context.localizedFallbackTitle = "Use Password"
         // Ask the system for the biometric first and hand the same, now authenticated, context to the

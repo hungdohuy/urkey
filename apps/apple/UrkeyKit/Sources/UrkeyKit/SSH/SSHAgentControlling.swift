@@ -23,6 +23,10 @@ public protocol SSHAgentControlling: Sendable {
     /// Loads the unlocked vault's agent keys and starts listening; returns the key count.
     func start() async throws -> Int
     func reloadKeys() async throws -> Int
+    /// Listens without any key, while the vault is locked: a request then goes to the setup's `unlocker`.
+    func listen() throws
+    /// The vault was locked: forgets keys and grants, denies pending prompts and keeps listening.
+    func suspend() async
     /// Stops listening and forgets keys and grants.
     func stop() async
     func keys() -> [SSHKeyInfo]
@@ -39,6 +43,8 @@ public struct SSHAgentSetup: Sendable {
     public var namer: (any ProcessNamer)?
     /// Without it no application can be pre-approved: every use follows the per-key choices.
     public var applications: (any ApplicationIdentifying)?
+    /// Asked when a program wants keys while the vault is locked; the app model sets it.
+    public var unlocker: (any SSHUnlocker)?
     public var socket: URL
 
     public init(

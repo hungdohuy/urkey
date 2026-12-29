@@ -20,16 +20,16 @@ private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSH
     return (h, agent)
 }
 
-@Test @MainActor func unlockingStartsTheAgentOnceAndLockingStopsIt() async {
+@Test @MainActor func unlockingStartsTheAgentAndLockingLeavesItListeningWithoutKeys() async {
     let (h, agent) = await unlockedHarness()
     let fake = try! #require(agent)
     #expect(h.app.sshAgent != nil && fake.starts == 1 && fake.isRunning)
     h.app.lock()
     await h.app.waitForLock()
-    #expect(h.app.sshAgent == nil && fake.stops == 1 && !fake.isRunning, "the socket is gone while locked")
+    #expect(h.app.sshAgent == nil && fake.suspends == 1 && fake.stops == 0 && fake.isRunning)
 }
 
-@Test @MainActor func aSecondUnlockStartsAFreshAgent() async {
+@Test @MainActor func aSecondUnlockLoadsTheKeysAgain() async {
     let (h, agent) = await unlockedHarness()
     let fake = try! #require(agent)
     h.app.lock()
@@ -39,7 +39,21 @@ private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSH
     lock.password = "test-only password"
     await lock.unlock()
     await untilSynced(h)
-    #expect(fake.starts == 2 && h.app.sshAgent != nil)
+    #expect(fake.starts == 2 && h.app.sshAgent != nil && h.session.agentSetups.count == 1, "one agent per account")
+}
+
+@Test @MainActor func theAgentListensFromTheLaunchOnAndStopsWithTheAccount() async throws {
+    let h = Harness(saved: true)
+    let fake = FakeSSHAgent()
+    h.session.agent = fake
+    h.app.sshAgentSetup = .forTests()
+    await h.app.launch()
+    #expect(fake.listens == 1 && fake.starts == 0 && fake.isRunning && h.app.sshAgent == nil)
+    #expect(h.session.agentSetups.first?.unlocker != nil)
+    // "Forgot your password?" on the lock screen: the account leaves this Mac, and its agent with it.
+    try await h.app.removeLocalAccount()
+    await h.app.waitForLock()
+    #expect(fake.stops == 1 && !fake.isRunning)
 }
 
 @Test @MainActor func withoutSetupOrAgentNothingStarts() async {

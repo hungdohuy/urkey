@@ -37,6 +37,30 @@ pub struct SignRequest {
     pub peer: PeerInfo,
     /// The destination, when the client sent a session bind.
     pub bind: Option<SessionBind>,
+    /// How the user unlocked the vault for this very connection just before, if they did
+    /// (ADR 0030). Given to one signature only.
+    pub unlock: Unlock,
+}
+
+/// A client wants to use the agent's keys: it lists them, or asks for one that is not loaded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeysRequest {
+    /// The requesting process.
+    pub peer: PeerInfo,
+    /// The destination, when the client sent a session bind. Never a forwarded one.
+    pub bind: Option<SessionBind>,
+}
+
+/// How the user unlocked the vault in answer to a [`KeysRequest`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Unlock {
+    /// Not at all: it was open already, or the user did not unlock it for this request.
+    #[default]
+    None,
+    /// With the master password.
+    Password,
+    /// With biometrics (Touch ID).
+    Biometric,
 }
 
 /// The user's answer.
@@ -53,6 +77,13 @@ pub enum Decision {
 pub trait Confirm: Send + Sync {
     /// Asks about one signature.
     fn confirm(&self, request: &SignRequest) -> Decision;
+
+    /// A client wants keys. A host whose vault is locked may ask the user to unlock it here, and
+    /// loads the keys before it returns (ADR 0030). Not called for forwarded connections. The
+    /// default does nothing (the CLI agent).
+    fn keys_needed(&self, _request: &KeysRequest) -> Unlock {
+        Unlock::None
+    }
 }
 
 /// Always allows (the CLI agent, V1 behaviour).

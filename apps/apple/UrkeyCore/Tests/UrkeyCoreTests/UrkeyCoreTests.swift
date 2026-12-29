@@ -247,6 +247,7 @@ private final class RecordingConfirmer: SshConfirmer, @unchecked Sendable {
     func confirm(request: SshRequestInfo) -> Bool {
         lock.withLock { seen.append(request); return allowed }
     }
+    func keysNeeded(request: SshKeysRequest) -> SshUnlock { .none }
 }
 
 /// One agent request over the Unix socket (4-byte length frame), as `ssh` would send it.

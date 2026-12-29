@@ -3,7 +3,7 @@ import Testing
 import UrkeyCore
 @testable import UrkeyKit
 
-// The per-use SSH confirmation policy (R-SSH-5, R-SSH-7; ADR 0023). Fakes only, no UI, no crypto.
+// The per-use SSH confirmation policy (R-SSH-5, R-SSH-7; ADR 0023, ADR 0030). Fakes only, no UI, no crypto.
 
 /// Answers from a script and records every request. `hang` waits until its task is cancelled.
 private final class ScriptedPrompter: SSHPrompter, @unchecked Sendable {
@@ -11,30 +11,20 @@ private final class ScriptedPrompter: SSHPrompter, @unchecked Sendable {
     private var answers: [SSHAnswer]
     private var requests: [SSHRequest] = []
     private let hang: Bool
-    init(_ answers: [SSHAnswer] = [], hang: Bool = false) {
+    private let touchIDPassed: Bool
+    init(_ answers: [SSHAnswer] = [], hang: Bool = false, touchIDPassed: Bool = false) {
         self.answers = answers
+        self.touchIDPassed = touchIDPassed
         self.hang = hang
     }
     var asked: [SSHRequest] { lock.withLock { requests } }
-    func ask(_ request: SSHRequest) async -> SSHAnswer {
+    func ask(_ request: SSHRequest) async -> SSHReply {
         lock.withLock { requests.append(request) }
         if hang {
             while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
             return .deny
         }
-        return lock.withLock { answers.isEmpty ? .deny : answers.removeFirst() }
-    }
-}
-
-private final class FakePresence: PresenceCheck, @unchecked Sendable {
-    private let lock = NSLock()
-    private var calls = 0
-    let result: Bool
-    init(_ result: Bool = true) { self.result = result }
-    var count: Int { lock.withLock { calls } }
-    func verify(reason: String) async -> Bool {
-        lock.withLock { calls += 1 }
-        return result
+        return lock.withLock { SSHReply(answers.isEmpty ? .deny : answers.removeFirst(), touchIDPassed: touchIDPassed) }
     }
 }
 
@@ -45,17 +35,15 @@ private func request(_ fingerprint: String = "SHA256:aaa", program: String? = "/
 private struct Rig {
     let policy: SSHConfirmPolicy
     let prompter: ScriptedPrompter
-    let presence: FakePresence
     let settings: InMemorySSHSettingsStore
     let clock: ManualClock
-    init(_ answers: [SSHAnswer] = [], hang: Bool = false, presence: Bool = true) {
-        prompter = ScriptedPrompter(answers, hang: hang)
-        self.presence = FakePresence(presence)
+    init(_ answers: [SSHAnswer] = [], hang: Bool = false, touchID: Bool = false) {
+        prompter = ScriptedPrompter(answers, hang: hang, touchIDPassed: touchID)
         settings = InMemorySSHSettingsStore()
         clock = ManualClock()
         let manual = clock
         policy = SSHConfirmPolicy(
-            settings: settings, prompter: prompter, presence: self.presence, clock: manual,
+            settings: settings, prompter: prompter, clock: manual,
             elapsed: { manual.now.offset })
     }
 }
@@ -160,27 +148,65 @@ private final class Done: @unchecked Sendable {
     #expect(await pending.value == false)
 }
 
-@Test func touchIDIsAskedAfterAnAllowWhenTheKeyRequiresIt() async throws {
-    let denied = Rig([.allow], presence: false)
-    try denied.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:aaa")
-    #expect(await denied.policy.decide(request()) == false)
-    #expect(denied.presence.count == 1)
+private func requireTouchID(_ rig: Rig) throws {
+    try rig.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:aaa")
+}
 
-    let passed = Rig([.allowForFiveMinutes, .deny], presence: true)
-    try passed.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:aaa")
+@Test func aKeyThatRequiresTouchIDNeedsTheFingerInTheSamePrompt() async throws {
+    let without = Rig([.allow, .allowForFiveMinutes], touchID: false)
+    try requireTouchID(without)
+    #expect(await without.policy.decide(request()) == false, "an allow without the finger is a deny")
+    #expect(await without.policy.decide(request()) == false)
+    #expect(await without.policy.grantCount == 0)
+    #expect(without.prompter.asked.allSatisfy { $0.requiresTouchID })
+
+    let passed = Rig([.allowForFiveMinutes, .deny], touchID: true)
+    try requireTouchID(passed)
     #expect(await passed.policy.decide(request()))
-    #expect(passed.presence.count == 1)
     #expect(await passed.policy.decide(request()), "a live grant skips the prompt and Touch ID")
-    #expect(passed.presence.count == 1)
+    #expect(passed.prompter.asked.count == 1, "one prompt asks everything")
 
-    let refused = Rig([.deny], presence: true)
-    try refused.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:aaa")
+    let refused = Rig([.deny], touchID: true)
+    try requireTouchID(refused)
     #expect(await refused.policy.decide(request()) == false)
-    #expect(refused.presence.count == 0, "no Touch ID after a deny")
 
-    let notRequired = Rig([.allow], presence: false)
+    let notRequired = Rig([.allow])
     #expect(await notRequired.policy.decide(request()))
-    #expect(notRequired.presence.count == 0)
+    #expect(notRequired.prompter.asked.first?.requiresTouchID == false)
+}
+
+// MARK: a vault that was unlocked for the request (ADR 0030)
+
+private func unlocked(_ proof: SSHUnlockProof, forwarded: Bool? = false) -> SSHRequest {
+    var request = request()
+    request.unlock = proof
+    request.forwarded = forwarded
+    return request
+}
+
+@Test func unlockingForTheRequestIsItsAllow() async {
+    let rig = Rig([.deny, .deny])
+    #expect(await rig.policy.decide(unlocked(.password)))
+    #expect(await rig.policy.decide(unlocked(.touchID)))
+    #expect(rig.prompter.asked.isEmpty, "not asked a second time")
+    #expect(await rig.policy.grantCount == 0, "and only this once")
+    #expect(await rig.policy.decide(unlocked(.none)) == false)
+    #expect(rig.prompter.asked.count == 1)
+}
+
+@Test func aPasswordDoesNotReplaceTheFingerOfAKeyThatRequiresIt() async throws {
+    let rig = Rig([.allow], touchID: true)
+    try requireTouchID(rig)
+    #expect(await rig.policy.decide(unlocked(.touchID)), "the finger that unlocked is the finger the key wants")
+    #expect(rig.prompter.asked.isEmpty)
+    #expect(await rig.policy.decide(unlocked(.password)))
+    #expect(rig.prompter.asked.map(\.requiresTouchID) == [true], "after the password the finger is still asked")
+}
+
+@Test func anUnlockNeverCountsForAForwardedRequest() async {
+    let rig = Rig([.deny])
+    #expect(await rig.policy.decide(unlocked(.touchID, forwarded: true)) == false)
+    #expect(rig.prompter.asked.count == 1)
 }
 
 // MARK: pre-approved applications (R-SSH-8, ADR 0028)
@@ -242,10 +268,10 @@ private func appRequest(
 }
 
 @Test func aKeyThatRequiresTouchIDIsNeverPreApproved() async throws {
-    let rig = Rig([.alwaysAllowApplication, .deny])
-    try rig.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:aaa")
+    let rig = Rig([.alwaysAllowApplication, .deny], touchID: true)
+    try requireTouchID(rig)
     #expect(await rig.policy.decide(appRequest()))
-    #expect(rig.presence.count == 1 && rig.settings.approvedApplications().isEmpty)
+    #expect(rig.settings.approvedApplications().isEmpty)
     try rig.settings.updateApprovedApplications { $0 = [SSHApprovedApplication(application: terminal, keys: nil)] }
     #expect(await rig.policy.decide(appRequest()) == false, "still asks")
     #expect(rig.prompter.asked.allSatisfy { !$0.offersApproval })
@@ -396,7 +422,7 @@ private struct FixedNamer: ProcessNamer {
 @Test func theBlockingCallbackBridgesToThePolicyOnAnotherThread() async throws {
     let rig = Rig([.allow, .deny])
     let bridge = ConfirmBridge(policy: rig.policy, namer: FixedNamer())
-    let info = SshRequestInfo(title: "deploy", fingerprint: "SHA256:aaa", pid: 100, forwarded: true, destinationFingerprint: "SHA256:host")
+    let info = SshRequestInfo(title: "deploy", fingerprint: "SHA256:aaa", pid: 100, forwarded: true, destinationFingerprint: "SHA256:host", unlock: .none)
     // Called from a plain thread, like the Rust connection thread.
     let results = await withCheckedContinuation { (c: CheckedContinuation<[Bool], Never>) in
         Thread.detachNewThread { c.resume(returning: [bridge.confirm(request: info), bridge.confirm(request: info)]) }
@@ -404,6 +430,61 @@ private struct FixedNamer: ProcessNamer {
     #expect(results == [true, false])
     let asked = try #require(rig.prompter.asked.first)
     #expect(asked.program == "/usr/bin/ssh" && asked.forwarded == true && asked.destinationFingerprint == "SHA256:host")
+}
+
+private final class ScriptedUnlocker: SSHUnlocker, @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests: [SSHUnlockRequest] = []
+    let proof: SSHUnlockProof
+    init(_ proof: SSHUnlockProof) { self.proof = proof }
+    var asked: [SSHUnlockRequest] { lock.withLock { requests } }
+    func unlock(for request: SSHUnlockRequest) async -> SSHUnlockProof {
+        lock.withLock { requests.append(request) }
+        return proof
+    }
+}
+
+/// Runs `work` on a plain thread, like the Rust connection thread.
+private func onAThread<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    await withCheckedContinuation { c in Thread.detachNewThread { c.resume(returning: work()) } }
+}
+
+@Test func aRequestForKeysGoesToTheUnlockerOnlyWhileTheVaultIsClosed() async {
+    let rig = Rig([])
+    let unlocker = ScriptedUnlocker(.touchID)
+    let info = SshKeysRequest(pid: 100, destinationFingerprint: "SHA256:host")
+    let closed = ConfirmBridge(policy: rig.policy, namer: FixedNamer(), unlocker: unlocker)
+    #expect(await onAThread { closed.keysNeeded(request: info) } == .biometric)
+    #expect(unlocker.asked == [SSHUnlockRequest(pid: 100, program: "/usr/bin/ssh", destinationFingerprint: "SHA256:host")])
+
+    let open = ConfirmBridge(policy: rig.policy, namer: FixedNamer(), unlocker: unlocker, hasVault: { true })
+    #expect(await onAThread { open.keysNeeded(request: info) } == .none)
+    let nobody = ConfirmBridge(policy: rig.policy, namer: FixedNamer())
+    #expect(await onAThread { nobody.keysNeeded(request: info) } == .none)
+    #expect(unlocker.asked.count == 1)
+}
+
+@Test func theUnlockReachesThePolicy() async {
+    let rig = Rig([])
+    let bridge = ConfirmBridge(policy: rig.policy, namer: nil)
+    let info = SshRequestInfo(
+        title: "deploy", fingerprint: "SHA256:aaa", pid: nil, forwarded: false, destinationFingerprint: nil, unlock: .password)
+    #expect(await onAThread { bridge.confirm(request: info) })
+    #expect(rig.prompter.asked.isEmpty)
+}
+
+@Test func theHostListensWithoutKeysWhileTheVaultIsLocked() async throws {
+    let core = CoreActor(deviceId: "AAAAAAAAAAAAAAAAAAAAAA", store: InMemoryVaultStore())
+    let socket = URL(fileURLWithPath: "/tmp/urkey-locked-\(getpid())/agent.sock")
+    defer { try? FileManager.default.removeItem(at: socket.deletingLastPathComponent()) }
+    let host = SSHAgentHost(core: core, policy: Rig([]).policy, socket: socket)
+    try host.listen()
+    try host.listen()
+    #expect(host.isRunning && host.keyCount == 0 && FileManager.default.fileExists(atPath: socket.path))
+    await host.suspend()
+    #expect(host.isRunning, "a lock keeps the socket")
+    await host.stop()
+    #expect(!host.isRunning && !FileManager.default.fileExists(atPath: socket.path))
 }
 
 @Test func theHostRefusesToStartWhileTheVaultIsLocked() async throws {

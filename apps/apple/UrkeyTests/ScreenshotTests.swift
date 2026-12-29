@@ -31,7 +31,13 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
     func lock() async {}
     var hasPasswordSession: Bool { get async { false } }
     func unlockWithBiometrics() async throws -> BiometricUnlockOutcome { .passwordNeeded }
-    func biometricOption() async -> BiometricKind? { nil }
+    /// Offers Touch ID; the sensor then waits until the dialog closes.
+    var hasWaitingSensor = false
+    func biometricOption() async -> BiometricKind? { hasWaitingSensor ? .touchID : nil }
+    func unlockWithBiometrics(on surface: BiometricSurface) async throws -> BiometricUnlockOutcome {
+        while !surface.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
+        return .cancelled
+    }
     func biometricStatus() async -> BiometricStatus { BiometricStatus(availability: .unavailable, isOn: false) }
     func enableBiometricUnlock(password: SecretBytes) async throws {}
     func disableBiometricUnlock() async throws {}
@@ -73,6 +79,8 @@ private struct StubAgent: SSHAgentControlling {
         [SSHKeyInfo(title: "Build server", fingerprint: "SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4", settings: .default)]
     }
     func update(_ settings: SSHKeySettings, forFingerprint fingerprint: String) throws {}
+    func listen() throws {}
+    func suspend() async {}
     func approvedApplications() -> [SSHApprovedApplication] {
         [SSHApprovedApplication(application: stubTerminal, keys: nil)]
     }
@@ -82,9 +90,25 @@ private struct StubAgent: SSHAgentControlling {
 private let stubTerminal = SSHApplication(
     name: "Terminal", path: "/System/Applications/Utilities/Terminal.app", identity: .apple("com.apple.Terminal"))
 
-private struct StubPrompt: SSHPrompter, PresenceCheck {
-    func ask(_ request: SSHRequest) async -> SSHAnswer { .deny }
-    func verify(reason: String) async -> Bool { false }
+private struct StubPrompt: SSHPrompter {
+    func ask(_ request: SSHRequest) async -> SSHReply { .deny }
+}
+
+/// The sensor just waits: no real Touch ID question in a test.
+private struct WaitingSensor: PresenceCheck {
+    func verify(reason: String, on surface: BiometricSurface) async -> PresenceResult {
+        try? await Task.sleep(for: .seconds(600))
+        return .notPassed
+    }
+}
+
+/// Keeps the model of the unlock dialog, which the test draws itself.
+@MainActor
+private final class HeldUnlock: SSHUnlockPresenting {
+    var model: SSHUnlockModel?
+    let canPresent = true
+    func present(_ model: SSHUnlockModel) { self.model = model }
+    func dismiss() { model = nil }
 }
 
 /// Draws the view with AppKit's own view hierarchy (an offscreen window), so text fields, secure
@@ -233,9 +257,10 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         clipboard: ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: NSPasteboard(name: .init("dev.urkey.shots.\(UUID().uuidString)"))), clock: ContinuousClock()))
     let sshSettings = InMemorySSHSettingsStore()
     vaultApp.sshAgentSetup = SSHAgentSetup(
-        policy: SSHConfirmPolicy(settings: sshSettings, prompter: StubPrompt(), presence: StubPrompt(), clock: ContinuousClock()),
+        policy: SSHConfirmPolicy(settings: sshSettings, prompter: StubPrompt(), clock: ContinuousClock()),
         settings: sshSettings, namer: nil, applications: MacApplicationIdentifier(), socket: URL(fileURLWithPath: "/tmp/unused.sock"))
-    await vaultApp.completeSignIn(session: StubSession())
+    let vaultSession = StubSession()
+    await vaultApp.completeSignIn(session: vaultSession)
     let sshModel = SSHAgentSettingsModel(app: vaultApp)
     var sshRequest = SSHRequest(
         title: "Build server", fingerprint: "SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4", pid: 4242, program: "/usr/bin/ssh",
@@ -244,6 +269,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     var forwardedRequest = sshRequest
     forwardedRequest.forwarded = true
     forwardedRequest.offersApproval = false
+    var touchRequest = sshRequest
+    touchRequest.offersApproval = false
+    touchRequest.requiresTouchID = true
+    func promptView(_ request: SSHRequest) -> SSHPromptView {
+        SSHPromptView(model: SSHPromptModel(request: request, presence: WaitingSensor()) { _ in })
+    }
     let toast = ToastCenter()
     toast.show("Password copied · Clears in 30 s", for: .seconds(600))
     let big = NSSize(width: 1000, height: 640)
@@ -297,14 +328,31 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(ActivityTab().environment(vaultApp), named: "19-settings-activity", appearance: appearance, size: small, into: directory)
         try render(AboutTab().environment(vaultApp), named: "20-settings-about", appearance: appearance, size: small, into: directory)
         try render(SSHTab(model: sshModel).environment(vaultApp), named: "34-settings-ssh", appearance: appearance, size: NSSize(width: 560, height: 860), into: directory)
-        try render(SSHPromptView(request: sshRequest) { _ in }, named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 420, height: 360), into: directory)
-        try render(SSHPromptView(request: forwardedRequest) { _ in }, named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 420, height: 380), into: directory)
+        try render(promptView(sshRequest), named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 420, height: 360), into: directory)
+        try render(promptView(forwardedRequest), named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 420, height: 380), into: directory)
+        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 420, height: 410), into: directory)
     }
     // The same popover locked: no search, no rows.
     vaultApp.lock()
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "22-menubar-locked", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
     }
+    // A program wants an SSH key while the vault is locked (ADR 0030): Touch ID or the password, in one dialog.
+    vaultSession.hasWaitingSensor = true
+    let held = HeldUnlock()
+    vaultApp.sshUnlock.presenter = held
+    let waiting = Task {
+        await vaultApp.sshUnlock.unlock(for: SSHUnlockRequest(
+            pid: 4242, program: "/usr/bin/ssh", application: stubTerminal, destinationFingerprint: sshRequest.destinationFingerprint))
+    }
+    while held.model == nil { try await Task.sleep(for: .milliseconds(5)) }
+    let unlockModel = try #require(held.model)
+    await unlockModel.appeared()
+    for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        try render(SSHUnlockView(model: unlockModel), named: "36b-ssh-unlock", appearance: appearance, size: NSSize(width: 420, height: 440), into: directory)
+    }
+    unlockModel.cancel()
+    _ = await waiting.value
     // Empty states: a new vault, and a search with no match (the illustrations, brand.md §5).
     let emptyApp = AppModel(
         accounts: LiveAccounts(environment: environment),
@@ -376,6 +424,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 18 + 26 + 6 + 4 + 4 + 18 + 8 + 16)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 18 + 26 + 6 + 4 + 4 + 18 + 8 + 16 + 4)
 }
 #endif

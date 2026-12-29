@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use ssh_agent::confirm::{SESSION_BIND, fingerprint_of};
 use ssh_agent::{
-    Agent, ClientKeys, Confirm, Connection, Decision, PeerInfo, SessionBind, SignRequest,
+    Agent, ClientKeys, Confirm, Connection, Decision, KeysRequest, PeerInfo, SessionBind,
+    SignRequest, Unlock,
 };
 use vault_core::ssh::AgentKey;
 use vault_core::ssh::ssh_key::PrivateKey;
@@ -246,4 +247,127 @@ fn the_host_can_insert_expire_and_clear_keys() {
     assert_eq!(agent.len(), 1);
     agent.clear();
     assert!(agent.is_empty());
+}
+
+// ---------------------------------------------------------------- unlock on request (ADR 0030)
+
+/// A host whose vault is locked: when asked for keys it "unlocks" and loads one, or refuses.
+struct LockedHost {
+    unlock: Unlock,
+    agent: OnceLock<Arc<Agent>>,
+    asked: Mutex<Vec<KeysRequest>>,
+    signed: Mutex<Vec<Unlock>>,
+}
+
+impl Confirm for LockedHost {
+    fn confirm(&self, request: &SignRequest) -> Decision {
+        self.signed.lock().unwrap().push(request.unlock);
+        Decision::Allow
+    }
+    fn keys_needed(&self, request: &KeysRequest) -> Unlock {
+        let agent = self.agent.get().unwrap();
+        if !agent.is_empty() {
+            return Unlock::None; // open already
+        }
+        self.asked.lock().unwrap().push(request.clone());
+        if self.unlock != Unlock::None {
+            agent.insert(test_key(1, "work laptop"), None);
+        }
+        self.unlock
+    }
+}
+
+fn locked(unlock: Unlock) -> (Arc<Agent>, Arc<LockedHost>, Vec<u8>) {
+    let host = Arc::new(LockedHost {
+        unlock,
+        agent: OnceLock::new(),
+        asked: Mutex::new(Vec::new()),
+        signed: Mutex::new(Vec::new()),
+    });
+    let agent = Arc::new(Agent::with_policy(host.clone(), ClientKeys::Refuse));
+    host.agent.set(Arc::clone(&agent)).ok();
+    (agent, host, test_key(1, "x").public_key_blob().unwrap())
+}
+
+fn bind_request(host: &AgentKey, forwarded: u8) -> Vec<u8> {
+    let mut ext = vec![27];
+    let _ = SESSION_BIND.encode(&mut ext);
+    let _ = host.public_key_blob().unwrap().as_slice().encode(&mut ext);
+    let _ = b"session-id".as_slice().encode(&mut ext);
+    let _ = b"signature".as_slice().encode(&mut ext);
+    ext.push(forwarded);
+    ext
+}
+
+#[test]
+fn listing_while_locked_unlocks_and_counts_for_one_signature_of_that_connection() {
+    let (agent, host, blob) = locked(Unlock::Biometric);
+    let server = test_key(7, "server");
+    let mut conn = Connection::new(PeerInfo {
+        pid: Some(4242),
+        program: None,
+    });
+    assert_eq!(
+        agent.handle_from(&bind_request(&server, 0), &mut conn),
+        [SUCCESS]
+    );
+    // The same list request that found no keys is answered with them: `ssh` need not try again.
+    let list = agent.handle_from(&[11], &mut conn);
+    assert_eq!(list[1..5], [0, 0, 0, 1]);
+    let asked = host.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        asked[0].peer.pid,
+        Some(4242),
+        "the prompt can name who asks"
+    );
+    assert_eq!(
+        asked[0].bind.as_ref().unwrap().host_key_fingerprint,
+        fingerprint_of(&server.public_key_blob().unwrap()).unwrap()
+    );
+    // Another connection does not profit from it.
+    agent.handle_from(&sign_request(&blob, b"d"), &mut Connection::default());
+    agent.handle_from(&sign_request(&blob, b"d"), &mut conn);
+    agent.handle_from(&sign_request(&blob, b"d"), &mut conn);
+    assert_eq!(
+        *host.signed.lock().unwrap(),
+        [Unlock::None, Unlock::Biometric, Unlock::None]
+    );
+    assert_eq!(host.asked.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_sign_request_for_a_key_that_is_not_loaded_asks_too() {
+    let (agent, host, blob) = locked(Unlock::Password);
+    assert_eq!(agent.handle(&sign_request(&blob, b"d"))[0], 14);
+    assert_eq!(*host.signed.lock().unwrap(), [Unlock::Password]);
+}
+
+#[test]
+fn a_refused_unlock_serves_nothing() {
+    let (agent, host, blob) = locked(Unlock::None);
+    assert_eq!(agent.handle(&[11])[1..5], [0, 0, 0, 0]);
+    assert_eq!(agent.handle(&sign_request(&blob, b"d")), [FAILURE]);
+    assert!(host.signed.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_forwarded_or_unclear_connection_never_raises_the_unlock() {
+    let (agent, host, blob) = locked(Unlock::Biometric);
+    let mut forwarded = Connection::default();
+    agent.handle_from(&bind_request(&test_key(7, "a"), 1), &mut forwarded);
+    agent.handle_from(&bind_request(&test_key(8, "b"), 0), &mut forwarded);
+    let mut unclear = Connection::default();
+    let mut bad = vec![27];
+    let _ = SESSION_BIND.encode(&mut bad);
+    bad.extend_from_slice(&[0, 0, 0, 9, 1]);
+    assert_eq!(agent.handle_from(&bad, &mut unclear), [FAILURE]);
+    for conn in [&mut forwarded, &mut unclear] {
+        assert_eq!(agent.handle_from(&[11], conn)[1..5], [0, 0, 0, 0]);
+        assert_eq!(
+            agent.handle_from(&sign_request(&blob, b"d"), conn),
+            [FAILURE]
+        );
+    }
+    assert!(host.asked.lock().unwrap().is_empty());
 }

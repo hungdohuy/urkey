@@ -121,11 +121,15 @@ public struct BiometricUnlockStorage: Sendable {
 
     /// Runs the pre-check, then reads the key (the system prompt). See `Attempt` for what each
     /// outcome deleted.
-    public func begin(accountId: String, reason: String) async throws -> Attempt {
+    public func begin(accountId: String, reason: String, on surface: BiometricSurface? = nil) async throws -> Attempt {
         if let early = try precheck(accountId: accountId) { return early }
         guard let wrap = try vault.readBiometricWrap() else { return .passwordNeeded }
         do {
-            let key = try await keys.read(accountId: accountId, reason: reason)
+            let key = if let surface {
+                try await keys.read(accountId: accountId, reason: reason, on: surface)
+            } else {
+                try await keys.read(accountId: accountId, reason: reason)
+            }
             return .ready(key: key, wrap: wrap)
         } catch let error as BiometricError {
             switch error {

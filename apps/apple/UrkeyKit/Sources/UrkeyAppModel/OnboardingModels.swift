@@ -377,9 +377,14 @@ public final class LockModel {
     public let throttle: ThrottleCountdown
 
     private unowned let app: AppModel
+    /// The dialog of a waiting SSH request uses this model: an unlock here also allows that request (ADR 0030).
+    private let forSSH: Bool
 
-    public init(app: AppModel) {
+    public convenience init(app: AppModel) { self.init(app: app, forSSH: false) }
+
+    init(app: AppModel, forSSH: Bool) {
         self.app = app
+        self.forSSH = forSSH
         throttle = ThrottleCountdown(clock: app.clock) { [unowned app] in await app.unlockThrottleSeconds() }
     }
 
@@ -421,7 +426,7 @@ public final class LockModel {
         error = nil
         defer { isBusy = false }
         do {
-            try await app.unlock(password: secret)
+            try await app.unlock(password: secret, forSSH: forSSH)
         } catch UrkeyError.throttled(let seconds) {
             throttle.start(seconds: seconds)
         } catch let failure as UrkeyError {
@@ -452,20 +457,26 @@ public final class LockModel {
     public func appeared() async {
         await throttle.refresh()
         await refreshBiometrics()
-        guard biometricOption != nil, !needsNewSecretKey, reason != .keysChanged, app.consumeAutoPrompt() else { return }
+        // Never a second question while an SSH request's dialog already asks for the finger.
+        guard biometricOption != nil, !needsNewSecretKey, reason != .keysChanged, app.sshUnlock.current == nil,
+            app.consumeAutoPrompt()
+        else { return }
         await unlockWithBiometrics()
     }
 
     /// The button or the auto-prompt. A cancel shows nothing and keeps the password field; every
     /// other outcome that did not unlock hides the button and says why.
-    public func unlockWithBiometrics() async {
+    public func unlockWithBiometrics() async { await unlockWithBiometrics(on: nil) }
+
+    /// `surface`: ask inside our own dialog instead of a system window.
+    func unlockWithBiometrics(on surface: BiometricSurface?) async {
         guard !isBusy, biometricOption != nil else { return }
         isBusy = true
         error = nil
         biometricNotice = nil
         defer { isBusy = false }
         do {
-            let outcome = try await app.unlockWithBiometrics()
+            let outcome = try await app.unlockWithBiometrics(on: surface)
             switch outcome {
             case .unlocked, .cancelled: break
             case .passwordNeeded, .biometryChanged, .lockedOut, .unavailable:

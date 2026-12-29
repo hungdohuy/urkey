@@ -95,11 +95,11 @@ with `AlwaysAllow`.
 
 ## 5. Swift side
 
-`UrkeyKit` (platform-neutral, no AppKit): `SSHAgentHost` (start/stop, status),
-`SSHConfirmPolicy` (the grant and per-key logic below), protocol `SSHPrompter`
-(`func ask(_: SSHRequest) async -> SSHAnswer`). The AppKit panel and `LAContext` live in the app
-target, behind `SSHPrompter` and a `PresenceCheck` protocol, so another platform can supply its
-own prompt (portability, native-apps §1.1a).
+`UrkeyKit` (platform-neutral, no AppKit): `SSHAgentHost` (`listen()` without keys while locked, `start()` after an unlock,
+`suspend()` on lock, `stop()` when the account leaves), `SSHConfirmPolicy` (the grant and per-key logic below), protocol
+`SSHPrompter` (`func ask(_: SSHRequest) async -> SSHReply`). What the two dialogs decide is in `UrkeyAppModel`
+(`SSHPromptModel`, `SSHUnlockModel`, `SSHUnlockCoordinator`); the AppKit panels live in the app target, behind `SSHPrompter`,
+`SSHUnlockPresenting` and a `PresenceCheck` protocol, so another platform can supply its own (portability, native-apps §1.1a).
 
 Policy, for each sign request, in order:
 1. Key has "Confirm each use" **off** → allow, no prompt.
@@ -107,10 +107,12 @@ Policy, for each sign request, in order:
 3. The application the request was started from is pre-approved for the key, the request is not forwarded and
    the key does not require Touch ID → allow, no prompt (R-SSH-8, ADR 0028; `SSHApplications.swift`,
    `MacApplicationIdentifier.swift`).
-4. Otherwise ask the prompter (30 s timeout = deny). On Allow: if the key has "Ask for Touch
-   ID", run `PresenceCheck` (`.deviceOwnerAuthenticationWithBiometrics`; cancel or failure =
-   deny). "Allow for 5 minutes" stores a grant; "Always allow from <application>" stores an approval.
-5. Grants live in memory only; they are cleared by **lock**, by quitting, and when the key is
+4. The vault was unlocked for this very request and it is not forwarded → allow, no prompt (ADR 0030). For a key that
+   requires Touch ID only when it was unlocked with Touch ID.
+5. Otherwise ask the prompter (30 s timeout = deny). If the key requires Touch ID, the same prompt asks for the finger
+   (`PresenceCheck` on a `BiometricSurface`, `.deviceOwnerAuthenticationWithBiometrics`), the finger is the allow, and the policy denies
+   a reply without it. "Allow for 5 minutes" stores a grant; "Always allow from <application>" stores an approval.
+6. Grants live in memory only; they are cleared by **lock**, by quitting, and when the key is
    removed. Pending prompts are answered Deny on lock.
 
 Prompt panel (original design, `docs/ux/design-principles.md`): a floating, non-activating
@@ -118,6 +120,12 @@ panel that does not steal typing focus from the terminal until clicked; it shows
 and fingerprint, "requested by <program> (pid)", "forwarded" when flagged, and the destination
 fingerprint when sent. Buttons: **Deny** (default, Esc), **Allow**, **Allow for 5 minutes**.
 Text says "requested by", not "verified" (ADR 0023). All strings say "UrKey".
+
+**While locked** (ADR 0030): the Rust agent calls `Confirm::keys_needed` before it answers a list request, and before it refuses a
+signature for a key it does not hold, never for a forwarded connection. Swift shows `SSHUnlockView`, unlocks, loads the keys and
+answers how it was unlocked; the agent keeps that for the connection's next signature (once, 30 s) and passes it to the policy.
+`BiometricSurface` pairs an `LAContext` with Apple's `LAAuthenticationView` before anything is asked, so that no system window
+opens; the biometric key read (ADR 0021) uses the same context.
 
 Settings › Security gets an **SSH agent** section: on/off, the socket path with a Copy button
 and the `IdentityAgent` line for `~/.ssh/config`, loaded key count, and per key "Confirm each

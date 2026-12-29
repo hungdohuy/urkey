@@ -100,10 +100,18 @@ public protocol BiometricKeyStore: Sendable {
     func store(_ key: SecretBytes, accountId: String) throws
     /// Reads the key. This is what shows the system biometric prompt (`reason` is its text).
     func read(accountId: String, reason: String) async throws -> SecretBytes
+    /// The same, with the prompt shown on `surface`.
+    func read(accountId: String, reason: String, on surface: BiometricSurface) async throws -> SecretBytes
     /// Whether an item exists, without a prompt.
     func exists(accountId: String) throws -> Bool
     /// Needs no authentication. Deleting a missing item is not an error.
     func delete(accountId: String) throws
+}
+
+extension BiometricKeyStore {
+    public func read(accountId: String, reason: String, on surface: BiometricSurface) async throws -> SecretBytes {
+        try await read(accountId: accountId, reason: reason)
+    }
 }
 
 /// When the device last started, in Unix seconds (crypto §8.4). Injected so tests control it.

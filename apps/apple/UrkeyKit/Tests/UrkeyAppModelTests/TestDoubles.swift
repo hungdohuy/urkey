@@ -166,7 +166,29 @@ final class FakeSession: VaultSessionProviding, @unchecked Sendable {
 
     /// The agent this session hands out (nil = the session has none).
     var agent: (any SSHAgentControlling)?
-    func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? { agent }
+    /// The setup the app model gave the agent.
+    private(set) var agentSetups: [SSHAgentSetup] = []
+    func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? {
+        agentSetups.append(setup)
+        return agent
+    }
+
+    /// The sensor inside a dialog waits until the test touches it or the dialog stops it.
+    private var touches: [BiometricUnlockOutcome] = []
+    func touch(_ outcome: BiometricUnlockOutcome) { lock.withLock { touches.append(outcome) } }
+    func unlockWithBiometrics(on surface: BiometricSurface) async throws -> BiometricUnlockOutcome {
+        record("askOnSurface")
+        while !surface.isCancelled {
+            let touched = lock.withLock { touches.isEmpty ? nil : touches.removeFirst() }
+            if let touched {
+                queueBiometric(touched)
+                return try await unlockWithBiometrics()
+            }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        record("surfaceCancelled")
+        return .cancelled
+    }
 
     // Script.
     var profileValue: Profile {
@@ -609,7 +631,7 @@ func retainedStrings(in subject: Any, skipping skipped: Set<String> = ["app", "d
 /// An SSH agent that records what the app model asked of it.
 final class FakeSSHAgent: SSHAgentControlling, @unchecked Sendable {
     private let lock = NSLock()
-    private var counts = (starts: 0, stops: 0, reloads: 0)
+    private var counts = (starts: 0, stops: 0, reloads: 0, listens: 0, suspends: 0)
     private var running = false
     private var store: [String: SSHKeySettings] = [:]
     var startError: (any Error)?
@@ -625,6 +647,10 @@ final class FakeSSHAgent: SSHAgentControlling, @unchecked Sendable {
     var starts: Int { lock.withLock { counts.starts } }
     var stops: Int { lock.withLock { counts.stops } }
     var reloads: Int { lock.withLock { counts.reloads } }
+    var listens: Int { lock.withLock { counts.listens } }
+    var suspends: Int { lock.withLock { counts.suspends } }
+    func listen() throws { lock.withLock { counts.listens += 1; running = true } }
+    func suspend() async { lock.withLock { counts.suspends += 1 } }
 
     func start() async throws -> Int {
         if let startError { throw startError }
@@ -661,10 +687,7 @@ struct FakeApplicationIdentifier: ApplicationIdentifying {
 }
 
 private struct NoPrompt: SSHPrompter {
-    func ask(_ request: SSHRequest) async -> SSHAnswer { .deny }
-}
-private struct NoPresence: PresenceCheck {
-    func verify(reason: String) async -> Bool { false }
+    func ask(_ request: SSHRequest) async -> SSHReply { .deny }
 }
 
 extension SSHAgentSetup {
@@ -672,7 +695,7 @@ extension SSHAgentSetup {
     static func forTests(applications: (any ApplicationIdentifying)? = nil) -> SSHAgentSetup {
         let settings = InMemorySSHSettingsStore()
         return SSHAgentSetup(
-            policy: SSHConfirmPolicy(settings: settings, prompter: NoPrompt(), presence: NoPresence(), clock: ManualClock()),
+            policy: SSHConfirmPolicy(settings: settings, prompter: NoPrompt(), clock: ManualClock()),
             settings: settings, namer: nil, applications: applications, socket: URL(fileURLWithPath: "/tmp/test.sock"))
     }
 }

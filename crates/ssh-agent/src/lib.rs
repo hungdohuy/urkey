@@ -13,7 +13,9 @@ pub mod protocol;
 pub mod server;
 
 pub use agent::{Agent, ClientKeys, Connection};
-pub use confirm::{AlwaysAllow, Confirm, Decision, PeerInfo, SessionBind, SignRequest};
+pub use confirm::{
+    AlwaysAllow, Confirm, Decision, KeysRequest, PeerInfo, SessionBind, SignRequest, Unlock,
+};
 
 /// Compile-time check that no secret-holding type has `Debug` (owner decision O-2).
 #[cfg(test)]

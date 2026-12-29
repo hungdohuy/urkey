@@ -146,4 +146,6 @@ the server over this device's, or revealing a private key. Copying, locking and 
 | Fill on a different website? | This login is for a, not b. | Fill anyway |
 
 The SSH approval panel is a security question from another program, not a confirmation of something the user started. It keeps its own
-buttons: "Deny" (the default), "Allow", "Allow for 5 minutes", "Always allow".
+buttons: "Deny" (the default), "Allow", "Allow for 5 minutes", "Always allow". When the key requires Touch ID, "Touch ID to allow" takes the
+place of the Allow buttons, inside the same panel. While UrKey is locked the panel is "Unlock UrKey for SSH?" with "Touch ID to unlock and
+allow", the master password, "Cancel" and "Unlock and allow". One request never opens two windows (ADR 0030).

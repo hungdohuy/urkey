@@ -1,7 +1,8 @@
 # 0028. Pre-approved applications for the SSH agent
 
 - Status: **Proposed** (built at the owner's request of 2026-12-25; the defaults below are the owner's to
-  accept or change, O-29). Amends ADR 0023, which stays in force for everything else.
+  accept or change, O-29). Amends ADR 0023, which stays in force for everything else. ADR 0030 (accepted) changes one detail: while
+  locked the agent has no keys, but its socket stays.
 - Date: 2026-12-25
 - Requirements: R-SSH-8 (new), R-SSH-5, R-SSH-7. Related: threat model T-13, T-19, T-32.
 

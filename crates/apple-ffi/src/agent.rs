@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use ssh_agent::{Agent, ClientKeys, Confirm, Decision, SignRequest};
+use ssh_agent::{Agent, ClientKeys, Confirm, Decision, KeysRequest, SignRequest, Unlock};
 
 use crate::{Core, CoreError, Result, failed};
 
@@ -28,6 +28,28 @@ pub struct SshRequestInfo {
     pub forwarded: Option<bool>,
     /// `SHA256:…` fingerprint of the server's host key, when announced (a hint).
     pub destination_fingerprint: Option<String>,
+    /// How the user unlocked the vault for this very request just before, if they did.
+    pub unlock: SshUnlock,
+}
+
+/// A local program wants SSH keys (ADR 0030). Public data only. Never a forwarded request.
+#[derive(uniffi::Record)]
+pub struct SshKeysRequest {
+    /// Process id of the requester, when the system told us (a hint, not proof).
+    pub pid: Option<u32>,
+    /// `SHA256:…` fingerprint of the server's host key, when announced (a hint).
+    pub destination_fingerprint: Option<String>,
+}
+
+/// How the user unlocked the vault in answer to an [`SshKeysRequest`].
+#[derive(Clone, Copy, uniffi::Enum)]
+pub enum SshUnlock {
+    /// Not for this request: it was open already, or the user did not unlock it.
+    None,
+    /// With the master password.
+    Password,
+    /// With Touch ID.
+    Biometric,
 }
 
 /// A loaded key as listed in Settings. Public data only.
@@ -45,6 +67,10 @@ pub struct AgentKeyInfo {
 pub trait SshConfirmer: Send + Sync {
     /// `true` to sign, `false` to refuse.
     fn confirm(&self, request: SshRequestInfo) -> bool;
+
+    /// A local program wants keys. While the vault is locked Swift asks the user to unlock it and
+    /// answers once the keys are loaded (or the user refused); while it is open, at once.
+    fn keys_needed(&self, request: SshKeysRequest) -> SshUnlock;
 }
 
 struct ForeignConfirm(Arc<dyn SshConfirmer>);
@@ -60,11 +86,31 @@ impl Confirm for ForeignConfirm {
                 .bind
                 .as_ref()
                 .map(|b| b.host_key_fingerprint.clone()),
+            unlock: match request.unlock {
+                Unlock::None => SshUnlock::None,
+                Unlock::Password => SshUnlock::Password,
+                Unlock::Biometric => SshUnlock::Biometric,
+            },
         };
         if self.0.confirm(info) {
             Decision::Allow
         } else {
             Decision::Deny
+        }
+    }
+
+    fn keys_needed(&self, request: &KeysRequest) -> Unlock {
+        let answer = self.0.keys_needed(SshKeysRequest {
+            pid: request.peer.pid,
+            destination_fingerprint: request
+                .bind
+                .as_ref()
+                .map(|b| b.host_key_fingerprint.clone()),
+        });
+        match answer {
+            SshUnlock::None => Unlock::None,
+            SshUnlock::Password => Unlock::Password,
+            SshUnlock::Biometric => Unlock::Biometric,
         }
     }
 }
@@ -95,7 +141,7 @@ impl AgentHost {
         })
     }
 
-    /// Listens on `socket_path` (parent directory 0700, socket 0600, same-user peers only).
+    /// Listens on `socket_path`, with or without keys loaded (parent directory 0700, socket 0600, same-user peers only).
     pub fn start(&self, socket_path: String) -> Result<()> {
         let mut running = self.running.lock().map_err(|_| failed("invalid: agent"))?;
         if running.is_some() {
@@ -179,6 +225,7 @@ mod tests {
     struct Fake {
         allow: AtomicBool,
         asked: AtomicUsize,
+        needed: AtomicUsize,
         last: Mutex<Option<SshRequestInfo>>,
     }
 
@@ -187,6 +234,11 @@ mod tests {
             self.asked.fetch_add(1, Ordering::SeqCst);
             *self.last.lock().unwrap() = Some(request);
             self.allow.load(Ordering::SeqCst)
+        }
+        fn keys_needed(&self, request: SshKeysRequest) -> SshUnlock {
+            assert!(request.pid.is_some(), "the peer pid reaches the unlock");
+            self.needed.fetch_add(1, Ordering::SeqCst);
+            SshUnlock::None
         }
     }
 
@@ -228,6 +280,7 @@ mod tests {
         let fake = Arc::new(Fake {
             allow: AtomicBool::new(false),
             asked: AtomicUsize::new(0),
+            needed: AtomicUsize::new(0),
             last: Mutex::new(None),
         });
         let host = AgentHost::new(fake.clone());
@@ -283,7 +336,10 @@ mod tests {
         // Locking the core empties the agent in the same call.
         core.lock();
         assert_eq!(host.key_count(), 0);
+        // Swift is told that keys are wanted (it may ask for an unlock) on every list request.
+        let needed = fake.needed.load(Ordering::SeqCst);
         assert_eq!(identities(&sock)[1..5], [0, 0, 0, 0]);
+        assert_eq!(fake.needed.load(Ordering::SeqCst), needed + 1);
         assert_eq!(ssh_agent::server::request(&sock, &sign).unwrap(), [5]);
 
         host.stop();
@@ -297,6 +353,7 @@ mod tests {
         let host = AgentHost::new(Arc::new(Fake {
             allow: AtomicBool::new(true),
             asked: AtomicUsize::new(0),
+            needed: AtomicUsize::new(0),
             last: Mutex::new(None),
         }));
         match host.load_keys(Core::new("AAAAAAAAAAAAAAAAAAAAAA".into())) {
@@ -317,6 +374,7 @@ mod tests {
                 pid: i.pid,
                 forwarded: i.forwarded,
                 destination_fingerprint: i.destination_fingerprint.clone(),
+                unlock: i.unlock,
             }
         }
     }

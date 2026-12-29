@@ -4,7 +4,8 @@ import Darwin
 import XCTest
 
 /// The app's SSH agent end to end (R-SSH-5, R-SSH-7; ADR 0023): add an SSH key, find the socket in
-/// Settings › SSH, ask it to sign like `ssh` would, answer the prompt with a click, then lock.
+/// Settings › SSH, ask it to sign like `ssh` would, answer the prompt with a click, lock, and unlock from the
+/// dialog of the next request (ADR 0030).
 /// Same setup as the other UI tests: a DEBUG test-mode app against a local Worker. No screenshots.
 final class SSHAgentUITests: XCTestCase {
     private let password = "test-only ui password"
@@ -95,11 +96,18 @@ final class SSHAgentUITests: XCTestCase {
 
     /// Starts a sign request on a background thread, as `ssh` would, and returns a handle to wait on.
     private func startSign(_ path: String, blob: [UInt8]) -> XCTestExpectation {
-        let done = expectation(description: "sign answered")
+        start(path, signPayload(blob), "sign answered")
+    }
+
+    private func signPayload(_ blob: [UInt8]) -> [UInt8] {
         var payload: [UInt8] = [13]
         payload += withUnsafeBytes(of: UInt32(blob.count).bigEndian) { Array($0) } + blob
         payload += withUnsafeBytes(of: UInt32(4).bigEndian) { Array($0) } + Array("data".utf8)
-        payload += [0, 0, 0, 0]
+        return payload + [0, 0, 0, 0]
+    }
+
+    private func start(_ path: String, _ payload: [UInt8], _ what: String) -> XCTestExpectation {
+        let done = expectation(description: what)
         let box = Box()
         box.path = path
         box.payload = payload
@@ -185,16 +193,34 @@ final class SSHAgentUITests: XCTestCase {
         wait(for: [allowed], timeout: 10)
         XCTAssertEqual(lastSign?.answer?.first, 14, "Allow signs")
 
-        // A pending request is denied by a lock, and the socket goes away.
+        // A pending request is denied by a lock.
         let pending = startSign(socketPath, blob: blob)
         XCTAssertTrue(any(app, "ssh.prompt.deny").waitForExistence(timeout: 10))
         app.typeKey("l", modifierFlags: .command)
         wait(for: [pending], timeout: 15)
         XCTAssertEqual(lastSign?.answer, [5], "locking denies a pending request")
         XCTAssertTrue(app.staticTexts["lock.title"].waitForExistence(timeout: 10))
-        let gone = NSPredicate { _, _ in self.connectSocket(socketPath) == nil }
-        wait(for: [XCTNSPredicateExpectation(predicate: gone, object: nil)], timeout: 10)
         XCTAssertFalse(any(app, "ssh.prompt").exists, "the prompt closed with the lock")
+
+        // Locked, the next request asks for the password. Unlocking there is its allow: one dialog.
+        let unlocking = startSign(socketPath, blob: blob)
+        XCTAssertTrue(any(app, "ssh.unlock.title").waitForExistence(timeout: 10), "a locked vault asks to be unlocked")
+        type(password, into: app.descendants(matching: .any)["ssh.unlock"].secureTextFields["lock.password"].firstMatch)
+        any(app, "ssh.unlock.unlock").click()
+        wait(for: [unlocking], timeout: 20)
+        XCTAssertEqual(lastSign?.answer?.first, 14, "the request goes on by itself")
+        XCTAssertFalse(any(app, "ssh.prompt").exists, "and is not asked again")
+        XCTAssertTrue(app.staticTexts["vault.title"].waitForExistence(timeout: 10))
+
+        // Locked again: Cancel refuses, and the agent is quiet for a moment.
+        app.typeKey("l", modifierFlags: .command)
+        let refused = startSign(socketPath, blob: blob)
+        XCTAssertTrue(any(app, "ssh.unlock.cancel").waitForExistence(timeout: 10))
+        any(app, "ssh.unlock.cancel").click()
+        wait(for: [refused], timeout: 10)
+        XCTAssertEqual(lastSign?.answer, [5])
+        XCTAssertEqual(agentRequest(socketPath, [11]).map { Array($0.prefix(5)) }, [12, 0, 0, 0, 0], "no keys while locked")
+        XCTAssertFalse(any(app, "ssh.unlock").exists)
     }
 }
 #endif

@@ -46,8 +46,10 @@ final class LockSignal: @unchecked Sendable {
 /// 2. a live grant for (key, program) signs without asking;
 /// 3. an application the user pre-approved for the key signs without asking (ADR 0028), unless the
 ///    request is forwarded from another machine or the key requires Touch ID;
-/// 4. otherwise the prompt is shown; no answer within `timeout` is a deny;
-/// 5. after an allow, Touch ID is asked when the key requires it.
+/// 4. a vault the user unlocked for this very request counts as the allow (ADR 0030); for a key that
+///    requires Touch ID only when it was unlocked with Touch ID;
+/// 5. otherwise the prompt is shown; no answer within `timeout` is a deny. When the key requires Touch ID
+///    the same prompt checks it, and an allow without it is a deny.
 /// Grants last five minutes, live in memory only and are cleared by `lock()`, which also denies
 /// every pending prompt. Prompts time out on the injected `clock`; grants age on `elapsed` (a
 /// monotonic reading), both replaceable in tests.
@@ -61,7 +63,6 @@ public actor SSHConfirmPolicy {
 
     private let settings: any SSHSettingsStore
     private let prompter: any SSHPrompter
-    private let presence: any PresenceCheck
     private let clock: any Clock<Duration>
     /// How long a prompt waits before it counts as a deny.
     public nonisolated let timeout: Duration
@@ -72,14 +73,13 @@ public actor SSHConfirmPolicy {
     private var epoch: UInt64 = 0
 
     public init(
-        settings: any SSHSettingsStore, prompter: any SSHPrompter, presence: any PresenceCheck,
+        settings: any SSHSettingsStore, prompter: any SSHPrompter,
         clock: any Clock<Duration>, timeout: Duration = .seconds(30),
         elapsed: @escaping @Sendable () -> Duration = { .nanoseconds(DispatchTime.now().uptimeNanoseconds) }
     ) {
         self.elapsed = elapsed
         self.settings = settings
         self.prompter = prompter
-        self.presence = presence
         self.clock = clock
         self.timeout = timeout
     }
@@ -102,14 +102,21 @@ public actor SSHConfirmPolicy {
             settings.approvedApplications().approves(application.identity, fingerprint: request.fingerprint)
         { return true }
 
+        if request.forwarded != true {
+            switch request.unlock {
+            case .touchID: return true
+            case .password where !key.requireTouchID: return true
+            case .password, .none: break
+            }
+        }
+
         var shown = request
         shown.offersApproval = canPreApprove
-        let answer = await prompt(shown)
+        shown.requiresTouchID = key.requireTouchID
+        let reply = await prompt(shown)
+        let answer = reply.answer
         guard answer != .deny, epoch == started else { return false }
-        if key.requireTouchID {
-            let ok = await presence.verify(reason: "Allow “\(request.title)” to sign")
-            guard ok, epoch == started else { return false }
-        }
+        guard !key.requireTouchID || reply.touchIDPassed else { return false }
         // "Allow for 5 minutes" needs a known program: without one it is a plain allow.
         if answer == .allowForFiveMinutes, let grant { addGrant(grant) }
         // An approval that cannot be saved is a plain allow: the next use asks again.
@@ -128,10 +135,10 @@ public actor SSHConfirmPolicy {
 
     // MARK: private
 
-    private func prompt(_ request: SSHRequest) async -> SSHAnswer {
+    private func prompt(_ request: SSHRequest) async -> SSHReply {
         let (prompter, clock, timeout, signal) = (prompter, clock, timeout, lockSignal)
         let started = signal.current
-        return await withTaskGroup(of: SSHAnswer.self) { group in
+        return await withTaskGroup(of: SSHReply.self) { group in
             group.addTask { await prompter.ask(request) }
             group.addTask {
                 do { try await clock.sleep(for: timeout) } catch { return .deny }

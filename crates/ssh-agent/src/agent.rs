@@ -6,9 +6,13 @@ use std::time::{Duration, Instant};
 use vault_core::ssh::AgentKey;
 
 use crate::confirm::{
-    self, AlwaysAllow, Confirm, Decision, PeerInfo, SESSION_BIND, SessionBind, SignRequest,
+    self, AlwaysAllow, Confirm, Decision, KeysRequest, PeerInfo, SESSION_BIND, SessionBind,
+    SignRequest, Unlock,
 };
 use crate::protocol::{self, Request, msg};
+
+/// How long an unlock made for a connection still counts for its next signature (ADR 0030).
+const UNLOCK_VALID: Duration = Duration::from_secs(30);
 
 struct Entry {
     key: AgentKey,
@@ -32,12 +36,31 @@ pub struct Connection {
     /// The peer process (hints).
     pub peer: PeerInfo,
     bind: Option<SessionBind>,
+    /// A session bind that could not be read: the connection may be a forwarded one.
+    unclear_bind: bool,
+    /// The user unlocked the vault for this connection, and when. Taken by the next signature.
+    unlock: Option<(Unlock, Instant)>,
 }
 
 impl Connection {
     /// A connection from `peer`.
     pub fn new(peer: PeerInfo) -> Self {
-        Self { peer, bind: None }
+        Self {
+            peer,
+            ..Self::default()
+        }
+    }
+
+    fn is_forwarded(&self) -> bool {
+        self.bind.as_ref().is_some_and(|b| b.forwarded)
+    }
+
+    /// The unlock made for this connection, once and only while it is fresh.
+    fn take_unlock(&mut self) -> Unlock {
+        self.unlock
+            .take()
+            .filter(|(_, at)| at.elapsed() < UNLOCK_VALID)
+            .map_or(Unlock::None, |(unlock, _)| unlock)
     }
 }
 
@@ -127,6 +150,30 @@ impl Agent {
         self.len() == 0
     }
 
+    /// Lets the host unlock its vault for this client (ADR 0030). A remote machine must not be able
+    /// to raise an unlock window, so a forwarded connection only sees what is loaded; so does one
+    /// whose announcement could not be read.
+    fn ask_for_keys(&self, conn: &mut Connection) {
+        if conn.is_forwarded() || conn.unclear_bind {
+            return;
+        }
+        let unlock = self.confirm.keys_needed(&KeysRequest {
+            peer: conn.peer.clone(),
+            bind: conn.bind.clone(),
+        });
+        if unlock != Unlock::None {
+            conn.unlock = Some((unlock, Instant::now()));
+        }
+    }
+
+    fn title_of(&self, key_blob: &[u8]) -> Option<String> {
+        self.with_keys(|keys| {
+            keys.iter()
+                .find(|e| e.blob == key_blob)
+                .map(|e| e.key.comment().to_owned())
+        })
+    }
+
     /// Handles one request from an unknown peer (tests, tools).
     pub fn handle(&self, payload: &[u8]) -> Vec<u8> {
         self.handle_from(payload, &mut Connection::default())
@@ -139,20 +186,24 @@ impl Agent {
         };
         let may_change = self.client_keys == ClientKeys::Allow;
         match req {
-            Request::List => self.with_keys(|keys| {
-                let ids: Vec<(Vec<u8>, String)> = keys
-                    .iter()
-                    .map(|e| (e.blob.clone(), e.key.comment().to_owned()))
-                    .collect();
-                protocol::identities_answer(&ids)
-            }),
+            Request::List => {
+                self.ask_for_keys(conn);
+                self.with_keys(|keys| {
+                    let ids: Vec<(Vec<u8>, String)> = keys
+                        .iter()
+                        .map(|e| (e.blob.clone(), e.key.comment().to_owned()))
+                        .collect();
+                    protocol::identities_answer(&ids)
+                })
+            }
             Request::Sign { key_blob, data, .. } => {
                 // Look the key up, then ask with the key list unlocked: a prompt can take a while.
-                let Some(title) = self.with_keys(|keys| {
-                    keys.iter()
-                        .find(|e| e.blob == key_blob)
-                        .map(|e| e.key.comment().to_owned())
-                }) else {
+                // A client that knows the key already asks without listing first.
+                let title = self.title_of(&key_blob).or_else(|| {
+                    self.ask_for_keys(conn);
+                    self.title_of(&key_blob)
+                });
+                let Some(title) = title else {
                     return failure();
                 };
                 let Some(fingerprint) = confirm::fingerprint_of(&key_blob) else {
@@ -163,6 +214,7 @@ impl Agent {
                     fingerprint,
                     peer: conn.peer.clone(),
                     bind: conn.bind.clone(),
+                    unlock: conn.take_unlock(),
                 };
                 if self.confirm.confirm(&request) != Decision::Allow {
                     return failure();
@@ -186,11 +238,14 @@ impl Agent {
                             // connection, and what follows comes from the remote machine, which
                             // must not be able to clear the flag (T-13, ADR 0028). A later bind is
                             // normal (the next hop), so it is still accepted.
-                            bind.forwarded |= conn.bind.as_ref().is_some_and(|b| b.forwarded);
+                            bind.forwarded |= conn.is_forwarded();
                             conn.bind = Some(bind);
                             vec![msg::SUCCESS]
                         }
-                        None => failure(),
+                        None => {
+                            conn.unclear_bind = true;
+                            failure()
+                        }
                     }
                 } else {
                     failure()

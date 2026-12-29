@@ -110,9 +110,14 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       do not ask, one from another app does. Settings › SSH lists the app: limit it to one key, then Remove it, and it
       asks again. `ssh -A <host>` and using the agent *on that host* always asks. Lock and unlock: the approval is kept.
       Add an app with **Add application…**. iTerm with session restoration on is expected to keep asking.
-- [ ] SSH agent with "Also require Touch ID" on: Allow asks for Touch ID; cancelling it fails the signature.
-      Lock the vault (⌘L) during a prompt: the prompt closes and the request fails; `ssh-add -l` then cannot
-      reach the agent.
+- [ ] SSH agent with "Also require Touch ID" on: the prompt itself asks for the finger and **no second window** appears; a
+      touch signs, Deny fails the signature, a wrong finger offers "Try Touch ID again". With "Allow for 5 minutes" checked first, the next
+      use does not ask. Lock the vault (⌘L) during a prompt: the prompt closes and the request fails.
+- [ ] **SSH while locked (R-SSH-9, ADR 0030):** lock UrKey, `ssh <host>`: one dialog names `ssh` and the terminal. Touch ID (signed build with
+      biometric unlock on) or the master password unlocks, and the login goes on without a second question. With "Also require Touch ID" on and
+      the password typed, the finger is still asked. Cancel fails the login, and another `ssh` within 30 s fails without a dialog. A wrong
+      password keeps the dialog open. With the Mac's screen locked no dialog waits behind it. `ssh -A <host>`, lock, then `ssh-add -l` on
+      that host: no dialog, no keys.
 - [ ] **One-time password in the editor (screens §3.9):** New › Login › Add one-time password. Paste
       `otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example`: a 6-digit code with
       "Example · demo@example.test" appears and counts; compare it with `oathtool -b JBSWY3DPEHPK3PXP` (or any

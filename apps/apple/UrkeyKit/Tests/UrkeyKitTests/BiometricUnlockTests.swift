@@ -203,6 +203,16 @@ private struct Rig {
     #expect(rig.keys.inner.reads == 1)
 }
 
+@Test func aQuestionInsideADialogIsUnlockedOnlyByItsOwnFinger() async throws {
+    let rig = try await Rig()
+    try await rig.enable()
+    // Open already (for example by the password in another window): that is not a finger (ADR 0030).
+    #expect(try await rig.session.unlockWithBiometrics(on: BiometricSurface()) == .cancelled)
+    await rig.session.lock()
+    #expect(try await rig.session.unlockWithBiometrics(on: BiometricSurface()) == .unlocked)
+    #expect(await rig.itemsOpen && rig.keys.inner.reads == 1)
+}
+
 @Test func syncRunsInAVaultOnlySessionWithoutUpgradingIt() async throws {
     let rig = try await Rig(withItem: false)
     try await rig.enable()

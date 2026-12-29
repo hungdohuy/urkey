@@ -47,6 +47,8 @@ public protocol VaultSessionProviding: Sendable {
     var hasPasswordSession: Bool { get async }
     /// Opens a vault-only session after the system prompt. Core failures are `passwordNeeded`.
     func unlockWithBiometrics() async throws -> BiometricUnlockOutcome
+    /// The same, with the question shown on `surface` instead of a system window.
+    func unlockWithBiometrics(on surface: BiometricSurface) async throws -> BiometricUnlockOutcome
     /// The kind to offer on the lock screen, or `nil`. May delete a dead wrap; never prompts.
     func biometricOption() async -> BiometricKind?
     func biometricStatus() async -> BiometricStatus
@@ -89,6 +91,9 @@ public protocol VaultSessionProviding: Sendable {
 
 extension VaultSessionProviding {
     public func unlockThrottleSeconds() async -> Int { 0 }
+    public func unlockWithBiometrics(on surface: BiometricSurface) async throws -> BiometricUnlockOutcome {
+        try await unlockWithBiometrics()
+    }
     public var isDeviceOnly: Bool { false }
     public func backupAdvice() async -> BackupAdvice { .none }
     public func exportSaved() async throws {}
@@ -101,7 +106,7 @@ extension VaultSessionProviding {
 extension VaultSession: VaultSessionProviding {
     public nonisolated func sshAgent(_ setup: SSHAgentSetup) -> (any SSHAgentControlling)? {
         SSHAgentHost(core: core, policy: setup.policy, settings: setup.settings, namer: setup.namer,
-            applications: setup.applications, socket: setup.socket)
+            applications: setup.applications, unlocker: setup.unlocker, socket: setup.socket)
     }
 
     public nonisolated var data: any VaultData { core }

@@ -117,6 +117,10 @@ public final class AppModel {
     public var sshAgentSetup: SSHAgentSetup?
     /// The running agent while the vault is unlocked.
     public private(set) var sshAgent: (any SSHAgentControlling)?
+    /// The same agent, kept while the vault is locked: it listens without keys (ADR 0030).
+    private var sshHost: (any SSHAgentControlling)?
+    /// Unlocks for a program that wants an SSH key while the vault is locked.
+    @ObservationIgnored public private(set) lazy var sshUnlock = SSHUnlockCoordinator(app: self)
     /// Why the agent could not start (a short, non-secret message), if it could not.
     public private(set) var sshAgentError: String?
     private var agentStop: Task<Void, Never>?
@@ -169,6 +173,8 @@ public final class AppModel {
             finishSetupNeeded = !profile.kitConfirmed
             needsNewSecretKey = profile.needsSecretKey
             enterLocked(profile.pendingAccount != nil ? .keysChanged : nil)
+            // An agent that cannot listen says so after the unlock, in Settings.
+            try? sshAgentHost()?.listen()
         } catch let error as UrkeyError {
             launchError = error
             phase = .welcome
@@ -219,7 +225,8 @@ public final class AppModel {
 
     /// Unlocks the saved account (the lock screen's action). Throws `couldNotUnlock`,
     /// `secretKeyMissing` or a network error; the phase changes only on success.
-    func unlock(password: SecretBytes) async throws {
+    /// `forSSH`: typed into the dialog of a waiting SSH request, which it then also allows.
+    func unlock(password: SecretBytes, forSSH: Bool = false) async throws {
         guard let session else { throw UrkeyError.locked }
         await lockTask?.value   // a lock still wiping keys finishes first
         do {
@@ -233,23 +240,28 @@ public final class AppModel {
         let profile = await session.profile
         finishSetupNeeded = !profile.kitConfirmed
         needsNewSecretKey = false
-        await enterUnlocked()
+        await enterUnlocked(sshProof: forSSH ? .password : .none)
     }
 
     /// Seconds a master-password attempt must still wait (ADR 0025); 0 = allowed.
     func unlockThrottleSeconds() async -> Int { await session?.unlockThrottleSeconds() ?? 0 }
 
     /// Unlocks with biometrics (the lock screen's button or auto-prompt). The phase changes only on
-    /// `.unlocked`; every other outcome leaves the lock screen as it is.
-    func unlockWithBiometrics() async throws -> BiometricUnlockOutcome {
+    /// `.unlocked`; every other outcome leaves the lock screen as it is. `surface` is the dialog of a
+    /// waiting SSH request, which the finger then also allows.
+    func unlockWithBiometrics(on surface: BiometricSurface? = nil) async throws -> BiometricUnlockOutcome {
         guard let session else { throw UrkeyError.locked }
         await lockTask?.value
-        let outcome = try await session.unlockWithBiometrics()
+        let outcome = if let surface {
+            try await session.unlockWithBiometrics(on: surface)
+        } else {
+            try await session.unlockWithBiometrics()
+        }
         guard outcome == .unlocked else { return outcome }
         let profile = await session.profile
         finishSetupNeeded = !profile.kitConfirmed
         needsNewSecretKey = false
-        await enterUnlocked()
+        await enterUnlocked(sshProof: surface == nil ? .none : .touchID)
         return outcome
     }
 
@@ -288,7 +300,7 @@ public final class AppModel {
         autoPromptAvailable = reason != .keysChanged && reason != .manual
     }
 
-    private func enterUnlocked() async {
+    private func enterUnlocked(sshProof: SSHUnlockProof = .none) async {
         guard let session else { return }
         isVaultOnly = !(await session.hasPasswordSession)
         vault = VaultModel(app: self, session: session)
@@ -301,13 +313,23 @@ public final class AppModel {
         await vault?.reload()
         await refreshBackupAdvice()
         await startSSHAgent()
+        sshUnlock.finish(sshProof)   // the agent has its keys: a waiting request goes on
         await quickFill?.refresh()
     }
 
+    /// This account's agent, made once and kept until the account leaves this Mac.
+    private func sshAgentHost() -> (any SSHAgentControlling)? {
+        if let sshHost { return sshHost }
+        guard var setup = sshAgentSetup, let session else { return nil }
+        setup.unlocker = sshUnlock
+        sshHost = session.sshAgent(setup)
+        return sshHost
+    }
+
     private func startSSHAgent() async {
-        guard let setup = sshAgentSetup, let session, case .unlocked = phase else { return }
+        guard case .unlocked = phase else { return }
         await agentStop?.value
-        guard let agent = session.sshAgent(setup) else { return }
+        guard let agent = sshAgentHost() else { return }
         sshAgent = agent
         sshAgentError = nil
         do {
@@ -315,8 +337,8 @@ public final class AppModel {
         } catch {
             sshAgentError = "The SSH agent could not start."
         }
-        // Locked while it was starting: do not leave a socket behind.
-        if case .unlocked = phase {} else { await agent.stop() }
+        // Locked while it was starting: do not leave keys behind.
+        if case .unlocked = phase {} else { await agent.suspend() }
     }
 
     /// An item was added, changed or removed: the agent serves the new key set.
@@ -334,7 +356,7 @@ public final class AppModel {
         case .unlocked, .emergencyKit: break
         default: return
         }
-        discardUnlockedState()
+        discardUnlockedState(keepsAgent: true)
         enterLocked(reason)
         let session = session
         lockTask = Task { await session?.lock() }
@@ -345,19 +367,22 @@ public final class AppModel {
         await agentStop?.value
     }
 
-    private func discardUnlockedState() {
+    /// `keepsAgent`: the vault is only locked, so the agent stays, without keys, and can ask for an unlock.
+    private func discardUnlockedState(keepsAgent: Bool = false) {
         syncLoop?.cancel()
         debounced?.cancel()
         syncLoop = nil
         debounced = nil
         autoLock?.stop()
-        if let agent = sshAgent {
-            sshAgent = nil
-            sshAgentError = nil
+        sshUnlock.finish(.none)
+        sshAgent = nil
+        sshAgentError = nil
+        if let agent = sshHost {
+            if !keepsAgent { sshHost = nil }
             let previous = agentStop
             agentStop = Task {
                 await previous?.value
-                await agent.stop()
+                if keepsAgent { await agent.suspend() } else { await agent.stop() }
             }
         }
         backupAdvice = .none
@@ -543,7 +568,7 @@ public final class AppModel {
             break
         case .keysChanged:
             // The session already locked the core; show the lock screen with its reason.
-            discardUnlockedState()
+            discardUnlockedState(keepsAgent: true)
             enterLocked(.keysChanged)
         case .revoked:
             await deviceWasRevoked()
