@@ -111,7 +111,11 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
     }
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        // Only when others have access: macOS refuses any chmod of an App Group container by a sandboxed app, also
+        // one that changes nothing, and that folder is private already.
+        if fs::metadata(dir)?.permissions().mode() & 0o077 != 0 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        }
     }
     if path.exists() {
         // Refuse to replace a live agent; remove only a stale socket.
