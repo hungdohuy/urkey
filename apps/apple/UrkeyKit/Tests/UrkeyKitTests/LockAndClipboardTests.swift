@@ -13,12 +13,24 @@ private final class FakeIdle: IdleSource, @unchecked Sendable {
 
 private final class FakeLockEvents: LockEventSource, @unchecked Sendable {
     private let lock = NSLock()
-    private var continuations: [AsyncStream<LockEvent>.Continuation] = []
+    private var continuations: [Int: AsyncStream<LockEvent>.Continuation] = [:]
+    private var nextID = 0
+    var watcherCount: Int { lock.withLock { continuations.count } }
     var events: AsyncStream<LockEvent> {
-        AsyncStream { continuation in lock.withLock { continuations.append(continuation) } }
+        AsyncStream { continuation in
+            let id = lock.withLock { () -> Int in
+                nextID += 1
+                continuations[nextID] = continuation
+                return nextID
+            }
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                _ = self.lock.withLock { self.continuations.removeValue(forKey: id) }
+            }
+        }
     }
     func send(_ event: LockEvent) {
-        let all = lock.withLock { continuations }
+        let all = lock.withLock { Array(continuations.values) }
         for continuation in all { continuation.yield(event) }
     }
 }
@@ -50,9 +62,6 @@ private final class FakePasteboard: SystemPasteboard {
     }
 }
 
-/// Lets the tasks started by `start()` or `copy()` reach their `sleep` before time moves.
-private func settle() async { try? await Task.sleep(for: .milliseconds(40)) }
-
 @MainActor
 private final class Locks {
     private(set) var reasons: [LockReason] = []
@@ -73,17 +82,18 @@ private func makeAutoLock(
     let idle = FakeIdle(), clock = ManualClock(), locks = Locks()
     let autoLock = makeAutoLock(idle: idle, clock: clock, locks: locks)
     autoLock.start()
-    await settle()
+    let poll = try #require(autoLock.idleTask)
+    await untilSleeping(on: clock)
 
     for seconds in [30.0, 300, 599] {
         idle.set(seconds)
         clock.advance(by: .seconds(15))
-        await settle()
+        await untilSleeping(on: clock)
         #expect(locks.reasons.isEmpty)
     }
     idle.set(600)
     clock.advance(by: .seconds(15))
-    await settle()
+    await poll.value
     #expect(locks.reasons == [.idle(minutes: 10)])
 }
 
@@ -91,17 +101,13 @@ private func makeAutoLock(
     let idle = FakeIdle(), clock = ManualClock(), locks = Locks()
     let autoLock = makeAutoLock(idle: idle, clock: clock, locks: locks)
     autoLock.start()
-    await settle()
+    await untilSleeping(on: clock)
 
-    idle.set(590)
-    clock.advance(by: .seconds(15))
-    await settle()
-    idle.set(2)   // the user moved the mouse
-    clock.advance(by: .seconds(15))
-    await settle()
-    idle.set(30)
-    clock.advance(by: .seconds(15))
-    await settle()
+    for seconds in [590.0, 2, 30] {   // 2: the user moved the mouse
+        idle.set(seconds)
+        clock.advance(by: .seconds(15))
+        await untilSleeping(on: clock)
+    }
     #expect(locks.reasons.isEmpty)
 }
 
@@ -110,10 +116,11 @@ private func makeAutoLock(
     let autoLock = makeAutoLock(idle: idle, clock: clock, locks: locks)
     autoLock.setThreshold(.seconds(5 * 60))
     autoLock.start()
-    await settle()
+    let poll = try #require(autoLock.idleTask)
+    await untilSleeping(on: clock)
     idle.set(300)
     clock.advance(by: .seconds(15))
-    await settle()
+    await poll.value
     #expect(locks.reasons == [.idle(minutes: 5)])
 }
 
@@ -126,31 +133,42 @@ private func makeAutoLock(
     let events = FakeLockEvents(), locks = Locks()
     let autoLock = makeAutoLock(events: events, locks: locks)
     autoLock.start()
-    await settle()
+    await eventually("nobody watches the events") { events.watcherCount == 1 }
     events.send(event)
-    await settle()
+    await eventually("the event did not lock") { !locks.reasons.isEmpty }
     #expect(locks.reasons == [reason])
     #expect(autoLock.isRunning == false)   // watching stops once the vault is locked
+}
+
+@Test @MainActor func anEventRightAfterTheStartLocks() async throws {
+    let events = FakeLockEvents(), locks = Locks()
+    let autoLock = makeAutoLock(events: events, locks: locks)
+    autoLock.start()
+    events.send(.screenLocked)   // before any task of the watcher could run
+    await eventually("the event was lost") { !locks.reasons.isEmpty }
+    #expect(locks.reasons == [.screenLocked])
 }
 
 @Test @MainActor func itLocksOncePerStartAndWatchesAgainAfterARestart() async throws {
     let idle = FakeIdle(), events = FakeLockEvents(), clock = ManualClock(), locks = Locks()
     let autoLock = makeAutoLock(idle: idle, events: events, clock: clock, locks: locks)
     autoLock.start()
-    await settle()
+    let poll = try #require(autoLock.idleTask)
+    await untilSleeping(on: clock)
+    await eventually("nobody watches the events") { events.watcherCount == 1 }
     events.send(.sleep)
-    await settle()
+    await eventually("the event did not lock") { !locks.reasons.isEmpty }
     events.send(.screenLocked)   // already locked: nothing more happens
     idle.set(9999)
     clock.advance(by: .seconds(15))
-    await settle()
+    await poll.value
     #expect(locks.reasons == [.sleep])
 
     idle.set(0)
     autoLock.start()   // the user unlocked again
-    await settle()
+    await eventually("nobody watches the events again") { events.watcherCount == 1 }
     events.send(.userSwitch)
-    await settle()
+    await eventually("the event did not lock again") { locks.reasons.count > 1 }
     #expect(locks.reasons == [.sleep, .userSwitch])
 }
 
@@ -158,13 +176,43 @@ private func makeAutoLock(
     let idle = FakeIdle(), events = FakeLockEvents(), clock = ManualClock(), locks = Locks()
     let autoLock = makeAutoLock(idle: idle, events: events, clock: clock, locks: locks)
     autoLock.start()
-    await settle()
+    let poll = try #require(autoLock.idleTask), watch = try #require(autoLock.eventsTask)
+    await untilSleeping(on: clock)
     autoLock.stop()
     idle.set(9999)
     clock.advance(by: .seconds(15))
     events.send(.sleep)
-    await settle()
+    await poll.value
+    await watch.value
     #expect(locks.reasons.isEmpty && autoLock.isRunning == false)
+}
+
+// `stop()` can come when a trigger has already woken its task, which then runs only after the stop. It must
+// not lock: the app may have locked and unlocked again in between.
+
+@Test @MainActor func aPollThatEndsJustBeforeTheStopNeverLocks() async throws {
+    let idle = FakeIdle(), clock = ManualClock(), locks = Locks()
+    let autoLock = makeAutoLock(idle: idle, clock: clock, locks: locks)
+    autoLock.start()
+    let poll = try #require(autoLock.idleTask)
+    await untilSleeping(on: clock)
+    idle.set(9999)
+    clock.advance(by: .seconds(15))   // wakes the poll; it cannot run before this test suspends
+    autoLock.start()                  // stops the old watcher and starts a new one
+    await poll.value
+    #expect(locks.reasons.isEmpty && autoLock.isRunning)
+}
+
+@Test @MainActor func anEventJustBeforeTheStopNeverLocks() async throws {
+    let events = FakeLockEvents(), locks = Locks()
+    let autoLock = makeAutoLock(events: events, locks: locks)
+    autoLock.start()
+    let watch = try #require(autoLock.eventsTask)
+    await eventually("nobody watches the events") { events.watcherCount == 1 }
+    events.send(.sleep)
+    autoLock.start()
+    await watch.value
+    #expect(locks.reasons.isEmpty && autoLock.isRunning)
 }
 
 @Test func platformsWithoutSourcesNeverIdleAndNeverSendEvents() async {
@@ -179,15 +227,16 @@ private func makeAutoLock(
     let board = FakePasteboard(), clock = ManualClock()
     let service = ClipboardService(pasteboard: board, clock: clock)
     let receipt = service.copy("test-only-secret")
-    await settle()
+    let timer = try #require(service.pending)
+    await untilSleeping(on: clock)
     #expect(receipt == CopyReceipt(clearsIn: .seconds(30)))
     #expect(board.contents == "test-only-secret" && board.isConcealed)
 
     clock.advance(by: .seconds(29))
-    await settle()
+    #expect(clock.sleeperCount == 1)   // the timer still waits
     #expect(board.contents == "test-only-secret")
     clock.advance(by: .seconds(1))
-    await settle()
+    await timer.value
     #expect(board.contents == nil && board.isConcealed == false)
 }
 
@@ -195,10 +244,11 @@ private func makeAutoLock(
     let board = FakePasteboard(), clock = ManualClock()
     let service = ClipboardService(pasteboard: board, clock: clock)
     service.copy("test-only-secret")
-    await settle()
+    let timer = try #require(service.pending)
+    await untilSleeping(on: clock)
     board.foreignCopy("something the user copied later")
     clock.advance(by: .seconds(30))
-    await settle()
+    await timer.value
     #expect(board.contents == "something the user copied later")
 }
 
@@ -206,16 +256,17 @@ private func makeAutoLock(
     let board = FakePasteboard(), clock = ManualClock()
     let service = ClipboardService(pasteboard: board, clock: clock)
     service.copy("first")
-    await settle()
+    let first = try #require(service.pending)
+    await untilSleeping(on: clock)
     clock.advance(by: .seconds(20))
-    await settle()
     service.copy("second")
-    await settle()
+    let second = try #require(service.pending)
+    await first.value
+    await untilSleeping(on: clock)
     clock.advance(by: .seconds(10))   // 30 s after the first copy: it must not clear the second
-    await settle()
-    #expect(board.contents == "second")
+    #expect(clock.sleeperCount == 1 && board.contents == "second")
     clock.advance(by: .seconds(20))   // 30 s after the second
-    await settle()
+    await second.value
     #expect(board.contents == nil)
 }
 
@@ -223,13 +274,14 @@ private func makeAutoLock(
     let board = FakePasteboard(), clock = ManualClock()
     let service = ClipboardService(pasteboard: board, clock: clock)
     service.copy("test-only-secret")
-    await settle()
+    await untilSleeping(on: clock)
     service.clearIfOwned()
     #expect(board.contents == nil)
 
     // After a foreign copy there is nothing of ours to clear.
     service.copy("again")
-    await settle()
+    let timer = try #require(service.pending)
+    await untilSleeping(on: clock)
     board.foreignCopy("not ours")
     service.clearIfOwned()
     #expect(board.contents == "not ours")
@@ -237,7 +289,7 @@ private func makeAutoLock(
     // And a clear leaves no timer behind that could wipe a later copy by another app.
     board.foreignCopy("also not ours")
     clock.advance(by: .seconds(120))
-    await settle()
+    await timer.value
     #expect(board.contents == "also not ours")
 }
 
@@ -286,17 +338,19 @@ import AppKit
     let service = ClipboardService(pasteboard: NSPasteboardAdapter(pasteboard: native), clock: clock)
 
     service.copy("test-only-secret")
-    await settle()
+    var timer = try #require(service.pending)
+    await untilSleeping(on: clock)
     clock.advance(by: .seconds(30))
-    await settle()
+    await timer.value
     #expect(native.string(forType: .string) == nil)
 
     service.copy("test-only-secret")
-    await settle()
+    timer = try #require(service.pending)
+    await untilSleeping(on: clock)
     native.clearContents()
     native.setString("copied by another app", forType: .string)
     clock.advance(by: .seconds(30))
-    await settle()
+    await timer.value
     #expect(native.string(forType: .string) == "copied by another app")
 }
 #endif
@@ -324,8 +378,8 @@ import AppKit
 }
 
 @Test @MainActor func theWorkspaceSourceStopsObservingWhenItsStreamEnds() async throws {
-    let task = Task { for await _ in WorkspaceLockEvents().events {} }
-    await settle()
+    let stream = WorkspaceLockEvents().events   // observes from here on
+    let task = Task { for await _ in stream {} }
     task.cancel()
     await task.value   // the loop ends on cancellation, which removes the observers
 

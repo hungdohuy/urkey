@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import UrkeyAppModel
 @testable import UrkeyKit
 
@@ -499,8 +500,50 @@ final class FakeLockEvents: LockEventSource, @unchecked Sendable {
     func send(_ event: LockEvent) { for c in lock.withLock({ continuations }) { c.yield(event) } }
 }
 
-/// Lets tasks started by the app model reach their `sleep` or finish before the test looks.
+/// Gives something that must NOT happen a moment to happen, before the test checks that it did not. Never use it
+/// to wait for something that must happen: on a busy simulator 40 ms is not enough (use the helpers below).
 func settle() async { try? await Task.sleep(for: .milliseconds(40)) }
+
+/// Waits until `condition` holds, and records a failure if it never does. A test that passes never waits for the limit.
+@MainActor
+func eventually(
+    _ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: @MainActor () -> Bool
+) async {
+    let limit = ContinuousClock.now.advanced(by: .seconds(10))
+    while !condition() {
+        guard ContinuousClock.now < limit else {
+            Issue.record(what, sourceLocation: sourceLocation)
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+}
+
+/// Waits until a timer that ends within `duration` runs on `clock`. Time that moves before a timer has started
+/// does not count for it, and the test would wait for it forever.
+@MainActor
+func untilTimer(
+    on clock: ManualClock, endsWithin duration: Duration, count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation
+) async {
+    await eventually("no such timer runs on the clock", sourceLocation: sourceLocation) {
+        clock.sleeperCount(dueWithin: duration) >= count
+    }
+}
+
+/// Moves time forward once there are `count` timers for it to end.
+@MainActor
+func advance(
+    _ clock: ManualClock, by duration: Duration, ending count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation
+) async {
+    await untilTimer(on: clock, endsWithin: duration, count: count, sourceLocation: sourceLocation)
+    clock.advance(by: duration)
+}
+
+/// Waits until the sync that follows an unlock is over: the sync loop then sleeps for its interval.
+@MainActor
+func untilSynced(_ h: Harness, sourceLocation: SourceLocation = #_sourceLocation) async {
+    await untilTimer(on: h.clock, endsWithin: AppModel.syncInterval, sourceLocation: sourceLocation)
+}
 
 /// The app model wired to fakes.
 @MainActor
@@ -540,7 +583,7 @@ struct Harness {
         let lock = LockModel(app: h.app)
         lock.password = "test-only password"
         await lock.unlock()
-        await settle()
+        await untilSynced(h)
         return h
     }
 }

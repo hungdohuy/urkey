@@ -73,7 +73,8 @@ cmd_build() {
   step "Swift bindings (uniffi-bindgen, library mode)"
   local out="$ROOT/target/apple" dir
   dir=$(profile_dir)
-  rm -rf "$out" && mkdir -p "$out/headers" "$out/macos" "$out/swift"
+  # Only what this step writes: the DerivedData folders next to it hold the owner's signed build (alpha.md) and the app builds.
+  rm -rf "$out/headers" "$out/macos" "$out/swift" && mkdir -p "$out/headers" "$out/macos" "$out/swift"
   (cd "$ROOT" && cargo run -q -p apple-ffi --features bindgen --bin uniffi-bindgen -- \
     generate --library "target/aarch64-apple-darwin/$dir/liburkey_ffi.dylib" \
     --language swift --out-dir "$out/swift")

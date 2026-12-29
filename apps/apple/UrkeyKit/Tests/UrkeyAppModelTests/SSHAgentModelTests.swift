@@ -15,7 +15,8 @@ private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSH
     let lock = LockModel(app: h.app)
     lock.password = "test-only password"
     await lock.unlock()
-    await settle()
+    await untilSynced(h)
+    await settle()   // a reload that follows the sync
     return (h, agent)
 }
 
@@ -37,7 +38,7 @@ private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSH
     let lock = LockModel(app: h.app)
     lock.password = "test-only password"
     await lock.unlock()
-    await settle()
+    await untilSynced(h)
     #expect(fake.starts == 2 && h.app.sshAgent != nil)
 }
 
@@ -64,7 +65,7 @@ private func unlockedHarness(setup: SSHAgentSetup? = .forTests(), agent: FakeSSH
     let fake = try! #require(agent)
     let before = fake.reloads   // the sync that follows an unlock may have reloaded already
     h.app.localEditHappened()
-    await settle()
+    await eventually("the keys were not reloaded") { fake.reloads > before }
     #expect(fake.reloads == before + 1)
 }
 

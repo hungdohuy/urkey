@@ -135,7 +135,7 @@ import Testing
     let lock = LockModel(app: h.app)
     lock.password = "test-only password"
     await lock.unlock()
-    await settle()
+    await untilSynced(h)
     #expect(h.app.phase == .unlocked && h.app.vault != nil)
     #expect(h.session.passwords == ["test-only password"])
     #expect(h.session.count("sync") >= 1)
@@ -281,17 +281,17 @@ import Testing
     let afterUnlock = h.session.count("sync")
     #expect(afterUnlock >= 1)
 
-    h.clock.advance(by: .seconds(60))
-    await settle()
+    await advance(h.clock, by: .seconds(60))
+    await eventually("no sync after a minute") { h.session.count("sync") > afterUnlock }
     #expect(h.session.count("sync") == afterUnlock + 1)
 
     h.app.localEditHappened()
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(2))
     h.clock.advance(by: .seconds(1))   // inside the 2 s quiet period: nothing yet
     await settle()
     #expect(h.session.count("sync") == afterUnlock + 1)
     h.clock.advance(by: .seconds(1))
-    await settle()
+    await eventually("no sync after the edit") { h.session.count("sync") > afterUnlock + 1 }
     #expect(h.session.count("sync") == afterUnlock + 2)
 
     h.app.lock()

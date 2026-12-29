@@ -265,18 +265,16 @@ import Testing
     #expect(detail?.revealed == nil)   // hidden until asked for
 
     await detail?.reveal(.password)
-    await settle()
     #expect(detail?.revealed?.value == "pw-value")
     await detail?.reveal(.notes)
-    await settle()
     #expect(detail?.revealed?.value == "note-value")   // the first is hidden again
 
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     h.clock.advance(by: .seconds(29))
     await settle()
     #expect(detail?.revealed != nil)
     h.clock.advance(by: .seconds(1))
-    await settle()
-    #expect(detail?.revealed == nil)
+    await eventually("the value is still shown") { detail?.revealed == nil }
 }
 
 @Test @MainActor func copyingGoesThroughTheClipboardAndNoModelKeepsTheValue() async {
@@ -303,7 +301,7 @@ import Testing
     await h.app.vault?.reload()
     await h.app.vault?.select("1")
     await h.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     h.app.lock()
     #expect(h.board.contents == nil)
 
@@ -313,7 +311,7 @@ import Testing
     await again.app.vault?.reload()
     await again.app.vault?.select("1")
     await again.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: again.clock, endsWithin: .seconds(30))
     again.board.foreignCopy("not ours")
     again.app.lock()
     #expect(again.board.contents == "not ours")
@@ -383,9 +381,8 @@ import Testing
     let before = h.session.count("sync")
     await h.app.vault?.delete("1")
     #expect(h.data.deleted == ["1"] && h.app.vault?.detail == nil && h.app.vault?.items.isEmpty == true)
-    await settle()   // the debounce timer has started
-    h.clock.advance(by: .seconds(2))
-    await settle()
+    await advance(h.clock, by: .seconds(2))   // the debounce timer
+    await eventually("no sync after the edit") { h.session.count("sync") > before }
     #expect(h.session.count("sync") == before + 1)
 }
 
@@ -467,9 +464,8 @@ import Testing
     await model.resolve(.both)
     #expect(h.data.resolved.first?.0 == "1" && h.data.resolved.first?.1 == .both)
     #expect(model.conflicts.isEmpty && model.selected == nil)
-    await settle()
-    h.clock.advance(by: .seconds(2))
-    await settle()
+    await advance(h.clock, by: .seconds(2))   // the debounce timer
+    await eventually("no sync after the edit") { h.session.count("sync") > before }
     #expect(h.session.count("sync") == before + 1)
 }
 
@@ -486,10 +482,9 @@ import Testing
     #expect(h.settings.autoLockMinutes == 5)
 
     autoLock.start()
-    await settle()
     h.idle.set(300)   // five minutes
-    h.clock.advance(by: .seconds(15))
-    await settle()
+    await advance(h.clock, by: .seconds(15))
+    await eventually("not locked") { h.app.phase != .unlocked }
     #expect(h.app.phase == .locked(.idle(minutes: 5)))
 }
 
@@ -506,7 +501,7 @@ import Testing
     #expect(autoLock.isRunning)
 
     h.events.send(.sleep)
-    await settle()
+    await eventually("not locked") { h.app.phase != .unlocked }
     #expect(h.app.phase == .locked(.sleep) && !autoLock.isRunning)
     await h.app.waitForLock()
 
@@ -942,13 +937,13 @@ private func pngSize(_ data: Data) -> (Int, Int)? {
 /// Types a website and lets the debounce run out: the 3 s pass and the fetch (if any) finishes.
 @MainActor private func typeWebsite(_ h: Harness, _ editor: ItemEditorModel, _ url: String, wait: Bool = true) async {
     editor.url = url
-    guard wait else { return }
-    await settle()   // the timer is registered
-    h.clock.advance(by: .seconds(3))
-    await editor.iconWork?.value
+    guard wait, let work = editor.iconWork else { return }
+    await advance(h.clock, by: .seconds(3))
+    await work.value
 }
 
 @MainActor private func newLoginEditor(_ h: Harness) throws -> ItemEditorModel {
+    h.app.vault?.closeEditor()   // an editor with changes would stay open and ask first
     h.app.vault?.newItem(type: "login")
     return try #require(h.app.vault?.editor)
 }
@@ -962,10 +957,10 @@ private func fetched(_ side: Int = 64) -> Result<FetchedIcon, IconFetchError> {
     h.icons.result = fetched()
     let editor = try newLoginEditor(h)
     editor.url = "https://exa"
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(3))
     h.clock.advance(by: .seconds(2))
     editor.url = "https://example.test"       // every change restarts the timer
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(3))
     h.clock.advance(by: .seconds(2))          // 4 s since the first change, 2 s since the last
     await settle()
     #expect(h.icons.asked.isEmpty && editor.iconPNG == nil, "not before 3 s of quiet")
@@ -1066,10 +1061,10 @@ private func fetched(_ side: Int = 64) -> Result<FetchedIcon, IconFetchError> {
     // While the site is being asked, the website changes again.
     h.icons.onFetch = { Task { @MainActor in editor.url = "https://other.example" } }
     editor.url = "https://a.example"
-    await settle()
-    h.clock.advance(by: .seconds(3))
-    await editor.iconWork?.value
-    await settle()
+    let work = try #require(editor.iconWork)
+    await advance(h.clock, by: .seconds(3))
+    await work.value
+    await eventually("the website did not change") { editor.url == "https://other.example" }
     #expect(editor.iconPNG == nil && editor.iconState != .fetching, "the late result for the old website is not used")
     h.icons.onFetch = nil
     // Saved or closed before the result arrives: dropped too.
@@ -1078,7 +1073,7 @@ private func fetched(_ side: Int = 64) -> Result<FetchedIcon, IconFetchError> {
     let e2 = try newLoginEditor(h2)
     e2.title = "T"
     e2.url = "https://a.example"
-    await settle()
+    await untilTimer(on: h2.clock, endsWithin: .seconds(3))
     await e2.save()
     h2.clock.advance(by: .seconds(3))
     await e2.iconWork?.value

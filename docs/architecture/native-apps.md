@@ -436,7 +436,8 @@ drop token → `ClipboardService.clearIfOwned()` → `AppModel` discards every u
 | Fast user switching | `NSWorkspace.sessionDidResignActiveNotification` | "Locked when you switched users" |
 | Quit | `applicationWillTerminate`: save sync, clear clipboard if owned | — |
 
-Sleep, screen lock and user switch always lock (not optional in N2). `AutoLock` takes protocols
+Sleep, screen lock and user switch always lock (not optional in N2). Lock events count from the moment `start()` is
+called, and a trigger that is already under way when `stop()` comes never locks. `AutoLock` takes protocols
 `IdleSource` and `LockEventSource` (an `AsyncStream<LockEvent>`) plus `any Clock<Duration>`, so
 all of the above is unit-tested with fakes.
 

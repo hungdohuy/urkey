@@ -158,9 +158,8 @@ private func login(
     await bar.model.copyPassword("1")
     #expect(bar.h.board.contents == secretPassword)
     #expect(bar.model.feedback == "Password copied · clears in 30 s")
-    await settle()
-    bar.h.clock.advance(by: .seconds(90))
-    await settle()
+    await advance(bar.h.clock, by: .seconds(90), ending: 3)   // the clipboard, the message and the sync loop
+    await eventually("not cleared") { bar.h.board.contents == nil && bar.model.feedback == nil }
     #expect(bar.h.board.contents == nil, "cleared after 30 s")
     #expect(bar.model.feedback == nil, "and the message is gone")
 }
@@ -207,14 +206,13 @@ private func login(
     let autoLock = bar.h.app.makeAutoLock(idle: bar.h.idle, events: bar.h.events)
     bar.h.app.setAutoLockMinutes(5)
     autoLock.start()
-    await settle()
     bar.model.query = "bank"
     bar.h.data.searchIds = ["1"]
     await bar.model.refresh()
     #expect(!bar.model.rows.isEmpty)
     bar.h.idle.set(300)
-    bar.h.clock.advance(by: .seconds(15))
-    await settle()
+    await advance(bar.h.clock, by: .seconds(15))
+    await eventually("not locked and cleared") { bar.h.app.phase != .unlocked && bar.model.rows.isEmpty }
     #expect(bar.h.app.phase == .locked(.idle(minutes: 5)))
     #expect(bar.model.query.isEmpty && bar.model.rows.isEmpty)
 }
@@ -227,12 +225,12 @@ private func login(
     bar.h.data.searchIds = ["1"]
     await bar.model.refresh()
     bar.model.popoverDidClose()
-    await settle()
+    await untilTimer(on: bar.h.clock, endsWithin: .seconds(30))
     bar.h.clock.advance(by: .seconds(29))
     await settle()
     #expect(!bar.model.rows.isEmpty, "still there at 29 s")
     bar.h.clock.advance(by: .seconds(1))
-    await settle()
+    await eventually("the rows are still there") { bar.model.rows.isEmpty }
     #expect(bar.model.query.isEmpty && bar.model.rows.isEmpty)
 }
 
@@ -242,7 +240,7 @@ private func login(
     bar.h.data.searchIds = ["1"]
     await bar.model.refresh()
     bar.model.popoverDidClose()
-    await settle()
+    await untilTimer(on: bar.h.clock, endsWithin: .seconds(30))
     bar.h.clock.advance(by: .seconds(20))
     await bar.model.popoverDidOpen()
     bar.h.clock.advance(by: .seconds(60))
@@ -304,7 +302,7 @@ private func login(
     h.data.items = [login("1", "Bank", user: "alice")]
     await model.popoverDidOpen()
     await model.unlockWithBiometrics()
-    await settle()
+    await untilSynced(h)
     #expect(h.session.count("unlockWithBiometrics") == 1 && h.session.count("unlock") == 0)
     #expect(model.state == .unlocked)
     #expect(model.rows.map(\.id) == ["1"])

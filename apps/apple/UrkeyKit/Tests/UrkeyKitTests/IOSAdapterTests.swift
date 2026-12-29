@@ -9,8 +9,6 @@ import UniformTypeIdentifiers
 // iOS adapters (ios-app.md §3, §7.2): background idle time, forwarded lock events, the platform
 // string, Profile.revoked and the AutoFill models. Fakes and ManualClock; no real time passes.
 
-private func settle() async { try? await Task.sleep(for: .milliseconds(40)) }
-
 @MainActor
 private final class Locks {
     private(set) var reasons: [LockReason] = []
@@ -61,7 +59,7 @@ private func makeAutoLock(
     let clock = ManualClock(), idle = BackgroundIdleSource(clock: clock), locks = Locks()
     let autoLock = makeAutoLock(idle, clock: clock, threshold: .seconds(5 * 60), locks: locks)
     autoLock.start()
-    await settle()
+    await untilSleeping(on: clock)
 
     idle.markBackground()
     autoLock.checkNow()
@@ -77,7 +75,7 @@ private func makeAutoLock(
     let clock = ManualClock(), idle = BackgroundIdleSource(clock: clock), locks = Locks()
     let autoLock = makeAutoLock(idle, clock: clock, threshold: .seconds(5 * 60), locks: locks)
     autoLock.start()
-    await settle()
+    await untilSleeping(on: clock)
 
     idle.markBackground()
     clock.advance(by: .seconds(5 * 60 - 1))
@@ -85,18 +83,19 @@ private func makeAutoLock(
     autoLock.checkNow()
     #expect(locks.reasons.isEmpty && autoLock.isRunning)
     clock.advance(by: .seconds(15))   // the poll keeps seeing a present user
-    await settle()
+    await untilSleeping(on: clock)
     #expect(locks.reasons.isEmpty)
 }
 
-@Test @MainActor func aPollInTheBackgroundLocksWithTheBackgroundReason() async {
+@Test @MainActor func aPollInTheBackgroundLocksWithTheBackgroundReason() async throws {
     let clock = ManualClock(), idle = BackgroundIdleSource(clock: clock), locks = Locks()
     let autoLock = makeAutoLock(idle, clock: clock, threshold: .seconds(60), locks: locks)
     autoLock.start()
-    await settle()
+    let poll = try #require(autoLock.idleTask)
+    await untilSleeping(on: clock)
     idle.markBackground()
     clock.advance(by: .seconds(60))
-    await settle()
+    await poll.value
     #expect(locks.reasons == [.background(minutes: 1)])
 }
 
@@ -104,11 +103,11 @@ private func makeAutoLock(
     let clock = ManualClock(), idle = BackgroundIdleSource(clock: clock), locks = Locks()
     let autoLock = makeAutoLock(idle, clock: clock, threshold: .zero, locks: locks)
     autoLock.start()
-    await settle()
+    await untilSleeping(on: clock)
 
     autoLock.checkNow()
     clock.advance(by: .seconds(45))   // three polls while the app is in the foreground
-    await settle()
+    await untilSleeping(on: clock)
     #expect(locks.reasons.isEmpty)
 
     idle.markBackground()
@@ -129,18 +128,15 @@ private func makeAutoLock(
 @Test @MainActor func aForwardedDeviceLockLocksTheVault() async {
     let clock = ManualClock(), idle = BackgroundIdleSource(clock: clock), events = ForwardedLockEvents(), locks = Locks()
     let autoLock = makeAutoLock(idle, events: events, clock: clock, threshold: .seconds(300), locks: locks)
-    events.send(.screenLocked)   // nobody watches yet: dropped
+    events.send(.sleep)   // nobody watches yet: dropped (it would lock with its own reason)
     autoLock.start()
-    await settle()
-    #expect(locks.reasons.isEmpty)
     events.send(.screenLocked)
-    await settle()
+    await eventually("the event did not lock") { !locks.reasons.isEmpty }
     #expect(locks.reasons == [.screenLocked])
 
     autoLock.start()   // unlocked again: a new subscription works
-    await settle()
     events.send(.screenLocked)
-    await settle()
+    await eventually("the event did not lock again") { locks.reasons.count > 1 }
     #expect(locks.reasons == [.screenLocked, .screenLocked])
 }
 

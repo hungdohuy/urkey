@@ -41,7 +41,7 @@ private func unlockedWithCountdown() async -> (Harness, FakeCountdown) {
 @Test @MainActor func aSecondCopyReplacesTheRunningCountdownWithoutEndingIt() async {
     let (h, countdown) = await unlockedWithCountdown()
     await h.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     await h.app.vault?.detail?.refreshTotp()
     h.app.vault?.detail?.copyTotp()
     await settle()
@@ -51,9 +51,8 @@ private func unlockedWithCountdown() async -> (Harness, FakeCountdown) {
 @Test @MainActor func theCountdownEndsWhenTheClipboardClears() async {
     let (h, countdown) = await unlockedWithCountdown()
     await h.app.vault?.detail?.copy(.password)
-    await settle()
-    h.clock.advance(by: .seconds(30))
-    await settle()
+    await advance(h.clock, by: .seconds(30))
+    await eventually("the countdown did not end") { countdown.events.last == .end }
     #expect(countdown.events == [.start(.password, .seconds(30)), .end])
     #expect(h.board.contents == nil)
 }
@@ -61,10 +60,9 @@ private func unlockedWithCountdown() async -> (Harness, FakeCountdown) {
 @Test @MainActor func theCountdownEndsWhenAnotherAppReplacedTheClipboardAndTheTimerRunsOut() async {
     let (h, countdown) = await unlockedWithCountdown()
     await h.app.vault?.detail?.copy(.password)
-    await settle()
     h.board.foreignCopy("not ours")
-    h.clock.advance(by: .seconds(30))
-    await settle()
+    await advance(h.clock, by: .seconds(30))
+    await eventually("the countdown did not end") { countdown.events.last == .end }
     #expect(countdown.events.last == .end)
     #expect(h.board.contents == "not ours")
 }
@@ -72,13 +70,13 @@ private func unlockedWithCountdown() async -> (Harness, FakeCountdown) {
 @Test @MainActor func clearNowClearsOnlyOurCopyAndEndsTheCountdown() async {
     let (h, countdown) = await unlockedWithCountdown()
     await h.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     h.app.clearCopiedNow()
     #expect(h.board.contents == nil)
     #expect(countdown.events.last == .end)
 
     await h.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     h.board.foreignCopy("not ours")
     h.app.clearCopiedNow()
     #expect(h.board.contents == "not ours", "the existing only-if-unchanged rule holds")
@@ -88,7 +86,7 @@ private func unlockedWithCountdown() async -> (Harness, FakeCountdown) {
 @Test @MainActor func lockingEndsTheCountdown() async {
     let (h, countdown) = await unlockedWithCountdown()
     await h.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     h.app.lock()
     #expect(countdown.events.last == .end)
     #expect(h.board.contents == nil)
@@ -97,7 +95,7 @@ private func unlockedWithCountdown() async -> (Harness, FakeCountdown) {
 @Test @MainActor func signingOutEndsTheCountdown() async throws {
     let (h, countdown) = await unlockedWithCountdown()
     await h.app.vault?.detail?.copy(.password)
-    await settle()
+    await untilTimer(on: h.clock, endsWithin: .seconds(30))
     try await h.app.signOut()
     #expect(countdown.events.last == .end)
 }

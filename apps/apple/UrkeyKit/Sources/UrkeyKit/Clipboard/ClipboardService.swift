@@ -33,7 +33,7 @@ public final class ClipboardService {
     private let clock: any Clock<Duration>
     private let clearAfter: Duration
     private var ownedChangeCount: Int?
-    private var pending: Task<Void, Never>?
+    private(set) var pending: Task<Void, Never>?   // readable by the tests, which wait for it to end
     /// Called when the pending clear is over: the timer ran out (cleared, or left alone because another
     /// app copied since) or `clearIfOwned()` ran. Not called for a copy that a newer copy replaced.
     public var onFinished: (@MainActor () -> Void)?

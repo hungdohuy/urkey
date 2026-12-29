@@ -52,7 +52,7 @@ import Testing
     await unlock(h)
     await h.app.syncNow()
     h.app.localEditHappened()
-    await h.clock.advance(by: .seconds(300))
+    await advance(h.clock, by: .seconds(300))
     await settle()
     #expect(h.app.syncState == .deviceOnly)
     #expect(!h.session.calls.contains("sync"))

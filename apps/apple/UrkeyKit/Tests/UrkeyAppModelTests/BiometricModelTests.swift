@@ -23,7 +23,7 @@ private func unlockedVaultOnly() async -> Harness {
     let lock = LockModel(app: h.app)
     await lock.refreshBiometrics()
     await lock.unlockWithBiometrics()
-    await settle()
+    await untilSynced(h)
     return h
 }
 
@@ -64,7 +64,7 @@ private func unlockedVaultOnly() async -> Harness {
     let lock = LockModel(app: h.app)
     lock.password = "test-only password"
     await lock.unlock()
-    await settle()
+    await untilSynced(h)
     #expect(h.app.phase == .unlocked && !h.app.isVaultOnly)
 }
 
@@ -80,7 +80,7 @@ private func unlockedVaultOnly() async -> Harness {
 
     lock.password = "test-only password"   // the field is usable at all times
     await lock.unlock()
-    await settle()
+    await untilSynced(h)
     #expect(h.app.phase == .unlocked && !h.app.isVaultOnly)
     #expect(lock.password.isEmpty)
 }
@@ -159,7 +159,7 @@ private func unlockedVaultOnly() async -> Harness {
 @Test @MainActor func aSuccessfulAutoPromptUnlocksWithoutAnyTap() async {
     let h = await lockedHarness()
     await LockModel(app: h.app).appeared()
-    await settle()
+    await untilSynced(h)
     #expect(h.app.phase == .unlocked && h.app.isVaultOnly)
 }
 
@@ -307,7 +307,7 @@ private func unlockedVaultOnly() async -> Harness {
     let lock = LockModel(app: h.app)
     await lock.refreshBiometrics()
     await lock.unlockWithBiometrics()
-    await settle()
+    await untilSynced(h)
     #expect(h.app.isVaultOnly)
     h.session.deviceList = [
         DeviceRecord(deviceId: "OTHER", name: "iPad", platform: "ios", clientVersion: "1", createdAt: 1, lastSeenAt: 2, revokedAt: nil)
@@ -338,7 +338,7 @@ private func unlockedVaultOnly() async -> Harness {
     let lock = LockModel(app: h.app)
     await lock.refreshBiometrics()
     await lock.unlockWithBiometrics()
-    await settle()
+    await untilSynced(h)
     #expect(h.app.isVaultOnly)
     h.session.reauthError = .couldNotUnlock
     let again = try #require(SettingsModel(app: h.app))

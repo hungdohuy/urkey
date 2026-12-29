@@ -13,13 +13,14 @@ private func lockedHarness() async -> Harness {
     return h
 }
 
-/// Moves the manual clock one second and lets the ticker run.
+/// Moves the manual clock second by second and waits for the countdown to follow.
 @MainActor
-private func tick(_ h: Harness, _ seconds: Int = 1) async {
+private func tick(_ clock: ManualClock, _ throttle: ThrottleCountdown, _ seconds: Int = 1, session: FakeSession? = nil) async {
     for _ in 0..<seconds {
-        h.session.throttleSeconds = max(0, h.session.throttleSeconds - 1)   // the session's own clock
-        h.clock.advance(by: .seconds(1))
-        await settle()
+        if let session { session.throttleSeconds = max(0, session.throttleSeconds - 1) }   // the session's own clock
+        let before = throttle.remaining
+        await advance(clock, by: .seconds(1))
+        await eventually("the countdown did not move") { throttle.remaining != before }
     }
 }
 
@@ -34,9 +35,7 @@ private func tick(_ h: Harness, _ seconds: Int = 1) async {
     #expect(lock.throttle.message == "Too many attempts. Try again in 2:30.")
     #expect(lock.error == nil)
     #expect(lock.password.isEmpty)
-    await settle()
-    h.clock.advance(by: .seconds(1))
-    await settle()
+    await tick(h.clock, lock.throttle)
     #expect(lock.throttle.remaining == 149)
     #expect(lock.throttle.message == "Too many attempts. Try again in 2:29.")
 }
@@ -46,12 +45,11 @@ private func tick(_ h: Harness, _ seconds: Int = 1) async {
     let lock = LockModel(app: h.app)
     h.session.throttleSeconds = 3
     await lock.throttle.refresh()
-    await settle()
     #expect(lock.throttle.isThrottled)
     lock.password = "x"
     await lock.unlock()
     #expect(h.session.count("unlock") == 0)
-    await tick(h, 3)
+    await tick(h.clock, lock.throttle, 3, session: h.session)
     #expect(!lock.throttle.isThrottled)
     #expect(lock.throttle.message == nil)
     lock.password = "x"
@@ -64,10 +62,10 @@ private func tick(_ h: Harness, _ seconds: Int = 1) async {
     let lock = LockModel(app: h.app)
     h.session.throttleSeconds = 2
     await lock.throttle.refresh()
-    await settle()
-    h.clock.advance(by: .seconds(1)); await settle()
+    await tick(h.clock, lock.throttle)
     h.session.throttleSeconds = 5   // the real clock says there is more time left
-    h.clock.advance(by: .seconds(1)); await settle()
+    await advance(h.clock, by: .seconds(1))
+    await eventually("the session was not asked again") { lock.throttle.remaining == 5 }
     #expect(lock.throttle.remaining == 5)
 }
 
@@ -105,10 +103,9 @@ private func tick(_ h: Harness, _ seconds: Int = 1) async {
     let lock = LockModel(app: h.app)
     lock.throttle.start(seconds: 125)
     let first = lock.throttle.announcementID
-    await settle()
-    h.clock.advance(by: .seconds(1)); await settle()   // 124
+    await tick(h.clock, lock.throttle)   // 124
     #expect(lock.throttle.announcementID == first)
-    for _ in 0..<4 { h.clock.advance(by: .seconds(1)); await settle() }   // 120: a minute mark
+    await tick(h.clock, lock.throttle, 4)   // 120: a minute mark
     #expect(lock.throttle.remaining == 120)
     #expect(lock.throttle.announcementID == first + 1)
     #expect(lock.throttle.announcement == "Try again in 2 minutes.")
@@ -147,9 +144,8 @@ private func tick(_ h: Harness, _ seconds: Int = 1) async {
     model.password = "y"
     await model.unlock()
     #expect(session.unlockCalls == 1)   // disabled while waiting
-    await settle()
     session.failure = nil
-    for _ in 0..<30 { clock.advance(by: .seconds(1)); await settle() }
+    await tick(clock, model.throttle, 30)
     #expect(model.throttle.remaining == 0)
 }
 

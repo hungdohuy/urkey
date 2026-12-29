@@ -56,8 +56,9 @@ public final class AutoLock {
     private let pollInterval: Duration
     private let onLock: Handler
     private var threshold: Duration
-    private var idleTask: Task<Void, Never>?
-    private var eventsTask: Task<Void, Never>?
+    // Readable by the tests, which wait for them to end.
+    private(set) var idleTask: Task<Void, Never>?
+    private(set) var eventsTask: Task<Void, Never>?
 
     public init(
         idle: any IdleSource, events: any LockEventSource, clock: any Clock<Duration>,
@@ -74,18 +75,23 @@ public final class AutoLock {
     public var isRunning: Bool { idleTask != nil }
 
     /// Starts watching (call after unlocking).
+    ///
+    /// A trigger can wake its task just before `stop()`, which then runs after it. Both tasks therefore look
+    /// at the cancellation again after every wait; they share the main actor with `stop()`, so none slips through.
     public func start() {
         stop()
         idleTask = Task { [weak self, clock, pollInterval] in
             while !Task.isCancelled {
                 do { try await clock.sleep(for: pollInterval) } catch { return }
-                guard let self else { return }
+                guard let self, !Task.isCancelled else { return }
                 if self.idleThresholdReached() { return self.fire(self.idleReason()) }
             }
         }
-        eventsTask = Task { [weak self, events] in
-            for await event in events.events {
-                guard let self else { return }
+        // Subscribed here and not in the task, which runs later: an event in between must not be lost.
+        let stream = events.events
+        eventsTask = Task { [weak self] in
+            for await event in stream {
+                guard let self, !Task.isCancelled else { return }
                 switch event {
                 case .sleep: self.fire(.sleep)
                 case .screenLocked: self.fire(.screenLocked)

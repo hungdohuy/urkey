@@ -26,6 +26,14 @@ public final class ManualClock: Clock, @unchecked Sendable {
     public var now: Instant { lock.withLock { current } }
     public var minimumResolution: Duration { .nanoseconds(1) }
 
+    /// How many tasks sleep on this clock now, so a test can wait for a sleep instead of guessing a time.
+    public var sleeperCount: Int { lock.withLock { waiters.count } }
+
+    /// How many of them `advance(by: duration)` would wake.
+    public func sleeperCount(dueWithin duration: Duration) -> Int {
+        lock.withLock { waiters.values.count { $0.deadline <= current.advanced(by: duration) } }
+    }
+
     public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
         try Task.checkCancellation()
         let id = lock.withLock { () -> UInt64 in
