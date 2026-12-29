@@ -7,8 +7,9 @@ import UrkeyAppModel
 import UrkeyKit
 
 /// Creating or editing an item (screens.md §3.9, native-ui-refresh.md §6.3): a grouped form. Save and
-/// Cancel are toolbar items (⌘Return and Esc), so they stay put while the form scrolls. On iOS the
-/// back button is hidden: Cancel is the way out, and it discards the editor.
+/// Cancel (⌘Return and Esc) stay put while the form scrolls: in the toolbar on iOS, and on the Mac in a bar
+/// above the item, where Edit and More are when it is shown (owner, 2026-12-28: the window toolbar holds the
+/// list's buttons). On iOS the back button is hidden: Cancel is the way out.
 struct ItemEditorView: View {
     @Bindable var editor: ItemEditorModel
     let vault: VaultModel
@@ -33,22 +34,31 @@ struct ItemEditorView: View {
             #if os(iOS)
             .navigationBarBackButtonHidden(true)
             .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { vault.closeEditor(); popToList() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("editor.cancel")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(editor.isSaving)
-                        .accessibilityIdentifier("editor.save")
-                }
+                ToolbarItem(placement: .cancellationAction) { cancelButton }
+                ToolbarItem(placement: .confirmationAction) { saveButton }
             }
+            #endif
+            .confirmDialog(
+                "Discard your changes?", isPresented: Binding(get: { vault.asksToDiscard }, set: { if !$0 { vault.keepEditing() } }),
+                message: "What you changed here is not saved and will be lost.",
+                confirm: "Discard changes", cancel: "Keep editing"
+            ) { vault.discardChanges() }
             .sheet(isPresented: $showSSHImport) { SshImportView(editor: editor) }
             .sheet(isPresented: $showTotpAdd) { TotpAddSheet(editor: editor) }
+    }
+
+    fileprivate var cancelButton: some View {
+        Button("Cancel") { vault.leaveEditor { popToList() } }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("editor.cancel")
+    }
+
+    fileprivate var saveButton: some View {
+        Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(editor.isSaving)
+            .accessibilityIdentifier("editor.save")
     }
 
     @ViewBuilder private var content: some View {
@@ -84,7 +94,7 @@ struct ItemEditorView: View {
                 TextField("Title", text: $editor.title)
                     .accessibilityIdentifier("editor.title")
                 if editor.titleMissing {
-                    Label("Give it a title.", systemImage: "exclamationmark.circle.fill")
+                    Label("Give it a title.", icon: .error)
                         .font(.footnote).foregroundStyle(Theme.danger)
                 }
             }
@@ -109,7 +119,9 @@ struct ItemEditorView: View {
 
     /// Fixed strings only: the type name, never decrypted text.
     fileprivate var heading: String {
-        "\(editor.id == nil ? "New" : "Edit") \(ItemKind(editor.type).name.lowercased())"
+        let kind = ItemKind(editor.type)
+        // Secure Note and SSH Key are names (ui-language.md §2); "login" is a plain word.
+        return "\(editor.id == nil ? "New" : "Edit") \(kind == .login ? "login" : kind.name)"
     }
 
     @ViewBuilder private var loginFields: some View {
@@ -119,7 +131,7 @@ struct ItemEditorView: View {
             HStack {
                 SecureField("Password", text: $editor.password)
                     .accessibilityIdentifier("editor.password")
-                Button { openGenerator() } label: { Image(systemName: "wand.and.stars").touchTarget() }
+                Button { openGenerator() } label: { Image(.generate).touchTarget() }
                     .buttonStyle(.borderless)
                     .help("Generate a password").accessibilityLabel("Generate a password")
                     .accessibilityIdentifier("editor.generate")
@@ -193,19 +205,34 @@ extension ItemEditorView {
                 TagsEditor(editor: editor).padding(.horizontal, Theme.space1)
             }
             .padding(.horizontal, Theme.space6)
-            .padding(.vertical, Theme.space6)
+            .padding(.top, Theme.space2).padding(.bottom, Theme.space6)
             .frame(maxWidth: 680, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .safeAreaBar(edge: .top) { macBar }
+        // One container, so that `editor.root` names it and not each button of the bar.
+        .accessibilityElement(children: .contain)
         .onChange(of: editor.hasTotp, initial: true) { _, has in if has { moreExpanded = true } }
+    }
+
+    /// "Edit login", Cancel and Save: stays while the form scrolls.
+    private var macBar: some View {
+        HStack(spacing: Theme.space2) {
+            Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2).lineLimit(1)
+                .accessibilityIdentifier("editor.heading")
+            Spacer(minLength: Theme.space3)
+            cancelButton
+            saveButton.buttonStyle(.borderedProminent).tint(Theme.accent)
+        }
+        .padding(.horizontal, Theme.space6).padding(.top, Theme.space6).padding(.bottom, Theme.space2)
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var macHeader: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
             // Changing the icon by hand is off on the Mac for the alpha (owner, 2026-12-25): the tile only
             // shows it. To bring it back, use `IconEditorHeader` here for logins, as the iPhone form does.
-            Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2)
-                .accessibilityIdentifier("editor.heading")
             HStack(spacing: Theme.space3) {
                 TypeTile(kind: ItemKind(editor.type), size: 60, iconPNG: editor.iconBase64, letterTitle: editor.title)
                 EditorTitleField(title: $editor.title)
@@ -216,7 +243,7 @@ extension ItemEditorView {
                     .accessibilityIdentifier("editor.icon.caption")
             }
             if editor.titleMissing {
-                Label("Give it a title.", systemImage: "exclamationmark.circle.fill")
+                Label("Give it a title.", icon: .error)
                     .font(.footnote).foregroundStyle(Theme.danger)
             }
         }
@@ -240,10 +267,10 @@ extension ItemEditorView {
                 }
                 .accessibilityIdentifier("editor.password")
             } trailing: {
-                RowIconButton(symbol: showPassword ? "eye.slash" : "eye", label: showPassword ? "Hide password" : "Show password", id: "editor.password.toggle") {
+                RowIconButton(icon: showPassword ? .hide : .show, label: showPassword ? "Hide password" : "Show password", id: "editor.password.toggle") {
                     showPassword.toggle()
                 }
-                Button { openGenerator() } label: { Image(systemName: "wand.and.stars").imageScale(.medium).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                Button { openGenerator() } label: { Image(.generate).imageScale(.medium).frame(width: 26, height: 26).contentShape(Rectangle()) }
                     .foregroundStyle(Theme.accent)
                     .help("Generate a password").accessibilityLabel("Generate a password")
                     .accessibilityIdentifier("editor.generate")
@@ -269,10 +296,10 @@ extension ItemEditorView {
                     withAnimation(.snappy(duration: 0.2)) { moreExpanded.toggle() }
                 } label: {
                     HStack(spacing: Theme.space2) {
-                        Image(systemName: "plus")
+                        Image(.add)
                         Text("Add more")
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        Image(.unfolds).font(.caption.weight(.semibold))
                             .rotationEffect(.degrees(moreExpanded ? 180 : 0))
                     }
                     .font(.body.weight(.medium))
@@ -310,7 +337,7 @@ extension ItemEditorView {
                 }
             }
             Button { showSSHImport = true } label: {
-                Label("Import a private key…", systemImage: "square.and.arrow.down")
+                Label("Import a private key…", icon: .importFile)
                     .font(.body.weight(.medium))
                     .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
                     .frame(maxWidth: .infinity, alignment: .leading)

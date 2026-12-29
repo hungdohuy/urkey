@@ -48,18 +48,18 @@ struct VaultCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Login") { app.vault?.newItem(type: "login") }
+            Button("New Login", icon: .login) { app.vault?.newItem(type: "login") }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(!unlocked)
-            Button("New Secure Note") { app.vault?.newItem(type: "note") }
+            Button("New Secure Note", icon: .note) { app.vault?.newItem(type: "note") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!unlocked)
-            Button("New SSH Key") { app.vault?.newItem(type: "ssh_key") }
+            Button("New SSH Key", icon: .ssh) { app.vault?.newItem(type: "ssh_key") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
                 .disabled(!unlocked)
         }
         CommandGroup(after: .textEditing) {
-            Button("Find Items") { findItems?() }
+            Button("Find Items", icon: .search) { findItems?() }
                 .keyboardShortcut("f", modifiers: .command)
                 .disabled(!unlocked || findItems == nil)
         }
@@ -72,14 +72,14 @@ struct VaultCommands: Commands {
                 .pickerStyle(.inline)
             }
             .disabled(!unlocked)
-            Button("Needs Attention") { showAttention?() }
+            Button("Needs Attention", icon: .warning) { showAttention?() }
                 .disabled(!unlocked || app.vault?.conflicts.isEmpty != false)
             Divider()
-            Button("Sync Now") { Task { await app.syncNow() } }
+            Button("Sync Now", icon: .refresh) { Task { await app.syncNow() } }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(!unlocked || app.isDeviceOnly)
             Divider()
-            Button("Lock") { app.lock() }
+            Button("Lock", icon: .lock) { app.lock() }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(!unlocked)
         }

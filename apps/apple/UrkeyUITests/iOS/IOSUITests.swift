@@ -325,7 +325,7 @@ final class IOSUITests: XCTestCase {
         // Delete, with a confirmation.
         tap(any(app, "detail.more"))
         tap(app.buttons["Delete"].firstMatch)
-        let confirm = app.sheets.buttons["Delete"].firstMatch
+        let confirm = app.alerts.buttons["Delete item"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "deleting asks for confirmation")
         confirm.tap()
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 10), "the vault is empty again")

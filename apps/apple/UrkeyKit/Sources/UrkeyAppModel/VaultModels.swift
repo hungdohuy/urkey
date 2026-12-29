@@ -93,6 +93,7 @@ public final class VaultModel {
         // Already showing this item: nothing to do (a selection that mirrors the open item would
         // otherwise re-open it again and again, which made the screen flicker).
         if detail?.id == id, editor == nil { return }
+        guard mayLeaveEditor(for: { [weak self] in await self?.select(id) }) else { return }
         isOpening = true
         defer { isOpening = false }
         closeDetail()
@@ -114,11 +115,14 @@ public final class VaultModel {
     }
 
     public func newItem(type: String) {
+        guard mayLeaveEditor(for: { [weak self] in self?.newItem(type: type) }) else { return }
         closeDetail()
         editor = ItemEditorModel(app: app, data: data, id: nil, type: type) { [weak self] in await self?.itemSaved($0) }
     }
 
     public func edit(_ id: String) async {
+        if editor?.id == id { return }
+        guard mayLeaveEditor(for: { [weak self] in await self?.edit(id) }) else { return }
         closeDetail()
         let model = ItemEditorModel(app: app, data: data, id: id, type: nil) { [weak self] in await self?.itemSaved($0) }
         do {
@@ -131,9 +135,40 @@ public final class VaultModel {
         }
     }
 
+    /// Closes the editor at once, whatever is in it (after a save, on leaving the screen, on a lock).
     public func closeEditor() {
         editor?.discard()
         editor = nil
+        afterDiscard = nil
+    }
+
+    // MARK: unsaved changes (ui-language.md §3: edits are never thrown away without asking)
+
+    /// What to do once the user has said "Discard changes".
+    private var afterDiscard: (@MainActor () async -> Void)?
+    /// The editor has changes and something wants to replace it: show "Discard your changes?".
+    public var asksToDiscard: Bool { afterDiscard != nil }
+
+    /// Closes the editor and runs `next`, or asks first when that would lose changes.
+    public func leaveEditor(then next: @escaping @MainActor () -> Void = {}) {
+        guard mayLeaveEditor(for: next) else { return }
+        closeEditor()
+        next()
+    }
+
+    public func keepEditing() { afterDiscard = nil }
+
+    @discardableResult
+    public func discardChanges() -> Task<Void, Never> {
+        let next = afterDiscard   // taken now: the dialog clears it when it closes
+        closeEditor()
+        return Task { await next?() }
+    }
+
+    private func mayLeaveEditor(for next: @escaping @MainActor () async -> Void) -> Bool {
+        guard editor?.hasChanges == true else { return true }
+        afterDiscard = next
+        return false
     }
 
     public func delete(_ id: String) async {
@@ -180,6 +215,7 @@ public final class VaultModel {
         editor?.discard()
         detail = nil
         editor = nil
+        afterDiscard = nil
         items = []
         conflicts = []
         matching = nil
@@ -296,12 +332,34 @@ public final class ItemEditorModel {
         self.data = data
         self.id = id
         self.onSaved = onSaved
-        self.document = Self.template(type: type ?? "login")
+        let empty = Self.template(type: type ?? "login")
+        self.document = empty
+        self.original = empty
     }
 
     func load() async throws {
         guard let id else { return }
         document = try await data.itemForEdit(id).document
+        original = document
+    }
+
+    /// The item as it was opened, to tell whether closing the editor would lose anything.
+    @ObservationIgnored private var original: JSONValue
+    /// The user chose or removed the icon. One that was fetched by itself is not a change to ask about.
+    @ObservationIgnored private var iconEdited = false
+
+    /// Whether the user changed something that is not saved.
+    public var hasChanges: Bool { iconEdited || Self.comparable(document) != Self.comparable(original) }
+
+    /// The parts the form can change. Fields write an empty text or list where there was none, which is no change.
+    private static func comparable(_ document: JSONValue) -> [String: JSONValue] {
+        guard case .object(var parts) = document else { return [:] }
+        parts["icon"] = nil
+        if case .object(var fields)? = parts.removeValue(forKey: "fields") {
+            if case .array(let urls)? = fields["urls"] { fields["urls"] = .array(urls.compactMap { $0["url"] }) }
+            for (key, value) in fields { parts["fields.\(key)"] = value }
+        }
+        return parts.filter { $0.value != .null && $0.value != .string("") && $0.value != .array([]) }
     }
 
     public var type: String { document["type"]?.stringValue ?? "login" }
@@ -531,6 +589,7 @@ public final class ItemEditorModel {
             return false
         }
         setIcon(png: png, source: "custom", from: nil)
+        iconEdited = true
         iconState = .idle
         return true
     }
@@ -541,6 +600,7 @@ public final class ItemEditorModel {
         document = .object(doc)
         iconState = .idle
         iconRemoved = true
+        iconEdited = true
     }
 
     private func setIcon(png: Data, source: String, from origin: String?, id: String? = nil) {
@@ -567,6 +627,7 @@ public final class ItemEditorModel {
             return false
         }
         setIcon(png: png, source: "builtin", from: nil, id: id)
+        iconEdited = true
         iconState = .idle
         return true
     }

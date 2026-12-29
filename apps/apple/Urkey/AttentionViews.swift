@@ -72,7 +72,7 @@ struct AttentionView: View {
                                 conflictRow(conflict)
                                 Spacer(minLength: 0)
                                 if model.selected?.id == conflict.id {
-                                    Image(systemName: "checkmark").foregroundStyle(Theme.accent).accessibilityHidden(true)
+                                    Image(.done).foregroundStyle(Theme.accent).accessibilityHidden(true)
                                 }
                             }
                         }
@@ -156,13 +156,13 @@ struct ConflictView: View {
                 }
             }
             ConflictButtons {
+                Button("Keep both") { Task { await model.resolve(.both) } }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("conflict.both")
                 Button("Keep this device's") { Task { await model.resolve(.local) } }
                     .accessibilityIdentifier("conflict.local")
                 Button("Keep the other") { Task { await model.resolve(.server) } }
                     .accessibilityIdentifier("conflict.server")
-                Button("Keep both") { Task { await model.resolve(.both) } }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("conflict.both")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -10,6 +10,7 @@ struct RevokedView: View {
     @State private var password = ""
     @State private var message: String?
     @State private var exported = false
+    @State private var confirmRemove = false
 
     var body: some View {
         ScrollView {
@@ -26,14 +27,14 @@ struct RevokedView: View {
                     .accessibilityIdentifier("revoked.password")
                 Button("Export unsynced changes…") { Task { await export() } }
                     .accessibilityIdentifier("revoked.export")
-                if exported { Label("Saved", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Theme.ok) }
+                if exported { Label("Saved", icon: .success).font(.callout).foregroundStyle(Theme.ok) }
                 #else
                 // No export on iOS (R-IOS-1, Q-N4-3): say plainly what removing the account costs.
                 Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this \(DeviceWord.name) and will be lost when you remove the account.")
                 #endif
             }
             if let message { Banner(kind: .error, text: message) }
-            Button("Remove from this \(DeviceWord.name)") { Task { try? await app.removeLocalAccount() } }
+            Button(RemoveAccountText.button) { confirmRemove = true }
                 .primaryAction()
                 .accessibilityIdentifier("revoked.remove")
         }
@@ -43,6 +44,9 @@ struct RevokedView: View {
         }
         .defaultScrollAnchor(.center)
         .scrollBounceBehavior(.basedOnSize)
+        .confirmDialog(
+            RemoveAccountText.title, isPresented: $confirmRemove, message: RemoveAccountText.message, confirm: RemoveAccountText.confirm
+        ) { Task { try? await app.removeLocalAccount() } }
     }
 
     #if os(macOS)

@@ -23,7 +23,7 @@ struct TotpEditorSection: View {
                 TotpEditRow(editor: editor)
             } else {
                 Button { adding = true } label: {
-                    Label("Add one-time password", systemImage: "plus.circle")
+                    Label("Add one-time password", icon: .add)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("editor.totp.add")
@@ -48,7 +48,7 @@ struct TotpEditorBlock: View {
                 TotpEditRow(editor: editor)
             } else {
                 Button { adding = true } label: {
-                    Label("Add one-time password", systemImage: "plus.circle").font(.body.weight(.medium))
+                    Label("Add one-time password", icon: .add).font(.body.weight(.medium))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
@@ -210,16 +210,16 @@ struct TotpAddSheet: View {
 
     @ViewBuilder private var imageActions: some View {
         #if os(macOS)
-        Button { choosingImage = true } label: { Label("Choose QR image…", systemImage: "photo") }
+        Button { choosingImage = true } label: { Label("Choose QR image…", icon: .chooseImage) }
             .buttonStyle(.borderless).accessibilityIdentifier("editor.totp.choose")
-        Button { pasteImage() } label: { Label("Paste QR image", systemImage: "doc.on.clipboard") }
+        Button { pasteImage() } label: { Label("Paste QR image", icon: .pasteImage) }
             .buttonStyle(.borderless).accessibilityIdentifier("editor.totp.pasteImage")
         #else
-        Button { startScanning() } label: { Label("Scan QR code", systemImage: "qrcode.viewfinder") }
+        Button { startScanning() } label: { Label("Scan QR code", icon: .scanCode) }
             .buttonStyle(.borderless).accessibilityIdentifier("editor.totp.scan")
-        PhotosPicker(selection: $photo, matching: .images) { Label("Choose from Photos", systemImage: "photo") }
+        PhotosPicker(selection: $photo, matching: .images) { Label("Choose from Photos", icon: .chooseImage) }
             .buttonStyle(.borderless).accessibilityIdentifier("editor.totp.photos")
-        Button { pasteImage() } label: { Label("Paste QR image", systemImage: "doc.on.clipboard") }
+        Button { pasteImage() } label: { Label("Paste QR image", icon: .pasteImage) }
             .buttonStyle(.borderless).accessibilityIdentifier("editor.totp.pasteImage")
         #endif
     }

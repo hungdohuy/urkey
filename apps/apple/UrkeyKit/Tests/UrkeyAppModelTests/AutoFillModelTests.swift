@@ -201,7 +201,7 @@ private func index(_ log: Log, _ prefix: String) -> Int? { log.events.firstIndex
     #expect(log.events.contains("all:"))
 
     await model.pick(bank)
-    #expect(model.mismatchPrompt == "This login is for bank.example, not github.com. Fill anyway?")
+    #expect(model.mismatchPrompt == "This login is for bank.example, not github.com.")
     #expect(model.state == .choosing([blog, github, bank], showAll: true))   // nothing filled yet
     #expect(!log.events.contains { $0.hasPrefix("fill:") })
 
@@ -254,7 +254,7 @@ private func index(_ log: Log, _ prefix: String) -> Int? { log.events.firstIndex
     await model.unlock()
     await model.showAllLogins()
     await model.pick(bare)
-    #expect(model.mismatchPrompt == "This login is for no website, not this site. Fill anyway?")
+    #expect(model.mismatchPrompt == "This login is for no website, not this site.")
 }
 
 // MARK: one-time codes
@@ -291,7 +291,7 @@ private func index(_ log: Log, _ prefix: String) -> Int? { log.events.firstIndex
     await model.unlock()
     #expect(model.state == .choosing([github, blog], showAll: false))
     #expect(model.pendingMismatch == bank)
-    #expect(model.mismatchPrompt == "This login is for bank.example, not github.com. Fill anyway?")
+    #expect(model.mismatchPrompt == "This login is for bank.example, not github.com.")
     #expect(!log.events.contains { $0.hasPrefix("fill:") || $0.hasPrefix("credential") })   // nothing revealed yet
     await model.confirmMismatch()
     #expect(model.state == .done)
@@ -384,7 +384,7 @@ private func index(_ log: Log, _ prefix: String) -> Int? { log.events.firstIndex
     await model.showAllLogins()
     await model.pick(lookAlike)
     #expect(model.requestedHost == "www.apple.com")
-    #expect(model.mismatchPrompt == "This login is for xn--pple-43d.com, not www.apple.com (site apple.com). Fill anyway?")
+    #expect(model.mismatchPrompt == "This login is for xn--pple-43d.com, not www.apple.com (site apple.com).")
 }
 
 // MARK: exits

@@ -105,13 +105,13 @@ public final class AutoFillModel {
     /// The site the request is about, for the texts ("No saved login for example.net").
     public var requestedHost: String { request.services.first?.host ?? "" }
 
-    /// "This login is for github.com, not example.net. Fill anyway?" while a mismatch waits.
+    /// "This login is for github.com, not example.net." while a mismatch waits.
     public var mismatchPrompt: String? {
         guard let pick = pendingMismatch else { return nil }
         // Both sides go through the same normalisation and show their registrable domain.
         let own = pick.host.isEmpty ? "no website" : HostDisplay.label(pick.host)
         let wanted = requestedHost.isEmpty ? "this site" : HostDisplay.label(requestedHost)
-        return "This login is for \(own), not \(wanted). Fill anyway?"
+        return "This login is for \(own), not \(wanted)."
     }
 
     // MARK: flow

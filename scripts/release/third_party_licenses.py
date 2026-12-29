@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""License texts of every Rust crate linked into the Mac app (apple-ffi) or urk (urkey-cli), for the downloads.
+"""License texts of every Rust crate linked into the Mac app (apple-ffi) or urk (urkey-cli), and of the icons in the app, for the
+downloads.
 
 usage: third_party_licenses.py <repo root> <output file> [crate, default apple-ffi]
 """
@@ -31,5 +32,8 @@ for p in sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["versio
         missing.append(p["name"])
     text = "\n\n".join(f.read_text("utf-8", "replace").strip() for f in files)
     parts.append(f"{'=' * 78}\n{p['name']} {p['version']}\nLicense: {p['license']}\nSource: {p['repository'] or 'https://crates.io/crates/' + p['name']}\n\n{text}\n")
-out.write_text("UrKey uses these open source Rust packages.\n\n" + "\n".join(parts), "utf-8")
+if crate == "apple-ffi":  # the icons of the apps (docs/ux/ui-language.md)
+    text = (root / "apps/apple/Shared/Lucide-LICENSE.txt").read_text("utf-8").strip()
+    parts.append(f"{'=' * 78}\nLucide icons\nLicense: ISC AND MIT\nSource: https://github.com/lucide-icons/lucide\n\n{text}\n")
+out.write_text("UrKey uses these open source packages.\n\n" + "\n".join(parts), "utf-8")
 print(f"{len(parts)} packages; no license file in the package itself (named by license id only): {', '.join(missing) or 'none'}")

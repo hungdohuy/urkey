@@ -16,19 +16,19 @@ struct SettingsView: View {
         Group {
             if app.phase == .unlocked {
                 TabView {
-                    GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
-                    SecurityTab().tabItem { Label("Security", systemImage: "lock.shield") }
-                    SSHTab().tabItem { Label("SSH", systemImage: "terminal") }
+                    GeneralTab().tabItem { Label("General", icon: .settings) }
+                    SecurityTab().tabItem { Label("Security", icon: .security) }
+                    SSHTab().tabItem { Label("SSH", icon: .ssh) }
                     // Both list what a server knows; a vault on this Mac only has none.
                     if !app.isDeviceOnly {
-                        DevicesTab().tabItem { Label("Devices", systemImage: "laptopcomputer.and.iphone") }
-                        ActivityTab().tabItem { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                        DevicesTab().tabItem { Label("Devices", icon: .devices) }
+                        ActivityTab().tabItem { Label("Activity", icon: .activity) }
                     }
-                    AboutTab().tabItem { Label("About", systemImage: "info.circle") }
+                    AboutTab().tabItem { Label("About", icon: .info) }
                 }
             } else {
                 VStack(spacing: Theme.space3) {
-                    Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.secondary)
+                    Image(.lock).font(.largeTitle).foregroundStyle(.secondary)
                     Text("Unlock UrKey to change its settings.").foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.locked")
                 }
@@ -177,7 +177,14 @@ struct ConfirmPasswordSheet: View {
     private var title: String {
         switch prompt.purpose {
         case .enableBiometricUnlock: "Turn on \(biometricName)"
-        case .stepUp: "Master password needed"
+        case .stepUp: "Confirm your master password"
+        }
+    }
+
+    private var action: String {
+        switch prompt.purpose {
+        case .enableBiometricUnlock: title
+        case .stepUp: "Confirm password"
         }
     }
 
@@ -205,7 +212,7 @@ struct ConfirmPasswordSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { onCancel() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("confirm.cancel")
-                Button(prompt.isBusy ? "Checking…" : "Continue") { Task { await prompt.confirm() } }
+                Button(prompt.isBusy ? "Checking…" : action) { Task { await prompt.confirm() } }
                     .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
                     .disabled(prompt.password.isEmpty || prompt.isBusy || prompt.throttle.isThrottled)
                     .accessibilityIdentifier("confirm.submit")
@@ -401,7 +408,7 @@ struct SecurityTab: View {
                     #endif
                 } else {
                     Section("Account") {
-                        Button("Remove this account from this \(DeviceWord.name)…", role: .destructive) { confirmRemove = true }
+                        Button(RemoveAccountText.button, role: .destructive) { confirmRemove = true }
                             .accessibilityIdentifier("settings.remove")
                     }
                 }
@@ -482,11 +489,9 @@ struct SecurityTab: View {
             if let model { DeleteVaultSheet { typed in await model.deleteVault(typed: typed) } }
         }
         #endif
-        .confirmationDialog("Remove this account from this \(DeviceWord.name)?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Sign out and remove", role: .destructive) { Task { await model?.removeAccount() } }
-        } message: {
-            Text("Changes that were never synced from this \(DeviceWord.name) are lost. Your vault stays on the server.")
-        }
+        .confirmDialog(
+            RemoveAccountText.title, isPresented: $confirmRemove, message: RemoveAccountText.message, confirm: RemoveAccountText.confirm
+        ) { Task { await model?.removeAccount() } }
     }
 
     #if os(macOS)
@@ -720,7 +725,7 @@ struct DevicesTab: View {
                         }
                         Spacer()
                         if !device.isRevoked {
-                            Button("Rename") { renaming = device; newName = device.name }
+                            Button("Rename…") { renaming = device; newName = device.name }
                             if model.canRevoke(device) {
                                 Button("Remove", role: .destructive) { removing = device }
                             }
@@ -751,14 +756,12 @@ struct DevicesTab: View {
             Button("Rename") { if let device = renaming { Task { await model?.rename(device, to: newName) } } }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog(
-            "Remove \(removing?.name ?? "this device")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Remove device", role: .destructive) { if let device = removing { Task { await model?.revoke(device) } } }
-        } message: {
-            Text("It is signed out at once and can't sync again unless someone signs in on it with your Secret Key.")
-        }
+        .confirmDialog(
+            "Remove \(removing.map { "“\($0.name)”" } ?? "this device")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            message: "It is signed out and can no longer sync. It may still have a copy of your vault, so change the vault key if it was lost.",
+            confirm: "Remove device"
+        ) { if let device = removing { Task { await model?.revoke(device) } } }
     }
 
     private func badge(_ text: String, _ color: Color) -> some View {
@@ -824,6 +827,7 @@ enum AppVersion {
 struct AboutTab: View {
     @Environment(AppModel.self) private var app
     @State private var server: String?
+    @State private var showLicenses = false
 
     var body: some View {
         VStack(spacing: Theme.space3) {
@@ -837,7 +841,14 @@ struct AboutTab: View {
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             if !app.isDeviceOnly, let server { Text(verbatim: "Server: \(server)")
                 .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("about.server") }
+            VStack(spacing: Theme.space1) {
+                Text("Icons by Lucide, ISC License.").font(.caption).foregroundStyle(.secondary)
+                Button("Open source licenses") { showLicenses = true }
+                    .linkButtonStyle().font(.caption).accessibilityIdentifier("about.licenses")
+            }
+            .padding(.top, Theme.space3)
         }
+        .sheet(isPresented: $showLicenses) { LicensesView() }
         .padding(Theme.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { server = await app.ownServerAddress() }

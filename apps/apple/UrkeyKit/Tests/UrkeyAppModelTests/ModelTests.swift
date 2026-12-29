@@ -605,6 +605,52 @@ import Testing
     #expect(h.app.vault?.detail?.id == "1", "after it was closed it opens again")
 }
 
+// MARK: unsaved changes (ui-language.md §3)
+
+@MainActor @Test func theEditorKnowsWhetherSomethingWouldBeLost() async throws {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("a", "Bank")]
+    await h.app.vault?.reload()
+    await h.app.vault?.edit("a")
+    let editor = try #require(h.app.vault?.editor)
+    #expect(!editor.hasChanges)
+    let title = editor.title
+    editor.notes = ""   // a form field writes an empty text where there was none
+    #expect(!editor.hasChanges)
+    editor.title = "Changed"
+    #expect(editor.hasChanges)
+    editor.title = title
+    #expect(!editor.hasChanges)
+    editor.addTag("work")
+    #expect(editor.hasChanges)
+}
+
+@MainActor @Test func leavingChangesAsksFirst() async throws {
+    let h = await Harness.unlocked()
+    h.data.items = [summary("a", "Bank")]
+    await h.app.vault?.reload()
+    let vault = try #require(h.app.vault)
+    vault.newItem(type: "login")
+    vault.newItem(type: "note")   // nothing typed yet: no question
+    #expect(vault.editor?.type == "note" && !vault.asksToDiscard)
+
+    vault.editor?.title = "Draft"
+    await vault.select("a")
+    #expect(vault.asksToDiscard && vault.editor?.title == "Draft" && vault.detail == nil)
+    vault.keepEditing()
+    #expect(!vault.asksToDiscard && vault.editor?.title == "Draft")
+
+    await vault.select("a")
+    await vault.discardChanges().value
+    #expect(!vault.asksToDiscard && vault.editor == nil && vault.detail?.id == "a")
+    #expect(h.data.saved.isEmpty)
+
+    var left = false
+    await vault.edit("a")
+    vault.leaveEditor { left = true }
+    #expect(left && vault.editor == nil)
+}
+
 // MARK: one-time password in the editor (screens.md §3.9)
 
 @Test @MainActor func aSetupLinkFillsTheOneTimePasswordWithItsOptions() async throws {

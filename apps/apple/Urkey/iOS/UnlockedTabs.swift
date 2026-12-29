@@ -15,16 +15,21 @@ struct UnlockedTabs: View {
     @Bindable var vault: VaultModel
     @State private var tab: AppTab = .vault
 
+    /// Leaving a tab closes its editor, so unsaved changes are asked about first.
+    private var selection: Binding<AppTab> {
+        Binding(get: { tab }, set: { new in if new != tab { vault.leaveEditor { tab = new } } })
+    }
+
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("Vault", systemImage: "key.fill", value: AppTab.vault) {
+        TabView(selection: selection) {
+            Tab("Vault", image: AppIcon.login.asset, value: AppTab.vault) {
                 VaultTab(vault: vault, isActive: tab == .vault).toastHost()
             }
             .badge(vault.conflicts.count)
-            Tab("Generator", systemImage: "wand.and.stars", value: AppTab.generator) {
+            Tab("Generator", image: AppIcon.generate.asset, value: AppTab.generator) {
                 GeneratorTab(vault: vault).toastHost()
             }
-            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
+            Tab("Settings", image: AppIcon.settings.asset, value: AppTab.settings) {
                 SettingsList().toastHost()
             }
             Tab(value: AppTab.search, role: .search) {

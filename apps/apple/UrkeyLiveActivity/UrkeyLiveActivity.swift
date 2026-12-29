@@ -29,7 +29,7 @@ struct CopyCountdownLiveActivity: Widget {
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: "doc.on.doc.fill").foregroundStyle(Color.urkeyAccent).font(.title3)
+                    Image(decorative: "lucide-copy").foregroundStyle(Color.urkeyAccent).font(.title3)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     CountdownRing(state: state, isStale: context.isStale).frame(width: 30, height: 30)
@@ -41,10 +41,10 @@ struct CopyCountdownLiveActivity: Widget {
                     if !context.isStale { ClearNowButton() }
                 }
             } compactLeading: {
-                Image(systemName: "doc.on.doc.fill").foregroundStyle(Color.urkeyAccent)
+                Image(decorative: "lucide-copy").foregroundStyle(Color.urkeyAccent)
             } compactTrailing: {
                 if context.isStale {
-                    Image(systemName: "checkmark").foregroundStyle(Color.urkeyAccent)
+                    Image(decorative: "lucide-check").foregroundStyle(Color.urkeyAccent)
                 } else {
                     Text(timerInterval: state.interval, pauseTime: nil, countsDown: true, showsHours: false)
                         .monospacedDigit().frame(width: 38).foregroundStyle(Color.urkeyAccent)
@@ -81,7 +81,7 @@ private struct CountdownRing: View {
 
     var body: some View {
         if isStale {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.urkeyAccent)
+            Image(decorative: "lucide-circle-check").foregroundStyle(Color.urkeyAccent)
         } else {
             ProgressView(timerInterval: state.interval, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                 .progressViewStyle(.circular)
@@ -93,7 +93,7 @@ private struct CountdownRing: View {
 private struct ClearNowButton: View {
     var body: some View {
         Button(intent: ClearCopiedIntent()) {
-            Label("Clear now", systemImage: "xmark.circle").frame(maxWidth: .infinity)
+            Label("Clear now", image: "lucide-x").frame(maxWidth: .infinity)
         }
         .tint(Color.urkeyAccent)
     }
@@ -107,7 +107,7 @@ private struct LockScreenCopyView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: "doc.on.doc.fill").foregroundStyle(Color.urkeyAccent).font(.title2)
+                Image(decorative: "lucide-copy").foregroundStyle(Color.urkeyAccent).font(.title2)
                 CopyCaption(state: state, isStale: isStale).frame(maxWidth: .infinity, alignment: .leading)
                 CountdownRing(state: state, isStale: isStale).frame(width: 34, height: 34)
             }

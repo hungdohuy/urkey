@@ -168,11 +168,16 @@ final class ScreenshotUITests: XCTestCase {
         tap(app.buttons["editor.save"])
         XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
         shot("detail-note")
+        tap(any(app, "detail.more"))
+        tap(app.buttons["Delete"].firstMatch)
+        XCTAssertTrue(app.alerts.buttons["Delete item"].firstMatch.waitForExistence(timeout: 5), "deleting asks first")
+        shot("dialog-delete")
+        tap(app.alerts.buttons["Cancel"].firstMatch)
         goBack(app)
         XCTAssertTrue(any(app, "item.GitHub").waitForExistence(timeout: 5))
         shot("vault-list")
         // The category menu in the title.
-        let titleMenu = app.buttons["All Items"].firstMatch
+        let titleMenu = app.buttons["All items"].firstMatch
         if titleMenu.exists {
             titleMenu.tap(); shot("title-menu")
             // A category with no items shows its picture (the made-up vault has no SSH key); back to all.
@@ -182,7 +187,7 @@ final class ScreenshotUITests: XCTestCase {
                 XCTAssertTrue(any(app, "list.emptyType").waitForExistence(timeout: 5))
                 shot("vault-ssh-empty")
                 app.buttons["SSH Keys"].firstMatch.tap()
-                app.buttons["All Items"].firstMatch.tap()
+                app.buttons["All items"].firstMatch.tap()
             } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap() }
         }
         // Generator tab.
@@ -213,7 +218,17 @@ final class ScreenshotUITests: XCTestCase {
         tap(any(app, "toolbar.new"))
         shot("new-menu")
         app.buttons["Login"].firstMatch.tap()
+        type("Draft", into: app.textFields["editor.title"])
         tap(app.buttons["editor.cancel"])
+        XCTAssertTrue(app.alerts.buttons["Discard changes"].firstMatch.waitForExistence(timeout: 5), "unsaved changes are not thrown away")
+        shot("dialog-discard")
+        tap(app.alerts.buttons["Keep editing"].firstMatch)
+        XCTAssertEqual(app.textFields["editor.title"].value as? String, "Draft")
+        // Another tab closes the editor, so it asks too and stays here until the answer.
+        openTab(app, "Generator")
+        tap(app.alerts.buttons["Discard changes"].firstMatch)
+        XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))
+        openTab(app, "Vault")
         // Lock screen (with the fake Face ID button; wrong password message).
         if app.buttons["toolbar.lock"].waitForExistence(timeout: 5) { app.buttons["toolbar.lock"].tap() }
         XCTAssertTrue(app.staticTexts["lock.title"].waitForExistence(timeout: 10))

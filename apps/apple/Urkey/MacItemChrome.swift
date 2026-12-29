@@ -90,7 +90,7 @@ struct CardRow<Value: View, Trailing: View>: View {
 /// An icon-only button for a row. With `revealOnHover` it is invisible until the pointer is over the row
 /// or the button has keyboard focus; it stays in the accessibility tree and the key view loop either way.
 struct RowIconButton: View {
-    let symbol: String
+    let icon: AppIcon
     let label: String
     let id: String
     var revealOnHover = false
@@ -100,7 +100,7 @@ struct RowIconButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).imageScale(.medium).frame(width: 26, height: 26).contentShape(Rectangle())
+            Image(icon).imageScale(.medium).frame(width: 26, height: 26).contentShape(Rectangle())
         }
         .foregroundStyle(Theme.text2)
         .focused($focused)
@@ -119,7 +119,7 @@ struct AddPill: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: "plus").font(.callout.weight(.medium))
+            Label(title, icon: .add).font(.callout.weight(.medium))
                 .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space1 + 1)
                 .background(Capsule().fill(Theme.accent.opacity(0.12)))
         }
@@ -213,7 +213,7 @@ struct TagChip: View {
         HStack(spacing: Theme.space1) {
             Text(tag).font(.callout)
             if let onRemove {
-                Button(action: onRemove) { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
+                Button(action: onRemove) { Image(.remove).font(.caption2.weight(.bold)) }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.text2)
                     .help("Remove tag \(tag)")

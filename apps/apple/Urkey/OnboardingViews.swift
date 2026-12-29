@@ -3,7 +3,7 @@ import UrkeyAppModel
 import UrkeyKit
 
 /// Welcome, create account, sign in and recovery (screens.md §3.1 to §3.5, native-ui-refresh.md §6.6).
-/// The welcome step is a centred column with **Create an account** as its one prominent button. The
+/// The welcome step is a centred column with **Create a new vault** as its one prominent button. The
 /// form steps are grouped `Form`s with the explanations in section footers.
 struct WelcomeView: View {
     @Bindable var model: OnboardingModel
@@ -95,11 +95,11 @@ struct WelcomeView: View {
 
     /// ADR 0027 §4: an UrKey server has no sign-up. Its administrator gives each user a one-time
     /// setup code, so the welcome offers Sign in first and "Use a setup code" for the first device.
-    /// Only a server in open mode (local development) offers "Create an account".
+    /// Only a server in open mode (local development) offers "Create a new vault".
     @ViewBuilder private var choices: some View {
         VStack(spacing: Theme.space3) {
             if model.accountCreation == .open {
-                Button("Create an account") { model.startCreate(withSetupCode: false) }
+                Button("Create a new vault") { model.startCreate(withSetupCode: false) }
                     .primaryAction()
                     .accessibilityIdentifier("welcome.create")
                 Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
@@ -118,7 +118,7 @@ struct WelcomeView: View {
                 .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
                 .accessibilityIdentifier("welcome.deviceOnly")
             #endif
-            Button("I lost my master password") { model.go(to: .recoverKey) }
+            Button("Use a Recovery Key") { model.go(to: .recoverKey) }
                 .linkButtonStyle()
                 .padding(.top, Theme.space2)
                 .accessibilityIdentifier("welcome.recover")
@@ -139,15 +139,14 @@ private struct UnreadableVault: View {
             if let error = model.error { Banner(kind: .error, text: error.message) }
             Button("Try again") { Task { await model.retryUnreadableVault() } }
                 .primaryAction().accessibilityIdentifier("welcome.unreadable.retry")
-            Button("Delete the saved vault…") { confirmDelete = true }
+            Button("Delete the saved vault") { confirmDelete = true }
                 .linkButtonStyle().accessibilityIdentifier("welcome.unreadable.delete")
         }
-        .confirmationDialog("Delete the vault saved on this \(DeviceWord.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete it", role: .destructive) { Task { await model.discardUnreadableVault() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("If it was kept on this \(DeviceWord.name) only, this is its only copy and can't be undone. A vault on a server stays there.")
-        }
+        .confirmDialog(
+            "Delete the vault saved on this \(DeviceWord.name)?", isPresented: $confirmDelete,
+            message: "If it was kept on this \(DeviceWord.name) only, this is its only copy and you can't undo this. A vault on a server stays there.",
+            confirm: "Delete vault"
+        ) { Task { await model.discardUnreadableVault() } }
     }
 }
 
@@ -231,7 +230,7 @@ private struct ServerField: View {
         return Label {
             Text(verbatim: note.text).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            if let good = note.isGood { Image(systemName: good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill") }
+            if let good = note.isGood { Image(good ? .success : .warning) }
         }
         .font(.caption)
         .foregroundStyle(note.isGood == true ? Theme.ok : note.isGood == false ? Theme.danger : Color.secondary)
@@ -320,7 +319,7 @@ struct CreateDeviceOnlyForm: View {
             model: model, title: "Keep your vault on this Mac only",
             warning: "This Mac will have the only copy: no server, no sync. If the Mac is lost, erased or breaks, your vault is gone unless you saved an encrypted copy somewhere else.",
             showsServer: false,
-            actionTitle: model.isBusy ? "Creating your keys…" : "Create my vault", actionIdentifier: "deviceOnly.submit",
+            actionTitle: model.isBusy ? "Creating your keys…" : "Create vault", actionIdentifier: "deviceOnly.submit",
             submit: { Task { await model.createDeviceOnly() } }, backTitle: "Back", back: { model.go(to: .welcome) }
         ) {
             SecureField("Master password", text: $model.password, prompt: Text("At least 10 characters"))
@@ -344,8 +343,8 @@ struct CreateAccountForm: View {
     var body: some View {
         #if os(macOS)
         MacFormPage(
-            model: model, title: model.usesSetupCode ? "Set up your account" : "Create your account",
-            actionTitle: model.isBusy ? "Creating your keys…" : "Create account", actionIdentifier: "create.submit",
+            model: model, title: model.usesSetupCode ? "Set up your account" : "Create your vault",
+            actionTitle: model.isBusy ? "Creating your keys…" : "Create vault", actionIdentifier: "create.submit",
             submit: { Task { await model.create() } }, backTitle: "Back", back: { model.go(to: .welcome) }
         ) {
             TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
@@ -390,14 +389,14 @@ struct CreateAccountForm: View {
                     .accessibilityIdentifier("create.device")
             }
         } header: {
-            Text(model.usesSetupCode ? "Set up your account" : "Create your account")
+            Text(model.usesSetupCode ? "Set up your account" : "Create your vault")
         } footer: {
             Text(Self.notes(model.usesSetupCode))
         }
         ServerField(model: model)
         FormErrors(problem: model.problem, error: model.errorMessage)
         FormActions(
-            title: model.isBusy ? "Creating your keys…" : "Create account", busy: model.isBusy,
+            title: model.isBusy ? "Creating your keys…" : "Create vault", busy: model.isBusy,
             identifier: "create.submit", submit: { Task { await model.create() } },
             backTitle: "Back", back: { model.go(to: .welcome) })
         #endif
@@ -439,7 +438,7 @@ struct SignInForm: View {
             if !model.secretKeyText.isEmpty {
                 Label(
                     model.secretKeyLooksValid ? "Secret Key looks right" : "Keep typing: the check character isn't valid yet",
-                    systemImage: model.secretKeyLooksValid ? "checkmark.circle.fill" : "ellipsis.circle")
+                    icon: model.secretKeyLooksValid ? .success : .incomplete)
                     .foregroundStyle(model.secretKeyLooksValid ? Theme.ok : Color.secondary)
             }
         }
@@ -470,7 +469,7 @@ struct SignInForm: View {
                 if !model.secretKeyText.isEmpty {
                     Label(
                         model.secretKeyLooksValid ? "Secret Key looks right" : "Keep typing: the check character isn't valid yet",
-                        systemImage: model.secretKeyLooksValid ? "checkmark.circle.fill" : "ellipsis.circle")
+                        icon: model.secretKeyLooksValid ? .success : .incomplete)
                         .foregroundStyle(model.secretKeyLooksValid ? Theme.ok : Color.secondary)
                 }
             }
@@ -495,7 +494,7 @@ struct RecoveryForm: View {
         #if os(macOS)
         if model.step == .recoverKey {
             MacFormPage(
-                model: model, title: "Recover your account",
+                model: model, title: "Recover your vault",
                 actionTitle: model.isBusy ? "Checking…" : "Continue", actionIdentifier: "recover.continue",
                 submit: { Task { await model.beginRecovery() } }, backTitle: "Back", back: { model.go(to: .welcome) }
             ) {
@@ -539,7 +538,7 @@ struct RecoveryForm: View {
                         .secretEntry().accessibilityIdentifier("recover.key")
                 }
             } header: {
-                Text("Recover your account")
+                Text("Recover your vault")
             } footer: {
                 Text("Enter your email and the Recovery Key from your Emergency Kit.")
             }

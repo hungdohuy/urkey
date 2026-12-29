@@ -86,16 +86,22 @@ struct ItemDetailView: View {
     }
 
     fileprivate func editButton(_ item: ItemDetail) -> some View {
-        Button("Edit") { Task { await vault.edit(detail.id) } }
+        Button { Task { await vault.edit(detail.id) } } label: {
+            #if os(macOS)
+            Label("Edit", icon: .edit).labelStyle(.titleAndIcon)
+            #else
+            Text("Edit")
+            #endif
+        }
             .disabled(!item.editable)
             .accessibilityIdentifier("detail.edit")
     }
 
     fileprivate var moreMenu: some View {
         Menu {
-            Button("Delete", role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
+            Button("Delete", icon: .delete, role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
         } label: {
-            Label("More", systemImage: "ellipsis")
+            Label("More", icon: .more)
         }
         .menuIndicator(.hidden)
         .fixedSize()
@@ -127,7 +133,7 @@ struct ItemDetailView: View {
                             Text(text).textSelection(.enabled)
                         } actions: {
                             if let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()) {
-                                Button("Open") { openURL(url) }.touchTarget().accessibilityIdentifier("detail.open.url")
+                                Button("Open website") { openURL(url) }.touchTarget().accessibilityIdentifier("detail.open.url")
                             }
                         }
                     }
@@ -168,11 +174,7 @@ struct ItemDetailView: View {
                     }
                 }
             }
-            .confirmationDialog("Reveal the private key?", isPresented: $confirmPrivateKey, titleVisibility: .visible) {
-                Button("Reveal") { Task { await detail.reveal(.privateKey) } }
-            } message: {
-                Text("Only reveal this if you need to copy it somewhere safe.")
-            }
+            .modifier(RevealConfirmation(isPresented: $confirmPrivateKey) { Task { await detail.reveal(.privateKey) } })
         }
     }
 
@@ -212,7 +214,7 @@ struct ItemDetailView: View {
     }
 
     private func copyButton(_ label: String, id: String, action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: { Image(systemName: "doc.on.doc").touchTarget() }
+        Button { Task { await action() } } label: { Image(.copy).touchTarget() }
             .help(label)
             .accessibilityLabel(label)
             .accessibilityIdentifier(id)
@@ -290,26 +292,37 @@ struct TotpView: View {
             if let receipt = detail.copyTotp() {
                 toast.show("One-time code copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
             }
-        } label: { Image(systemName: "doc.on.doc").touchTarget() }
+        } label: { Image(.copy).touchTarget() }
             .help("Copy one-time code").accessibilityLabel("Copy one-time code")
             .accessibilityIdentifier("detail.copy.totp")
     }
 }
 
-/// The "Delete this item?" confirmation, shared by the iPhone form and the Mac layout.
+/// "Reveal the private key?", shared by the iPhone form and the Mac layout.
+private struct RevealConfirmation: ViewModifier {
+    @Binding var isPresented: Bool
+    let onReveal: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmDialog(
+            "Reveal the private key?", isPresented: $isPresented, message: "Anyone who can see your screen can read it.",
+            confirm: "Reveal private key", destructive: false, action: onReveal)
+    }
+}
+
+/// "Delete this item?", shared by the item, its row in the list and both layouts.
 struct DeleteConfirmation: ViewModifier {
     @Environment(AppModel.self) private var app
     @Binding var isPresented: Bool
     let onDelete: () -> Void
 
     func body(content: Content) -> some View {
-        content.confirmationDialog("Delete this item?", isPresented: $isPresented, titleVisibility: .visible) {
-            Button("Delete", role: .destructive, action: onDelete)
-        } message: {
-            Text(app.isDeviceOnly
-                ? "It is removed from this \(DeviceWord.name), which has the only copy."
-                : "It is removed from all your devices the next time they sync.")
-        }
+        content.confirmDialog(
+            "Delete this item?", isPresented: $isPresented,
+            message: app.isDeviceOnly
+                ? "This \(DeviceWord.name) has the only copy. You can't undo this."
+                : "Your other devices delete it at their next sync. You can't undo this.",
+            confirm: "Delete item", action: onDelete)
     }
 }
 
@@ -413,7 +426,7 @@ extension ItemDetailView {
                     CardRow("username") {
                         Text(username).textSelection(.enabled).accessibilityIdentifier("detail.username")
                     } trailing: {
-                        RowIconButton(symbol: "doc.on.doc", label: "Copy username", id: "detail.copy.username", revealOnHover: true) {
+                        RowIconButton(icon: .copy, label: "Copy username", id: "detail.copy.username", revealOnHover: true) {
                             Task { await copy(.username, noun: "Username") }
                         }
                     }
@@ -443,7 +456,7 @@ extension ItemDetailView {
                     .accessibilityIdentifier("detail.url")
             }
             if let url {
-                Button { openURL(url) } label: { Label("Open", systemImage: "arrow.up.right") }
+                Button { openURL(url) } label: { Label("Open website", icon: .openWebsite) }
                     .buttonStyle(.borderless).foregroundStyle(Theme.accent)
                     .help("Open \(url.host() ?? text) in your browser")
                     .accessibilityIdentifier("detail.open.url")
@@ -491,19 +504,15 @@ extension ItemDetailView {
                         Text("••••••••").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.text2)
                             .accessibilityLabel("Private key, hidden")
                     } trailing: {
-                        RowIconButton(symbol: "eye", label: "Reveal private key", id: "detail.reveal.privateKey") { confirmPrivateKey = true }
-                        RowIconButton(symbol: "doc.on.doc", label: "Copy private key", id: "detail.copy.privateKey") {
+                        RowIconButton(icon: .show, label: "Reveal private key", id: "detail.reveal.privateKey") { confirmPrivateKey = true }
+                        RowIconButton(icon: .copy, label: "Copy private key", id: "detail.copy.privateKey") {
                             Task { await copy(.privateKey, noun: "Private key") }
                         }
                     }
                 }
             }
         }
-        .confirmationDialog("Reveal the private key?", isPresented: $confirmPrivateKey, titleVisibility: .visible) {
-            Button("Reveal") { Task { await detail.reveal(.privateKey) } }
-        } message: {
-            Text("Only reveal this if you need to copy it somewhere safe.")
-        }
+        .modifier(RevealConfirmation(isPresented: $confirmPrivateKey) { Task { await detail.reveal(.privateKey) } })
     }
 
     // MARK: concealed values
@@ -526,13 +535,13 @@ extension ItemDetailView {
         } trailing: {
             if let shown, field == .password { StrengthBadge(password: shown).padding(.trailing, Theme.space1) }
             if shown != nil {
-                RowIconButton(symbol: "eye.slash", label: "Hide \(noun.lowercased())", id: "detail.hide.\(key)") { detail.hide() }
+                RowIconButton(icon: .hide, label: "Hide \(noun.lowercased())", id: "detail.hide.\(key)") { detail.hide() }
             } else {
-                RowIconButton(symbol: "eye", label: "Reveal \(noun.lowercased())", id: "detail.reveal.\(key)") {
+                RowIconButton(icon: .show, label: "Reveal \(noun.lowercased())", id: "detail.reveal.\(key)") {
                     Task { await detail.reveal(field) }
                 }
             }
-            RowIconButton(symbol: "doc.on.doc", label: "Copy \(noun.lowercased())", id: "detail.copy.\(key)") {
+            RowIconButton(icon: .copy, label: "Copy \(noun.lowercased())", id: "detail.copy.\(key)") {
                 Task { await copy(field, noun: noun) }
             }
         }
@@ -554,7 +563,7 @@ struct ItemDatesFooter: View {
                     withAnimation(.snappy(duration: 0.2)) { expanded.toggle() }
                 } label: {
                     HStack(spacing: Theme.space2) {
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        Image(.opens).font(.caption.weight(.semibold))
                             .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12)
                         Text("Last edited \(Self.format(edited))")
                         Spacer(minLength: 0)

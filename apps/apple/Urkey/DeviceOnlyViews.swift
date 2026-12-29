@@ -121,7 +121,7 @@ struct BackupReminder: View {
         if app.backupAdvice != .none {
             VStack(alignment: .leading, spacing: Theme.space2) {
                 Label(app.backupAdvice == .neverBackedUp ? "Only this Mac has your vault" : "Your backup is out of date",
-                    systemImage: "externaldrive.badge.exclamationmark")
+                    icon: .backup)
                     .font(.callout.weight(.semibold)).foregroundStyle(Theme.warn)
                 Text("Save an encrypted copy somewhere else, so losing this Mac doesn't lose your passwords.")
                     // No fixedSize here: measured at the column's minimum width it makes the split view taller than

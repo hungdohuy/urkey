@@ -30,7 +30,7 @@ struct AutoFillView: View {
             await model.promptBiometricsOnce()
         }
         .alert(
-            "Fill anyway?",
+            "Fill on a different website?",
             isPresented: Binding(get: { model.pendingMismatch != nil }, set: { if !$0 { model.dismissMismatch() } })
         ) {
             Button("Fill anyway", role: .destructive) { Task { await model.confirmMismatch() } }
@@ -44,7 +44,7 @@ struct AutoFillView: View {
     private var title: String {
         switch model.state {
         case .locked, .unlocking: "Unlock UrKey"
-        case .choosing: "Choose a Login"
+        case .choosing: "Choose a login"
         default: "UrKey"
         }
     }
@@ -146,7 +146,7 @@ struct AutoFillView: View {
             .accessibilityIdentifier("autofill.list")
             Section {
                 if showAll {
-                    Button("Matches") { model.showMatches() }.accessibilityIdentifier("autofill.showMatches")
+                    Button("Show matching logins") { model.showMatches() }.accessibilityIdentifier("autofill.showMatches")
                 } else {
                     Button("Show all logins") { Task { await model.showAllLogins() } }
                         .accessibilityIdentifier("autofill.showAll")

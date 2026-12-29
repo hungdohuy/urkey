@@ -162,7 +162,7 @@ final class VaultUITests: XCTestCase {
         any(app, "detail.more").click()
         // The item belongs to the More-actions menu: `app.menuItems` would also match the Edit menu's.
         any(app, "detail.more").menuItems["Delete"].click()
-        let confirm = app.sheets.buttons["Delete"].firstMatch   // in the sheet: `app.buttons` also matches the Touch Bar
+        let confirm = app.sheets.buttons["Delete item"].firstMatch   // in the sheet: `app.buttons` also matches the Touch Bar
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "deleting asks for confirmation")
         confirm.click()
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 10), "the vault is empty again")

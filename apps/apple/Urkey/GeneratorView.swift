@@ -35,7 +35,7 @@ struct GeneratorView: View {
                 if let strength = model.strength, let bits = model.bits { strengthRow(strength, bits: bits) }
                 if let error = model.error { Banner(kind: .error, text: error.message) }
                 if let onUse {
-                    Button("Use This Password") { onUse() }
+                    Button("Use this password") { onUse() }
                         .primaryAction().listRowSeparator(.hidden)
                         .accessibilityIdentifier("generator.use")
                 } else {
@@ -74,7 +74,7 @@ struct GeneratorView: View {
         .onAppear { if model.value == nil { model.generate() } }
     }
 
-    /// The value on the left; copy and regenerate as quiet icon buttons on the right.
+    /// The value on the left; copy and make another as quiet icon buttons on the right.
     private var valueRow: some View {
         HStack(spacing: Theme.space2) {
             Text(model.value ?? " ")
@@ -83,8 +83,8 @@ struct GeneratorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("generator.value")
             if onUse != nil { copyButton(labelled: false) }
-            Button { model.generate() } label: { Image(systemName: "arrow.clockwise").touchTarget() }
-                .help("Regenerate").accessibilityLabel("Regenerate")
+            Button { model.generate() } label: { Image(.refresh).touchTarget() }
+                .help("Make another").accessibilityLabel("Make another")
                 .accessibilityIdentifier("generator.regenerate")
         }
         .buttonStyle(.borderless)
@@ -123,10 +123,10 @@ struct GeneratorView: View {
             toast.show("\(noun) copied · Clears in \(Int(receipt.clearsIn.components.seconds)) s")
         }
         if labelled {
-            Button(action: action) { Label("Copy", systemImage: "doc.on.doc") }
+            Button(action: action) { Label("Copy", icon: .copy) }
                 .disabled(model.value == nil).accessibilityIdentifier("generator.copy")
         } else {
-            Button(action: action) { Image(systemName: "doc.on.doc").touchTarget() }
+            Button(action: action) { Image(.copy).touchTarget() }
                 .help("Copy").accessibilityLabel("Copy")
                 .disabled(model.value == nil).accessibilityIdentifier("generator.copy")
         }

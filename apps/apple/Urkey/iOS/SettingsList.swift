@@ -15,16 +15,16 @@ struct SettingsList: View {
             Group {
                 if app.phase == .unlocked {
                     List {
-                        link("General", "gearshape", id: "settings.general") { GeneralTab() }
-                        link("Security", "lock.shield", id: "settings.security") { SecurityTab() }
-                        link("AutoFill", "key.viewfinder", id: "settings.autofill") { AutoFillTab() }
-                        link("Devices", "laptopcomputer.and.iphone", id: "settings.devices") { DevicesTab() }
-                        link("Activity", "clock.arrow.circlepath", id: "settings.activity") { ActivityTab() }
-                        link("About", "info.circle", id: "settings.about") { AboutTab() }
+                        link("General", .settings, id: "settings.general") { GeneralTab() }
+                        link("Security", .security, id: "settings.security") { SecurityTab() }
+                        link("AutoFill", .autofill, id: "settings.autofill") { AutoFillTab() }
+                        link("Devices", .devices, id: "settings.devices") { DevicesTab() }
+                        link("Activity", .activity, id: "settings.activity") { ActivityTab() }
+                        link("About", .info, id: "settings.about") { AboutTab() }
                     }
                 } else {
                     VStack(spacing: Theme.space3) {
-                        Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.tertiary)
+                        Image(.lock).font(.largeTitle).foregroundStyle(.tertiary)
                         Text("Unlock UrKey to change its settings.").foregroundStyle(.secondary)
                             .accessibilityIdentifier("settings.locked")
                     }
@@ -36,12 +36,12 @@ struct SettingsList: View {
     }
 
     private func link<Destination: View>(
-        _ title: String, _ icon: String, id: String, @ViewBuilder destination: () -> Destination
+        _ title: String, _ icon: AppIcon, id: String, @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
             destination().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         } label: {
-            Label(title, systemImage: icon)
+            Label(title, icon: icon)
         }
         .accessibilityIdentifier(id)
     }
@@ -60,7 +60,7 @@ struct AutoFillTab: View {
         Form {
             if let model {
                 Section("Password provider") {
-                    Label(model.statusText, systemImage: model.needsSystemSetup ? "exclamationmark.triangle" : "checkmark.circle")
+                    Label(model.statusText, icon: model.needsSystemSetup ? .warning : .success)
                         .accessibilityIdentifier("settings.autofill.status")
                     if model.needsSystemSetup {
                         Text(AutoFillSettingsModel.enableGuidance).font(.caption).foregroundStyle(.secondary)

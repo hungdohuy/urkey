@@ -9,36 +9,39 @@ import UrkeyAppModel
 /// icon does not depend on the appearance it was picked in.
 struct BuiltinIcon: Identifiable {
     let id: String
-    let symbol: String
+    /// A Lucide drawing in `Lucide.xcassets`; the `id` stored in items is older and stays.
+    let drawing: String
     let label: String
     let tint: HexPair
 
     static let all: [BuiltinIcon] = [
         ("globe", "globe", "Website", ThemeHex.typeLogin),
-        ("envelope", "envelope.fill", "Mail", ThemeHex.typeLogin),
-        ("creditcard", "creditcard.fill", "Card", ThemeHex.typeNote),
-        ("building.columns", "building.columns.fill", "Bank", ThemeHex.typeSSH),
-        ("cart", "cart.fill", "Shopping", ThemeHex.warn),
-        ("gamecontroller", "gamecontroller.fill", "Games", ThemeHex.typeSSH),
-        ("cloud", "cloud.fill", "Cloud", ThemeHex.typeLogin),
-        ("server.rack", "server.rack", "Server", ThemeHex.typeUnknown),
-        ("terminal", "terminal.fill", "Terminal", ThemeHex.typeUnknown),
+        ("envelope", "mail", "Mail", ThemeHex.typeLogin),
+        ("creditcard", "credit-card", "Card", ThemeHex.typeNote),
+        ("building.columns", "landmark", "Bank", ThemeHex.typeSSH),
+        ("cart", "shopping-cart", "Shopping", ThemeHex.warn),
+        ("gamecontroller", "gamepad-2", "Games", ThemeHex.typeSSH),
+        ("cloud", "cloud", "Cloud", ThemeHex.typeLogin),
+        ("server.rack", "server", "Server", ThemeHex.typeUnknown),
+        ("terminal", "square-terminal", "Terminal", ThemeHex.typeUnknown),
         ("wifi", "wifi", "Wi-Fi", ThemeHex.accent),
-        ("play.tv", "play.tv.fill", "Streaming", ThemeHex.danger),
-        ("music.note", "music.note", "Music", ThemeHex.danger),
-        ("heart", "heart.fill", "Health", ThemeHex.danger),
-        ("briefcase", "briefcase.fill", "Work", ThemeHex.typeNote),
-        ("graduationcap", "graduationcap.fill", "School", ThemeHex.accent),
-        ("airplane", "airplane", "Travel", ThemeHex.typeLogin),
-        ("house", "house.fill", "Home", ThemeHex.ok),
-        ("lock", "lock.fill", "Security", ThemeHex.typeSSH),
-        ("person.2", "person.2.fill", "Social", ThemeHex.accent),
-        ("photo", "photo.fill", "Photos", ThemeHex.typeNote),
-        ("book", "book.fill", "Reading", ThemeHex.ok),
-        ("bag", "bag.fill", "Store", ThemeHex.warn),
-        ("cross.case", "cross.case.fill", "Medical", ThemeHex.danger),
-        ("car", "car.fill", "Car", ThemeHex.typeUnknown),
-    ].map { BuiltinIcon(id: $0.0, symbol: $0.1, label: $0.2, tint: $0.3) }
+        ("play.tv", "tv-minimal-play", "Streaming", ThemeHex.danger),
+        ("music.note", "eighth-notes", "Music", ThemeHex.danger),
+        ("heart", "heart", "Health", ThemeHex.danger),
+        ("briefcase", "briefcase", "Work", ThemeHex.typeNote),
+        ("graduationcap", "graduation-cap", "School", ThemeHex.accent),
+        ("airplane", "plane", "Travel", ThemeHex.typeLogin),
+        ("house", "house", "Home", ThemeHex.ok),
+        ("lock", "lock", "Security", ThemeHex.typeSSH),
+        ("person.2", "users", "Social", ThemeHex.accent),
+        ("photo", "image", "Photos", ThemeHex.typeNote),
+        ("book", "book-open", "Reading", ThemeHex.ok),
+        ("bag", "shopping-bag", "Store", ThemeHex.warn),
+        ("cross.case", "briefcase-medical", "Medical", ThemeHex.danger),
+        ("car", "car", "Car", ThemeHex.typeUnknown),
+    ].map { BuiltinIcon(id: $0.0, drawing: $0.1, label: $0.2, tint: $0.3) }
+
+    var asset: String { "lucide-\(drawing)" }
 
     static func named(_ id: String) -> BuiltinIcon? { all.first { $0.id == id } }
 }
@@ -50,7 +53,7 @@ struct BuiltinIconTile: View {
     var fixedLight = false
 
     var body: some View {
-        Image(systemName: icon.symbol)
+        Image(decorative: icon.asset)
             .font(.system(size: size * 0.5, weight: .medium))
             .foregroundStyle(fixedLight ? Color.white : Theme.typeGlyph)
             .frame(width: size, height: size)

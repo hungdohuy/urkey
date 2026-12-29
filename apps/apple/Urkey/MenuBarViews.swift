@@ -138,7 +138,7 @@ struct MenuBarPopover: View {
     private var unlocked: some View {
         VStack(spacing: 0) {
             HStack(spacing: Theme.space2) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(.search).foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Search logins", text: $model.query)
                     .textFieldStyle(.plain).font(.title3)
                     .focused($searchFocused)
@@ -170,7 +170,7 @@ struct MenuBarPopover: View {
                 .padding(Theme.space2)
             }
             if let feedback = model.feedback {
-                Label(feedback, systemImage: "checkmark.circle.fill")
+                Label(feedback, icon: .success)
                     .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                     .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,17 +190,17 @@ struct MenuBarPopover: View {
                     .buttonStyle(MenuBarBarButtonStyle())
                     .accessibilityIdentifier("menubar.open")
                 Spacer()
-                BarIcon("Lock Now", "lock", id: "menubar.lock", shortcut: "⌘L") {
+                BarIcon("Lock Now", .lock, id: "menubar.lock", shortcut: "⌘L") {
                     model.lockNow()
                     actions.closePopover()
                 }
                 .keyboardShortcut("l", modifiers: .command)
-                BarIcon("Settings…", "gearshape", id: "menubar.settings", shortcut: "⌘,") { actions.showSettings() }
+                BarIcon("Settings…", .settings, id: "menubar.settings", shortcut: "⌘,") { actions.showSettings() }
             } else {
                 Wordmark(size: 13).padding(.leading, Theme.space2)
                 Spacer()
             }
-            BarIcon("Quit UrKey", "power", id: "menubar.quit", shortcut: "⌘Q") { actions.quit() }
+            BarIcon("Quit UrKey", .quit, id: "menubar.quit", shortcut: "⌘Q") { actions.quit() }
         }
         .padding(.horizontal, Theme.space2).padding(.vertical, 6)
     }
@@ -295,21 +295,21 @@ private struct MenuBarBarButtonStyle: ButtonStyle {
 
 private struct BarIcon: View {
     let title: String
-    let symbol: String
+    let icon: AppIcon
     let id: String
     let shortcut: String
     let action: () -> Void
 
-    init(_ title: String, _ symbol: String, id: String, shortcut: String, action: @escaping () -> Void) {
+    init(_ title: String, _ icon: AppIcon, id: String, shortcut: String, action: @escaping () -> Void) {
         self.title = title
-        self.symbol = symbol
+        self.icon = icon
         self.id = id
         self.shortcut = shortcut
         self.action = action
     }
 
     var body: some View {
-        Button(action: action) { Image(systemName: symbol) }
+        Button(action: action) { Image(icon) }
             .buttonStyle(MenuBarBarButtonStyle())
             .help("\(title) (\(shortcut))")
             .accessibilityLabel(title)
@@ -347,27 +347,27 @@ private struct MenuBarRowView: View {
             .accessibilityIdentifier("menubar.copyPassword.\(index)")
 
             Menu {
-                Button("Copy Username") { Task { await model.copyUsername(row.id) } }
+                Button("Copy Username", icon: .copy) { Task { await model.copyUsername(row.id) } }
                     .accessibilityIdentifier("menubar.copyUsername")
-                Button("Copy Password") { Task { await model.copyPassword(row.id) } }
+                Button("Copy Password", icon: .copy) { Task { await model.copyPassword(row.id) } }
                     .accessibilityIdentifier("menubar.copyPassword")
                 if row.hasTotp {
-                    Button("Copy One-Time Code") { Task { await model.copyOneTimeCode(row.id) } }
+                    Button("Copy One-Time Code", icon: .copy) { Task { await model.copyOneTimeCode(row.id) } }
                         .accessibilityIdentifier("menubar.copyCode")
                 }
                 Divider()
-                Button("Open in UrKey") {
+                Button("Open in UrKey", icon: .login) {
                     Task {
                         if await model.openInApp(row.id) { actions.showMainWindow() }
                     }
                 }
                 .accessibilityIdentifier("menubar.openInApp")
                 if row.hasWebsite {
-                    Button("Open Website") { Task { await model.openWebsite(row.id) } }
+                    Button("Open Website", icon: .openWebsite) { Task { await model.openWebsite(row.id) } }
                         .accessibilityIdentifier("menubar.openWebsite")
                 }
             } label: {
-                Image(systemName: "ellipsis").imageScale(.large).foregroundStyle(.secondary)
+                Image(.more).imageScale(.large).foregroundStyle(.secondary)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("More actions for \(row.title)")

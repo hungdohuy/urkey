@@ -63,14 +63,14 @@ private struct VaultList: View {
         ItemListView(vault: vault, selection: $selection, groupByType: groupByType) {
             if !vault.conflicts.isEmpty {
                 Button { showConflicts = true } label: {
-                    Label("Needs attention (\(vault.conflicts.count))", systemImage: "exclamationmark.triangle.fill")
+                    Label("Needs attention (\(vault.conflicts.count))", icon: .warning)
                         .foregroundStyle(Theme.warn)
                 }
                 .accessibilityIdentifier("toolbar.attention")
             }
             if case .tag(let tag) = vault.filter {
                 Button { vault.filter = .all } label: {
-                    Label("Tag: \(tag)", systemImage: "xmark.circle.fill")
+                    Label("Tag: \(tag)", icon: .remove)
                 }
                 .accessibilityHint("Shows all items again")
                 .accessibilityIdentifier("vault.tagFilter")
@@ -81,7 +81,7 @@ private struct VaultList: View {
         .toolbarTitleMenu { categoryMenu }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { app.lock() } label: { Label("Lock", systemImage: "lock.fill") }
+                Button { app.lock() } label: { Label("Lock", icon: .lock) }
                     .accessibilityLabel("Lock UrKey")
                     .accessibilityIdentifier("toolbar.lock")
             }
@@ -89,13 +89,14 @@ private struct VaultList: View {
             ToolbarItem(placement: .topBarLeading) { SyncStatusButton(state: app.syncState) }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Login") { vault.newItem(type: "login") }
+                    Button("Login", icon: .login) { vault.newItem(type: "login") }
                         .keyboardShortcut("n", modifiers: .command).accessibilityIdentifier("new.login")
-                    Button("Secure Note") { vault.newItem(type: "note") }.accessibilityIdentifier("new.note")
-                    Button("SSH Key") { vault.newItem(type: "ssh_key") }.accessibilityIdentifier("new.ssh")
+                    Button("Secure Note", icon: .note) { vault.newItem(type: "note") }.accessibilityIdentifier("new.note")
+                    Button("SSH Key", icon: .ssh) { vault.newItem(type: "ssh_key") }.accessibilityIdentifier("new.ssh")
                 } label: {
-                    Label("New", systemImage: "plus")
+                    Label("New", icon: .add)
                 }
+                .accessibilityLabel("New item")
                 .accessibilityIdentifier("toolbar.new")
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -107,7 +108,7 @@ private struct VaultList: View {
                     }
                     Toggle("Group by type", isOn: $groupByType).accessibilityIdentifier("toolbar.groupByType")
                 } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                    Label("Sort", icon: .sort)
                 }
                 .accessibilityIdentifier("toolbar.sort")
             }
@@ -119,17 +120,19 @@ private struct VaultList: View {
 
     @ViewBuilder private var categoryMenu: some View {
         Picker("Show", selection: $vault.filter) {
-            Label("All Items", systemImage: "tray.full").tag(ItemFilter.all)
-            Label("Favorites", systemImage: "star").tag(ItemFilter.favorites)
-            Label("Logins", systemImage: "person.crop.circle").tag(ItemFilter.type("login"))
-            Label("Secure Notes", systemImage: "note.text").tag(ItemFilter.type("note"))
-            Label("SSH Keys", systemImage: "terminal").tag(ItemFilter.type("ssh_key"))
+            Label("All items", icon: .allItems).tag(ItemFilter.all)
+            Label("Favorites", icon: .favorite).tag(ItemFilter.favorites)
+            Label("Logins", icon: .login).tag(ItemFilter.type("login"))
+            Label("Secure Notes", icon: .note).tag(ItemFilter.type("note"))
+            Label("SSH Keys", icon: .ssh).tag(ItemFilter.type("ssh_key"))
         }
         if !vault.tags.isEmpty {
-            Menu("Tags", systemImage: "tag") {
+            Menu {
                 ForEach(vault.tags, id: \.self) { tag in
                     Button(tag) { vault.filter = .tag(tag) }
                 }
+            } label: {
+                Label("Tags", icon: .tag)
             }
         }
     }

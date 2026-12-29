@@ -9,20 +9,36 @@ import AppKit
 import UIKit
 #endif
 
-// The built-in icon collection (ADR 0026): 24 icons, valid ids, existing symbols, each renders to a
+// The built-in icon collection (ADR 0026): 24 icons, valid ids, existing drawings, each renders to a
 // PNG the item format accepts.
 
-@Test func theCollectionHasValidUniqueIdsAndRealSymbols() {
+@Test func theCollectionHasValidUniqueIdsAndRealDrawings() {
     #expect(BuiltinIcon.all.count == 24)
     #expect(Set(BuiltinIcon.all.map(\.id)).count == 24)
     for icon in BuiltinIcon.all {
         #expect(ItemEditorModel.isValidBuiltinIconId(icon.id), "\(icon.id)")
         #if os(macOS)
-        #expect(NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil) != nil, "\(icon.symbol)")
+        #expect(NSImage(named: icon.asset) != nil, "\(icon.asset)")
         #else
-        #expect(UIImage(systemName: icon.symbol) != nil, "\(icon.symbol)")
+        #expect(UIImage(named: icon.asset) != nil, "\(icon.asset)")
         #endif
     }
+}
+
+/// Every meaning in `AppIcon` has its drawing in the app (`scripts/brand/lucide-icons.mjs` writes them).
+@Test func everyAppIconIsInTheApp() {
+    for icon in AppIcon.allCases {
+        #if os(macOS)
+        #expect(NSImage(named: icon.asset) != nil, "\(icon.asset)")
+        #else
+        #expect(UIImage(named: icon.asset) != nil, "\(icon.asset)")
+        #endif
+    }
+}
+
+/// About shows the icons' license from a file inside the app.
+@Test func theIconLicenseIsInTheApp() {
+    #expect(LicensesView.load().contains { $0.contains("Lucide Icons") })
 }
 
 @MainActor @Test func everyIconRendersToASmallPng() throws {

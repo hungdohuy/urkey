@@ -35,11 +35,11 @@ struct PasswordField<Tag: Hashable>: View {
                 revealed.toggle()
                 focus = tag
             } label: {
-                Image(systemName: revealed ? "eye.slash" : "eye").touchTarget()
+                Image(revealed ? .hide : .show).touchTarget()
             }
             .buttonStyle(.borderless)
-            .help(revealed ? "Hide password" : "Show password")
-            .accessibilityLabel(revealed ? "Hide password" : "Show password")
+            .help("\(revealed ? "Hide" : "Show") \(title.lowercased())")
+            .accessibilityLabel("\(revealed ? "Hide" : "Show") \(title.lowercased())")
             .accessibilityIdentifier("lock.password.reveal")
 
             if let biometric {

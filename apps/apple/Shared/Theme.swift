@@ -174,7 +174,7 @@ struct Banner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.space2) {
-            Image(systemName: symbol).accessibilityHidden(true)
+            Image(symbol)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .font(.callout)
@@ -185,11 +185,11 @@ struct Banner: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var symbol: String {
+    private var symbol: AppIcon {
         switch kind {
-        case .error: "exclamationmark.octagon.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .ok: "checkmark.circle.fill"
+        case .error: .error
+        case .warning: .warning
+        case .ok: .success
         }
     }
 

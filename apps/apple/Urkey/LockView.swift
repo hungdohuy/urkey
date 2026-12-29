@@ -89,14 +89,11 @@ struct LockView: View {
         // The wait ended: the field is usable again.
         .onChange(of: model.throttle.isThrottled) { _, waiting in if !waiting { focus = .password } }
         .onDisappear { model.throttle.stop() }
-        .confirmationDialog(
-            "Remove this account from this \(DeviceWord.name)?", isPresented: $confirmForgot, titleVisibility: .visible
-        ) {
-            Button("Remove and use my Recovery Key", role: .destructive) { Task { await model.forgotPassword() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Changes that were never synced from this \(DeviceWord.name) are lost. Your vault stays safe on the server, and your Recovery Key opens it.")
-        }
+        .confirmDialog(
+            RemoveAccountText.title, isPresented: $confirmForgot,
+            message: RemoveAccountText.message + " Then sign in again with your Recovery Key.",
+            confirm: "Remove and use Recovery Key"
+        ) { Task { await model.forgotPassword() } }
     }
 
     /// The one prominent action; the biometric button lives inside the password field.

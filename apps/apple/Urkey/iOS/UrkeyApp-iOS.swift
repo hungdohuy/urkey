@@ -40,7 +40,7 @@ struct UrkeyApp: App {
         // The iPadOS menu bar and the hardware keyboard: Lock works from every tab.
         .commands {
             CommandMenu("Vault") {
-                Button("Lock") { app.lock() }
+                Button("Lock", icon: .lock) { app.lock() }
                     .keyboardShortcut("l", modifiers: .command)
                     .disabled(app.phase != .unlocked)
             }

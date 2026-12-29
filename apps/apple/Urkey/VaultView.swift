@@ -7,7 +7,7 @@ import UrkeyKit
 extension ItemFilter {
     var fixedTitle: String {
         switch self {
-        case .all: "All Items"
+        case .all: "All items"
         case .favorites: "Favorites"
         case .type("login"): "Logins"
         case .type("note"): "Secure Notes"
@@ -70,13 +70,16 @@ struct VaultView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("Login") { vault.newItem(type: "login") }.accessibilityIdentifier("new.login")
-                    Button("Secure Note") { vault.newItem(type: "note") }.accessibilityIdentifier("new.note")
-                    Button("SSH Key") { vault.newItem(type: "ssh_key") }.accessibilityIdentifier("new.ssh")
+                    Button("Login", icon: .login) { vault.newItem(type: "login") }.accessibilityIdentifier("new.login")
+                    Button("Secure Note", icon: .note) { vault.newItem(type: "note") }.accessibilityIdentifier("new.note")
+                    Button("SSH Key", icon: .ssh) { vault.newItem(type: "ssh_key") }.accessibilityIdentifier("new.ssh")
                 } label: {
-                    Label("New", systemImage: "plus")
+                    Label("New", icon: .add).labelStyle(.titleAndIcon)
                 }
+                // The one main action of the window: words and the accent colour, as on the web.
+                .menuStyle(.button).buttonStyle(.borderedProminent).tint(Theme.accent).menuIndicator(.hidden)
                 .help("New item")
+                .accessibilityLabel("New item")
                 .accessibilityIdentifier("toolbar.new")
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -87,13 +90,13 @@ struct VaultView: View {
                         Text("Recently edited").tag(SortOrder.recentlyUpdated)
                     }
                 } label: {
-                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                    Label("Sort", icon: .sort)
                 }
                 .help("Sort items")
                 .accessibilityIdentifier("toolbar.sort")
                 if !vault.conflicts.isEmpty {
                     Button { showConflicts = true } label: {
-                        Label("Needs attention", systemImage: "exclamationmark.triangle.fill")
+                        Label("Needs attention", icon: .warning)
                     }
                     .help("Needs attention")
                     .accessibilityIdentifier("toolbar.attention")
@@ -101,7 +104,7 @@ struct VaultView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(placement: .primaryAction) {
-                Button { app.lock() } label: { Label("Lock", systemImage: "lock.fill") }
+                Button { app.lock() } label: { Label("Lock", icon: .lock) }
                     .help("Lock UrKey (⌘L)")
                     .accessibilityIdentifier("toolbar.lock")
             }
@@ -128,20 +131,20 @@ struct SidebarView: View {
                 .selectionDisabled()
                 .accessibilityIdentifier("vault.title")
             Section {
-                row("All items", "tray.full", .all)
-                row("Favorites", "star", .favorites)
-                row("Logins", "person.crop.circle", .type("login"))
-                row("Secure Notes", "note.text", .type("note"))
-                row("SSH Keys", "terminal", .type("ssh_key"))
+                row("All items", .allItems, .all)
+                row("Favorites", .favorite, .favorites)
+                row("Logins", .login, .type("login"))
+                row("Secure Notes", .note, .type("note"))
+                row("SSH Keys", .ssh, .type("ssh_key"))
             }
             if !vault.tags.isEmpty {
                 Section("Tags") {
-                    ForEach(vault.tags, id: \.self) { row($0, "tag", .tag($0)) }
+                    ForEach(vault.tags, id: \.self) { row($0, .tag, .tag($0)) }
                 }
             }
             if !vault.conflicts.isEmpty {
                 Section {
-                    row("Needs attention (\(vault.conflicts.count))", "exclamationmark.triangle", .needsAttention)
+                    row("Needs attention (\(vault.conflicts.count))", .warning, .needsAttention)
                 }
             }
         }
@@ -152,8 +155,8 @@ struct SidebarView: View {
         }
     }
 
-    private func row(_ title: String, _ icon: String, _ filter: ItemFilter) -> some View {
-        Label(title, systemImage: icon).tag(filter)
+    private func row(_ title: String, _ icon: AppIcon, _ filter: ItemFilter) -> some View {
+        Label(title, icon: icon).tag(filter)
             .accessibilityIdentifier("sidebar.\(title)")
     }
 }
@@ -207,8 +210,7 @@ struct SyncStatusButton: View {
 
     var body: some View {
         Button { showDetail = true } label: {
-            Image(systemName: symbol)
-                .symbolRenderingMode(.hierarchical)
+            Image(symbol)
                 .foregroundStyle(color)
                 .symbolEffect(.pulse, isActive: isSyncing)
         }
@@ -221,7 +223,7 @@ struct SyncStatusButton: View {
                 if state.detail != nil {
                     SyncStatusDetail(state: state)
                 } else {
-                    Label(state.message, systemImage: symbol)
+                    Label(state.message, icon: symbol)
                         .foregroundStyle(color)
                         .padding(Theme.space4)
                         .accessibilityIdentifier("sync.detail")
@@ -233,15 +235,15 @@ struct SyncStatusButton: View {
 
     private var isSyncing: Bool { if case .syncing = state { true } else { false } }
 
-    private var symbol: String {
+    private var symbol: AppIcon {
         switch state {
-        case .synced: "checkmark.icloud"
-        case .deviceOnly: "lock.laptopcomputer"
-        case .syncing: "arrow.triangle.2.circlepath.icloud"
-        case .offline: "icloud.slash"
-        case .needsAttention: "exclamationmark.icloud"
-        case .updateRequired: "arrow.down.circle"
-        case .unknownDevice, .error: "exclamationmark.icloud"
+        case .synced: .synced
+        case .deviceOnly: .deviceOnly
+        case .syncing: .refresh
+        case .offline: .notSynced
+        case .needsAttention: .syncError
+        case .updateRequired: .saveFile
+        case .unknownDevice, .error: .syncError
         }
     }
 
@@ -299,6 +301,8 @@ struct ItemListView<Header: View>: View {
     private let header: Header
     private let groupByType: Bool
     @State private var query: String
+    /// The row whose "Delete" waits for an answer.
+    @State private var deleting: String?
     #if os(macOS)
     @FocusState private var searchFocused: Bool
     #endif
@@ -341,7 +345,14 @@ struct ItemListView<Header: View>: View {
         #else
         .listStyle(.insetGrouped)
         #endif
-        .onChange(of: selection) { _, id in if let id, id != vault.detail?.id { Task { await vault.select(id) } } }
+        .onChange(of: selection) { _, id in
+            if let id, id != vault.detail?.id, id != vault.editor?.id { Task { await vault.select(id) } }
+        }
+        // "Keep editing": the row that was tapped is not the open item, so go back to the one that is.
+        .onChange(of: vault.asksToDiscard) { _, asks in if !asks, let editor = vault.editor { selection = editor.id } }
+        .modifier(DeleteConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            if let id = deleting { Task { await vault.delete(id) } }
+        })
         #if os(macOS)
         // The window was closed and reopened (menu bar "Open in UrKey"): show the open item as selected.
         .onAppear { selection = vault.detail?.id }
@@ -365,13 +376,14 @@ struct ItemListView<Header: View>: View {
         ItemRow(item: item)
             .tag(item.id)
             .contextMenu {
-                Button("Edit") { Task { await vault.edit(item.id) } }
-                Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
+                Button("Edit", icon: .edit) { Task { await vault.edit(item.id) } }
+                Button("Delete", icon: .delete, role: .destructive) { deleting = item.id }
             }
             #if os(iOS)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button("Delete", role: .destructive) { Task { await vault.delete(item.id) } }
-                Button("Edit") { Task { await vault.edit(item.id) } }.tint(Theme.accent)
+                // Not `role: .destructive`: that takes the row away before the question is answered.
+                Button("Delete", icon: .delete) { deleting = item.id }.tint(Theme.danger)
+                Button("Edit", icon: .edit) { Task { await vault.edit(item.id) } }.tint(Theme.accent)
             }
             #endif
     }
@@ -402,7 +414,7 @@ struct ItemListView<Header: View>: View {
                 } description: {
                     Text("Tap + to add one, or import an SSH key.")
                 } actions: {
-                    Button("New Login") { vault.newItem(type: "login") }
+                    Button("New login") { vault.newItem(type: "login") }
                 }
             } else if let empty = vault.filter.typeEmpty {
                 ContentUnavailableView {
@@ -412,7 +424,7 @@ struct ItemListView<Header: View>: View {
                     }
                 }
             } else {
-                ContentUnavailableView("Nothing here yet", systemImage: "tray")
+                ContentUnavailableView("Nothing here yet", image: AppIcon.empty.asset)
             }
             #else
             VStack(spacing: Theme.space2) {
@@ -459,13 +471,11 @@ struct ItemRow: View {
             }
             Spacer(minLength: 0)
             if item.conflict {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
-                    .accessibilityLabel("Needs attention")
+                Image(.warning, label: "Needs attention").foregroundStyle(Theme.warn)
             } else if item.pending {
-                Image(systemName: "icloud.slash").font(.footnote).foregroundStyle(.secondary)
-                    .accessibilityLabel("Not synced yet")
+                Image(.notSynced, label: "Not synced yet").font(.footnote).foregroundStyle(.secondary)
             }
-            if item.favorite { Image(systemName: "star.fill").foregroundStyle(Theme.warn).accessibilityLabel("Favorite") }
+            if item.favorite { Image(.favoriteOn, label: "Favorite").foregroundStyle(Theme.warn) }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)

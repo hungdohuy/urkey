@@ -52,7 +52,7 @@ struct EmergencyKitView: View {
                 }
                 HStack {
                     Button("Save as a text file…") { saveAsText() }.accessibilityIdentifier("kit.save")
-                    if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
+                    if saved { Label("Saved", icon: .success).foregroundStyle(Theme.ok) }
                 }
                 Form {
                     TextField("Confirm", text: $model.confirmationInput, prompt: Text("Last 4 characters"))
@@ -125,12 +125,12 @@ struct EmergencyKitView: View {
                 #else
                 // Print and Save to Files, no share sheet (ios-app.md Q-N4-4): the kit stays out of
                 // messaging and cloud share targets by default.
-                Button { printKit() } label: { Label("Print…", systemImage: "printer") }
+                Button { printKit() } label: { Label("Print…", icon: .print) }
                     .accessibilityIdentifier("kit.print")
-                Button { exportingFile = true } label: { Label("Save to Files…", systemImage: "folder") }
+                Button { exportingFile = true } label: { Label("Save as a text file…", icon: .saveFile) }
                     .accessibilityIdentifier("kit.save")
                 #endif
-                if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok) }
+                if saved { Label("Saved", icon: .success).foregroundStyle(Theme.ok) }
             } header: {
                 Text("Keep a copy")
             }

@@ -50,7 +50,7 @@ struct IconEditorHeader: View {
             }
             #endif
             if case .failed(let message) = editor.iconState {
-                Label(message, systemImage: "exclamationmark.circle.fill")
+                Label(message, icon: .error)
                     .font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("editor.icon.message")
             }
@@ -113,17 +113,17 @@ struct IconEditorHeader: View {
         if hovering && !isFetching {
             ZStack {
                 RoundedRectangle(cornerRadius: tileSize * 0.28, style: .continuous).fill(.black.opacity(0.45))
-                Image(systemName: "pencil").font(.system(size: tileSize * 0.4, weight: .semibold)).foregroundStyle(.white)
+                Image(.edit).font(.system(size: tileSize * 0.4, weight: .semibold)).foregroundStyle(.white)
             }
             .frame(width: tileSize, height: tileSize)
             .allowsHitTesting(false)
         }
         #else
-        Image(systemName: "pencil.circle.fill")
-            .font(.system(size: 18))
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(.white, Theme.accent)
-            .background(Circle().fill(.white).padding(2))
+        Image(.edit)
+            .font(.system(size: 10))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(Theme.accent))
             .offset(x: 16, y: 16)
             .allowsHitTesting(false)
         #endif

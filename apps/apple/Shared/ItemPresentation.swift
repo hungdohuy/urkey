@@ -24,12 +24,12 @@ enum ItemKind {
         }
     }
 
-    var icon: String {
+    var icon: AppIcon {
         switch self {
-        case .login: "person.crop.circle.fill"
-        case .note: "note.text"
-        case .ssh: "terminal.fill"
-        case .unknown: "questionmark.square.fill"
+        case .login: .login
+        case .note: .note
+        case .ssh: .ssh
+        case .unknown: .error
         }
     }
 
@@ -114,7 +114,7 @@ struct TypeTile: View {
                 .frame(width: size, height: size)
                 .background(Color.adaptive(ThemeHex.letterTints[LetterIcon.tintIndex(forTitle: letterTitle, count: ThemeHex.letterTints.count)]))
         } else {
-            Image(systemName: kind.icon)
+            Image(kind.icon)
                 .font(.system(size: size * 0.5))
                 .foregroundStyle(Theme.typeGlyph)
                 .frame(width: size, height: size)
