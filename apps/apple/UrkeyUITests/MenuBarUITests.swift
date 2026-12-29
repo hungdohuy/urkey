@@ -59,6 +59,14 @@ final class MenuBarUITests: XCTestCase {
         }
         XCTAssertTrue(any(app, "menubar.empty").exists, "a new vault has no logins")
 
+        // The generator takes the place of the search; the arrow goes back.
+        any(app, "menubar.generator").click()
+        XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5), "a password at once")
+        any(app, "generator.copy").click()
+        XCTAssertTrue(any(app, "menubar.feedback").waitForExistence(timeout: 5), "copying says so")
+        any(app, "menubar.generator.back").click()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+
         any(app, "menubar.lock").click()
         XCTAssertTrue(app.secureTextFields["lock.password"].waitForExistence(timeout: 10), "the main window shows the lock screen")
     }

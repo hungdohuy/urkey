@@ -36,6 +36,17 @@ without UrKey contacting any site on its own and without a third-party favicon s
   login or never save it**. It learns nothing else (no title, username, password or other site). Users who
   do not want that turn the setting off; the manual menu item stays explicit.
 
+## Update 2026-12-29 (owner decision, still Proposed)
+- **Google's icon service first.** The fetch asks `https://www.google.com/s2/favicons?domain=<host>&sz=64`, and the
+  site itself (as below) only when Google has no icon or does not answer. This reverses the rejected alternative
+  "third-party favicon service". **Privacy, plainly:** Google learns the host name of every website typed into a login on
+  a native app, with the IP address and the time. It gets the host name only: no path, port, title, user name or
+  cookie. Private, local and single-word hosts and IP addresses are never sent to it. When and how often a fetch
+  happens is unchanged (once, ~3 s after typing; the Settings switch turns it off and the text beside it says this).
+- **Time limits.** 5 s for each request, 10 s for the whole fetch. It runs beside the editor: Save never waits for it.
+- **Round corners.** A picture that reaches into its corners fills the tile and is cut by the tile's round corners; a
+  logo with empty corners keeps a small margin.
+
 ## Decision
 - **Stored in the item.** An optional top-level `icon` object (`png` base64 ≤ 24 KiB, `source`
   `fetched|custom`, optional `fetched_from` origin) inside the encrypted body (data-model §1.7). It
@@ -45,7 +56,7 @@ without UrKey contacting any site on its own and without a third-party favicon s
   plain GETs against the website the user entered: the page (to read `<link rel=icon>` tags), then
   `/favicon.ico` as a fallback. Nothing is fetched on sync, on unlock, or when the website changes.
 - **Hardened fetcher** (`UrkeyKit/IconFetcher`): http(s) only (http only for local test hosts),
-  ephemeral session, no cookies, credentials or referrer, User-Agent `UrKey`, 8 s timeout, at most 3
+  ephemeral session, no cookies, credentials or referrer, User-Agent `UrKey`, 5 s per request and 10 s in all, at most 3
   redirects that must stay https and must not reach loopback/private/link-local addresses unless the
   original host was one, body caps (256 KB HTML, 512 KB image).
 - **Normalisation.** Images are decoded with ImageIO (single frame, at most 2048 px, SVG skipped),
@@ -59,7 +70,8 @@ without UrKey contacting any site on its own and without a third-party favicon s
   (it preserves the key).
 
 ## Alternatives considered
-- Third-party favicon service: leaks every visited site to a third party. Rejected.
+- Third-party favicon service: leaks every visited site to a third party. Rejected; chosen by the owner on 2026-12-29 (see
+  the update above).
 - Automatic fetch on save: contacts sites without a user action. Rejected by the owner.
 - Local cache outside the item: would not sync; the server would need to see it. Rejected.
 

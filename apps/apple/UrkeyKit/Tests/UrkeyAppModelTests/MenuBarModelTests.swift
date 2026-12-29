@@ -296,23 +296,49 @@ private func login(
     #expect(model.biometricOption == nil)
 }
 
-@Test @MainActor func unlockingWithBiometricsFromThePopoverUsesTheSessionPath() async {
+@Test @MainActor func theOpenPopoverUnlocksWithTheFingerAloneAndStopsListeningWhenClosed() async {
     let (h, model) = await lockedModel(biometric: .touchID)
-    h.session.queueBiometric(.unlocked)
+    h.app.menuBar = model
     h.data.items = [login("1", "Bank", user: "alice")]
     await model.popoverDidOpen()
-    await model.unlockWithBiometrics()
-    await untilSynced(h)
-    #expect(h.session.count("unlockWithBiometrics") == 1 && h.session.count("unlock") == 0)
-    #expect(model.state == .unlocked)
-    #expect(model.rows.map(\.id) == ["1"])
+    #expect(model.asksForTouchID && model.touchIDSurface != nil)
+    await eventually("not asked") { h.session.count("askOnSurface") == 1 }
+    model.popoverDidClose()
+    #expect(model.touchIDSurface == nil)
+    await eventually("still listening") { h.session.count("surfaceCancelled") == 1 }
+
+    await model.popoverDidOpen()
+    h.session.touch(.unlocked)
+    await eventually("no rows after the unlock") { model.state == .unlocked && model.rows.map(\.id) == ["1"] }
+    #expect(h.session.count("unlock") == 0)
+}
+
+@Test @MainActor func aFingerThatIsNotRecognisedOffersToTryAgainInThePopover() async {
+    let (h, model) = await lockedModel(biometric: .touchID)
+    await model.popoverDidOpen()
+    h.session.touch(.cancelled)
+    await eventually("no retry") { model.needsTouchIDRetry }
+    #expect(model.touchIDSurface == nil && model.biometricOption == .touchID)
+    model.askForTouchID()
+    #expect(model.touchIDSurface != nil && !model.needsTouchIDRetry)
+    model.popoverDidClose()
+}
+
+@Test @MainActor func thePasswordLinkInThePopoverMakesTheMainWindowShowTheField() async {
+    let (h, model) = await lockedModel(biometric: .touchID)
+    await model.popoverDidOpen()
+    model.usePassword()
+    let window = LockModel(app: h.app)
+    await window.cameToFront()
+    #expect(!window.asksForTouchID && window.surface == nil && window.biometricOption == .touchID)
 }
 
 @Test @MainActor func withoutBiometricsThePopoverCannotUnlockAtAll() async {
     let (h, model) = await lockedModel(biometric: nil)
     await model.popoverDidOpen()
-    await model.unlockWithBiometrics()
-    #expect(h.session.count("unlockWithBiometrics") == 0 && model.state == .locked)
+    model.askForTouchID()
+    #expect(model.touchIDSurface == nil && !model.asksForTouchID && model.state == .locked)
+    #expect(h.session.count("askOnSurface") == 0)
 }
 
 // MARK: settings and the shortcut
@@ -384,4 +410,29 @@ private func login(
     bar.model.setOpensAtLogin(false)
     #expect(bar.model.opensAtLogin, "the real state is shown")
     #expect(bar.model.loginItemError != nil)
+}
+
+// MARK: password generator
+
+@Test @MainActor func thePopoverMakesAndCopiesAPasswordAndForgetsItOnGoingBack() async {
+    let bar = await unlockedBar()
+    bar.model.openGenerator()
+    let generator = bar.model.generator
+    #expect(generator?.value == "generated-pw-20", "a value at once")
+    bar.model.copyGenerated()
+    #expect(bar.h.board.contents == "generated-pw-20")
+    #expect(bar.model.feedback == "Password copied · clears in 30 s")
+    bar.model.closeGenerator()
+    #expect(bar.model.generator == nil && generator?.value == nil)
+}
+
+@Test @MainActor func aLockDropsTheGeneratorAndItDoesNotOpenWhileLocked() async {
+    let bar = await unlockedBar()
+    bar.model.openGenerator()
+    let generator = bar.model.generator
+    bar.h.app.lock()
+    #expect(bar.model.generator == nil && generator?.value == nil)
+    bar.model.openGenerator()
+    bar.model.copyGenerated()
+    #expect(bar.model.generator == nil && bar.h.board.contents == nil)
 }

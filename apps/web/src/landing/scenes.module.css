@@ -77,7 +77,7 @@
 .shieldDots { fill: none; stroke: #35c5ff; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 0.01 21.98; transform-box: fill-box; transform-origin: center; animation: spin 16s linear infinite; }
 .shackle { fill: none; stroke: #cfe2fb; stroke-width: 14; }
 .lockBody { fill: #fff; }
-.keyhole { fill: #1756e6; }
+.keyhole { fill: #0a6bc7; }
 
 .bitScene { display: grid; align-items: center; max-width: 320px; }
 .bits { width: 100%; height: auto; }
@@ -208,7 +208,7 @@
 .arrow::before { content: ""; position: absolute; inset: 5px 0 auto; border-top: 2px solid var(--border); }
 .arrow::after { content: ""; position: absolute; top: 0; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); animation: along 1.6s linear infinite; }
 @keyframes along { from { left: 0; opacity: 0; } 20%, 80% { opacity: 1; } to { left: 100%; opacity: 0; } }
-.outcome { display: grid; justify-items: center; gap: 2px; padding: 20px 24px; border-radius: 16px; background: linear-gradient(135deg, #1756e6, #2338b8); color: #fff; font-size: 13px; }
+.outcome { display: grid; justify-items: center; gap: 2px; padding: 20px 24px; border-radius: 16px; background: linear-gradient(135deg, #0a6bc7, #0b4a96); color: #fff; font-size: 13px; }
 .outcome strong { font-size: 17px; }
 
 /* Small pictures of the fact cards: all 120 px high */

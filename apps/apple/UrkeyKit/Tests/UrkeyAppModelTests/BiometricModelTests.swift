@@ -186,6 +186,80 @@ private func unlockedVaultOnly() async -> Harness {
     #expect(h.session.count("unlockWithBiometrics") == 0)
 }
 
+// MARK: Mac: the sensor waits in our own window
+
+@Test @MainActor func theLockScreenInFrontUnlocksWithTheFingerAloneEvenAfterAManualLock() async {
+    let h = await unlockedVaultOnly()
+    h.app.lock(reason: .manual)
+    await h.app.waitForLock()
+    let lock = LockModel(app: h.app)
+    await lock.cameToFront()
+    #expect(lock.asksForTouchID && lock.surface != nil)
+    h.session.touch(.unlocked)
+    await eventually("not unlocked") { h.app.phase == .unlocked }
+    #expect(h.app.isVaultOnly)
+}
+
+@Test @MainActor func aLockScreenThatIsNotInFrontDoesNotListen() async {
+    let h = await lockedHarness()
+    let lock = LockModel(app: h.app)
+    await lock.prepare()
+    #expect(lock.asksForTouchID && lock.surface == nil, "shows it, but the finger may be meant for another app")
+    await lock.cameToFront()
+    lock.stopListening()
+    #expect(lock.surface == nil && lock.asksForTouchID)
+    h.session.touch(.unlocked)
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(h.app.phase == .locked(nil))
+
+    await lock.cameToFront()   // in front again: listens again
+    await eventually("not unlocked") { h.app.phase == .unlocked }
+}
+
+@Test @MainActor func onlyOneOfOurWindowsListens() async {
+    let h = await lockedHarness()
+    let window = LockModel(app: h.app), panel = LockModel(app: h.app, isMenuBar: true)
+    await window.cameToFront()
+    await panel.cameToFront()
+    #expect(window.surface == nil && panel.surface != nil)
+    panel.stopListening()
+}
+
+@Test @MainActor func usingThePasswordStopsTheSensorForThisLockOnly() async {
+    let h = await lockedHarness()
+    let lock = LockModel(app: h.app)
+    await lock.cameToFront()
+    lock.usePassword()
+    #expect(!lock.asksForTouchID && lock.surface == nil && lock.biometricOption == .touchID)
+    await lock.cameToFront()
+    #expect(!lock.asksForTouchID, "the window was left and came back: still the password")
+    lock.password = "test-only password"
+    await lock.unlock()   // at once, while the stopped sensor is still ending
+    #expect(h.app.phase == .unlocked && !h.app.isVaultOnly)
+
+    h.app.lock(reason: .manual)
+    await h.app.waitForLock()
+    await lock.cameToFront()
+    #expect(lock.asksForTouchID && lock.surface != nil, "a new lock starts with the finger again")
+    lock.disappeared()
+}
+
+@Test @MainActor func afterALockoutThePasswordFieldIsShownWithTheReason() async {
+    let h = await lockedHarness()
+    let lock = LockModel(app: h.app)
+    await lock.cameToFront()
+    h.session.touch(.lockedOut)
+    await eventually("still asking") { !lock.asksForTouchID }
+    #expect(lock.biometricNotice == .lockedOut && lock.surface == nil && !lock.needsRetry)
+}
+
+@Test @MainActor func aChangedVaultKeyShowsThePasswordField() async {
+    let h = await lockedHarness(pending: true)
+    let lock = LockModel(app: h.app)
+    await lock.cameToFront()
+    #expect(!lock.asksForTouchID && h.session.count("askOnSurface") == 0)
+}
+
 // MARK: settings
 
 @Test @MainActor func turningBiometricUnlockOnNeedsThePasswordAndEmptiesTheField() async throws {

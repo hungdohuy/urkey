@@ -82,7 +82,7 @@ outlines); checked by a token test.
 | Unsupported / damaged | circle-exclamation-point | `--type-unknown` | "Update UrKey to view" / "Damaged item" |
 
 Each list row shows a 32 px rounded tile: the type icon on its tint, or a monogram (first letter
-of the title) for logins. **No favicons are fetched** — that would leak which sites you use.
+of the title) for logins. The web app fetches no site icons; the native apps do while a login is edited (ADR 0026, can be turned off).
 
 ### 3.4 Concealed values
 - Shown as 8 fixed dots regardless of length (length is not leaked), in `--font-mono`.
@@ -135,6 +135,6 @@ strings only. Full rules, HIG citations and the identifiers that must not change
 - Document title is always `urkey` or `urkey — Locked`; never item titles.
 - No item data in URLs (routes use opaque local ids only, never titles) and no URLs shared to
   the server.
-- No favicons, link previews, analytics or remote images.
+- No link previews, analytics or remote images; site icons only as in ADR 0026 (native apps).
 - The vault is hidden (blurred overlay) when the app goes to the background on mobile, to keep
   it out of app-switcher previews where the browser allows.

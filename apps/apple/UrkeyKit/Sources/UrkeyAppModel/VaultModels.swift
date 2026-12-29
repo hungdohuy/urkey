@@ -15,6 +15,13 @@ public enum ItemFilter: Sendable, Equatable, Hashable {
     case needsAttention
 }
 
+/// Which vault the screens show (ADR 0031).
+public enum VaultScope: Sendable, Equatable, Hashable {
+    case all
+    case personal
+    case vault(String)
+}
+
 /// The unlocked vault: the item list with search, sort and filter, and the detail or editor that
 /// is open (screens.md §3.6 to §3.9). It exists only while the app is unlocked; `discard()` runs
 /// on lock and drops every model that could reference decrypted content.
@@ -23,8 +30,21 @@ public enum ItemFilter: Sendable, Equatable, Hashable {
 public final class VaultModel {
     public private(set) var items: [ItemSummary] = []
     public private(set) var conflicts: [ConflictSummary] = []
+    /// The vaults the user made, by name (ADR 0031).
+    public private(set) var vaults: [ItemVault] = []
+    /// The chosen vault. Categories, tags and new items follow it; it is remembered over a lock.
+    public var scope: VaultScope = .all {
+        didSet {
+            guard scope != oldValue else { return }
+            app.lastVaultScope = scope
+            if case .tag(let tag) = filter, !tags.contains(tag) { filter = .all }
+        }
+    }
     public var sort: SortOrder = .title
-    public var filter: ItemFilter = .all
+    /// Choosing a category also leaves the Generator page.
+    public var filter: ItemFilter = .all { didSet { showsGenerator = false } }
+    /// The Mac window shows the Generator page instead of the items. An open item or editor stays as it is behind it.
+    public private(set) var showsGenerator = false
     public private(set) var query = ""
     public private(set) var detail: ItemDetailModel?
     public private(set) var editor: ItemEditorModel?
@@ -39,11 +59,22 @@ public final class VaultModel {
     init(app: AppModel, session: any VaultSessionProviding) {
         self.app = app
         self.data = session.data
+        self.scope = app.lastVaultScope
+    }
+
+    /// The items of the chosen vault.
+    private var scopedItems: [ItemSummary] {
+        switch scope {
+        case .all: items
+        case .personal: items.filter { $0.vaultId == nil }
+        case .vault(let id): items.filter { $0.vaultId == id }
+        }
     }
 
     /// The list as the screen shows it: filtered, searched and sorted.
     public var visibleItems: [ItemSummary] {
-        let filtered = items.filter { item in
+        // A conflict is shown whatever vault it is in.
+        let filtered = (filter == .needsAttention ? items : scopedItems).filter { item in
             if let matching, !matching.contains(item.id) { return false }
             switch filter {
             case .all: return true
@@ -61,11 +92,13 @@ public final class VaultModel {
         }
     }
 
-    public var tags: [String] { Array(Set(items.flatMap(\.tags))).sorted() }
+    public var tags: [String] { Array(Set(scopedItems.flatMap(\.tags))).sorted() }
 
     public func reload() async {
         do {
             items = try await data.listItems()
+            vaults = try await data.listVaults()
+            if case .vault(let id) = scope, !vaults.contains(where: { $0.id == id }) { scope = .all }
             conflicts = try await data.conflicts()
             if !query.isEmpty { try await search(query) }
             error = nil
@@ -90,6 +123,7 @@ public final class VaultModel {
     public private(set) var isOpening = false
 
     public func select(_ id: String) async {
+        showsGenerator = false
         // Already showing this item: nothing to do (a selection that mirrors the open item would
         // otherwise re-open it again and again, which made the screen flicker).
         if detail?.id == id, editor == nil { return }
@@ -115,12 +149,14 @@ public final class VaultModel {
     }
 
     public func newItem(type: String) {
+        showsGenerator = false   // before the question about unsaved changes, which the editor asks
         guard mayLeaveEditor(for: { [weak self] in self?.newItem(type: type) }) else { return }
         closeDetail()
-        editor = ItemEditorModel(app: app, data: data, id: nil, type: type) { [weak self] in await self?.itemSaved($0) }
+        editor = ItemEditorModel(app: app, data: data, id: nil, type: type, vaultId: currentVault?.id) { [weak self] in await self?.itemSaved($0) }
     }
 
     public func edit(_ id: String) async {
+        showsGenerator = false
         if editor?.id == id { return }
         guard mayLeaveEditor(for: { [weak self] in await self?.edit(id) }) else { return }
         closeDetail()
@@ -184,6 +220,83 @@ public final class VaultModel {
         }
     }
 
+    // MARK: vaults (ADR 0031)
+
+    public nonisolated static let personalName = "Personal"
+
+    /// The chosen vault when it is one the user made.
+    public var currentVault: ItemVault? {
+        guard case .vault(let id) = scope else { return nil }
+        return vaults.first { $0.id == id }
+    }
+
+    public var scopeName: String {
+        switch scope {
+        case .all: "All vaults"
+        case .personal: Self.personalName
+        case .vault: currentVault?.name ?? Self.personalName
+        }
+    }
+
+    /// The vault of an item, `nil` for Personal.
+    public func vaultId(ofItem id: String) -> String? { items.first { $0.id == id }?.vaultId }
+
+    /// The name of a vault by id; a vault that is gone is Personal.
+    public func vaultName(_ id: String?) -> String { vaults.first { $0.id == id }?.name ?? Self.personalName }
+
+    public func itemCount(inVault id: String) -> Int { items.count { $0.vaultId == id } }
+
+    /// Why a name cannot be used, or `nil`. An empty name gives no message: the button is off then.
+    public func vaultNameProblem(_ name: String, id: String?) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.count > ItemVault.maxNameLength { return "Use at most \(ItemVault.maxNameLength) characters." }
+        let taken = [Self.personalName] + vaults.filter { $0.id != id }.map(\.name)
+        return taken.contains { $0.lowercased() == name.lowercased() } ? "A vault with this name already exists." : nil
+    }
+
+    /// Makes (`id == nil`) or renames a vault. A new one is chosen at once. Returns whether it worked.
+    @discardableResult
+    public func saveVault(id: String?, name: String) async -> Bool {
+        await changeVaults {
+            let saved = try await self.data.saveVault(id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), now: Date())
+            return id == nil ? .vault(saved) : nil
+        }
+    }
+
+    /// Deletes a vault; its items stay, in Personal.
+    public func deleteVault(_ id: String) async {
+        await changeVaults {
+            try await self.data.deleteVault(id)
+            return nil
+        }
+    }
+
+    public func move(_ id: String, toVault vault: String?) async {
+        guard vaultId(ofItem: id) != vault else { return }
+        await changeVaults {
+            try await self.data.move(id, toVault: vault, now: Date())
+            return nil
+        }
+        if let open = detail, open.id == id { try? await open.load() }
+    }
+
+    /// Runs a change, reloads, then shows the vault it returns.
+    @discardableResult
+    private func changeVaults(_ change: () async throws -> VaultScope?) async -> Bool {
+        do {
+            let show = try await change()
+            await reload()
+            if let show { scope = show }
+            app.localEditHappened()
+            return true
+        } catch let failure as UrkeyError {
+            error = failure
+        } catch {
+            self.error = .invalid("unexpected")
+        }
+        return false
+    }
+
     private func itemSaved(_ id: String) async {
         closeEditor()
         await reload()
@@ -197,6 +310,8 @@ public final class VaultModel {
     public func securityEvents() async -> [SecurityEvent] {
         ((try? await data.events()) ?? []).sorted { $0.seq > $1.seq }
     }
+
+    public func showGenerator() { showsGenerator = true }
 
     public func generatorModel() -> GeneratorModel { GeneratorModel(tools: app.tools) }
 
@@ -217,6 +332,7 @@ public final class VaultModel {
         editor = nil
         afterDiscard = nil
         items = []
+        vaults = []
         conflicts = []
         matching = nil
         query = ""
@@ -325,7 +441,7 @@ public final class ItemEditorModel {
     private let onSaved: @MainActor (String) async -> Void
 
     init(
-        app: AppModel, data: any VaultData, id: String?, type: String?,
+        app: AppModel, data: any VaultData, id: String?, type: String?, vaultId: String? = nil,
         onSaved: @escaping @MainActor (String) async -> Void
     ) {
         self.app = app
@@ -335,6 +451,10 @@ public final class ItemEditorModel {
         let empty = Self.template(type: type ?? "login")
         self.document = empty
         self.original = empty
+        if let vaultId {
+            self.vaultId = vaultId
+            self.original = document
+        }
     }
 
     func load() async throws {
@@ -378,6 +498,15 @@ public final class ItemEditorModel {
     public var notes: String {
         get { document["notes"]?.stringValue ?? "" }
         set { set("notes", .string(newValue)) }
+    }
+    /// The vault the item is saved in, `nil` for Personal (ADR 0031).
+    public var vaultId: String? {
+        get { document["vault_id"]?.stringValue }
+        set {
+            guard case .object(var doc) = document else { return }
+            doc["vault_id"] = newValue.map(JSONValue.string)
+            document = .object(doc)
+        }
     }
     /// The item's tags (plain strings, vault-core: at most 20 of 1 to 50 characters).
     public var tags: [String] {

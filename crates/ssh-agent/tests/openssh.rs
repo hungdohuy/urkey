@@ -207,3 +207,25 @@ fn overlong_socket_path_is_refused_clearly() {
     assert!(err.to_string().contains("too long"));
     assert!(!long.exists(), "nothing is created for a refused path");
 }
+
+/// A sandboxed macOS app may not chmod its App Group container, so a folder that is private already is left as it is
+/// (here seen by an unusual mode that stays); any other folder is made private.
+#[test]
+fn the_socket_folder_is_changed_only_if_others_have_access() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    for (before, after) in [(0o300, 0o300), (0o755, 0o700)] {
+        let dir = PathBuf::from("/tmp").join(format!(
+            "urkey-agent-test-{}-{}",
+            std::process::id(),
+            rand_suffix()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(before)).unwrap();
+        let sock = dir.join("agent.sock");
+        let bound = server::bind(&sock).map(|_| (mode(&dir), mode(&sock)));
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(bound.unwrap(), (after, 0o600));
+    }
+}

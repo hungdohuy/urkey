@@ -9,8 +9,8 @@
   --text-2: #434e78;
   --text-3: #5c6890;
 
-  --accent: #1756e6;
-  --accent-hover: #1145c4;
+  --accent: #0a6bc7;
+  --accent-hover: #08569f;
   --accent-text: #ffffff;
 
   --ok: #12763f;
@@ -19,10 +19,10 @@
   --warn-bg: #fdf1da;
   --danger: #c1252c;
   --danger-bg: #fdecec;
-  --info: #1756e6;
+  --info: #0a6bc7;
   --info-bg: #e7eefe;
 
-  --type-login: #1756e6;
+  --type-login: #0a6bc7;
   --type-note: #9a5f00;
   --type-ssh: #6a3cc8;
   --type-unknown: #6b7795;

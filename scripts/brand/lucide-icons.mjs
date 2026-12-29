@@ -18,9 +18,9 @@ const APPLE = join(ROOT, "apps/apple");
 
 /** Interface icons, then the built-in item icons (ADR 0026). `name:fill` also fills the outline. */
 const APP = [
-  "arrow-up-down", "check", "chevron-down", "chevron-right", "circle-exclamation-point", "circle-check", "circle-ellipsis", "clipboard-paste",
+  "arrow-left", "arrow-right-left", "arrow-up-down", "check", "chevron-down", "chevron-right", "chevrons-up-down", "circle-exclamation-point", "circle-check", "circle-ellipsis", "clipboard-paste",
   "cloud-exclamation-point", "cloud-check", "cloud-off", "copy", "download", "ellipsis", "external-link", "eye", "eye-off", "file-text", "folder",
-  "hard-drive", "rotate-ccw-clock", "image", "inbox", "info", "key-round", "laptop", "lock", "monitor-smartphone", "pencil", "plus", "power", "printer",
+  "hard-drive", "rotate-ccw-clock", "image", "inbox", "info", "key-round", "laptop", "layers", "lock", "monitor-smartphone", "pencil", "plus", "power", "printer",
   "refresh-cw", "scan-qr-code", "search", "settings", "shield-check", "square-terminal", "star", "star:fill", "tag", "text-cursor-input",
   "trash", "triangle-exclamation-point", "upload", "wand-sparkles", "x",
   "book-open", "briefcase", "briefcase-medical", "car", "cloud", "credit-card", "gamepad-2", "globe", "graduation-cap", "heart", "house",

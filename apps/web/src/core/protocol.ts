@@ -37,6 +37,8 @@ export interface ItemSummary {
   has_totp: boolean;
   host: string;
   updated_at: string;
+  /** The id of its vault; null for Personal (ADR 0031). */
+  vault_id: string | null;
 }
 
 export interface DeviceRecord {
@@ -67,6 +69,11 @@ export interface TotpCode {
   period: number;
 }
 
+export interface ItemVault {
+  id: string;
+  name: string;
+}
+
 /** Item JSON body (data-model §1); concealed values are null in display form. */
 export type ItemBody = Record<string, unknown> & {
   schema: number;
@@ -80,6 +87,8 @@ export type ItemBody = Record<string, unknown> & {
   password_history?: { password: string | null; replaced_at: string }[];
   id?: string;
   editable?: boolean;
+  /** The id of its vault; absent for Personal (ADR 0031). */
+  vault_id?: string | undefined;
 };
 
 export interface Methods {
@@ -100,6 +109,13 @@ export interface Methods {
   reveal: { params: { id: string; field: string }; result: string };
   saveItem: { params: { id: string | null; item: ItemBody }; result: string };
   deleteItem: { params: { id: string }; result: null };
+  /** The vaults the user made (ADR 0031), by name. Personal, the default, is not in it. */
+  listVaults: { params: undefined; result: ItemVault[] };
+  saveVault: { params: { id: string | null; name: string }; result: string };
+  /** Its items stay and are in Personal from then on. */
+  deleteVault: { params: { id: string }; result: null };
+  /** `vaultId: null` is Personal. */
+  moveItem: { params: { id: string; vaultId: string | null }; result: null };
   totp: { params: { id: string }; result: TotpCode };
   totpPreview: { params: { config: Record<string, unknown> }; result: TotpCode };
   parseOtpauth: { params: { uri: string }; result: Record<string, unknown> };

@@ -5,6 +5,7 @@ import { errorText, useApp } from "../app/context";
 import type { ItemBody, TotpCode } from "../core/protocol";
 import { DeleteIcon, EditIcon, FavoriteIcon, HideIcon, MoreIcon, OpenWebsiteIcon, ShowIcon } from "../ui/icons";
 import { Banner, Button, ConfirmDialog, CopyButton, IconButton, PasswordText, TypeTile, css, useTick } from "../ui/kit";
+import { MoveToVault, PERSONAL } from "./Vaults";
 import s from "./vault.module.css";
 
 /** Asked once per session: after that, Undo in the toast is enough (design-principles §3.5). */
@@ -135,7 +136,7 @@ function Totp({ id }: { id: string }) {
 }
 
 export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () => void; onDeleted: () => void; onBack: () => void }) {
-  const { call, toast, items } = useApp();
+  const { call, toast, items, vaults } = useApp();
   const [item, setItem] = useState<ItemBody | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -236,6 +237,7 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content className={css.menu} align="end">
+              {item.editable === true && <MoveToVault id={id} vaultId={summary?.vault_id ?? null} />}
               <Menu.Item className={`${css.menuItem} ${css.dangerText}`} onSelect={() => (deleteConfirmed && item.editable === true ? void doDelete() : setConfirmDelete(true))}>
                 <DeleteIcon size={16} aria-hidden="true" /> Delete
               </Menu.Item>
@@ -315,6 +317,7 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
       )}
       <span className={s.meta}>
         Edited {str(item["updated_at"]) === "" ? "—" : new Date(str(item["updated_at"])).toLocaleString()}
+        {vaults.length > 0 ? ` · Vault: ${vaults.find((v) => v.id === summary?.vault_id)?.name ?? PERSONAL}` : ""}
         {(item.tags ?? []).length > 0 ? ` · Tags: ${(item.tags ?? []).join(", ")}` : ""}
       </span>
       <ConfirmDialog

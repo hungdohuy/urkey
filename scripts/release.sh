@@ -7,9 +7,12 @@
 #     --full                           also run the native tests: scripts/apple.sh test (several minutes more)
 #     --unsigned                       commit without a signature, if your signing key is not available
 #
-# Before "yes" it only makes commits and a tag on this Mac. If something fails, fix it, commit the fix and run the same
-# command again: finished steps are kept if they still fit the code. That also works when publishing stopped halfway.
-# "yes" pushes main and the tag, publishes the GitHub release and deploys the website. The API is never deployed here.
+# Work is done on `dev` and comes to `main` through a pull request; run this on `main`, after the merge. The only commits
+# made on `main` itself are the two of this script: the version, and the downloads of the website.
+# Before "yes" it only makes these commits and a tag on this Mac. If something fails, bring the fix to `main` the same way
+# and run the same command again: finished steps are kept if they still fit the code. That also works when publishing
+# stopped halfway. "yes" pushes main and the tag, takes `dev` along, publishes the GitHub release and deploys the website.
+# The API is never deployed here.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
@@ -30,13 +33,13 @@ while [[ $# -gt 0 ]]; do
     --full) full=1 ;;
     --unsigned) sign=(-c commit.gpgsign=false) ;;
     --notes) [[ -f "${2:-}" ]] || die "--notes needs a file"; notes=$2; shift ;;
-    -h | --help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option $1 (see --help)" ;;
     *) [[ -z "$version" ]] || die "one version only"; version=$1 ;;
   esac
   shift
 done
-[[ -n "$version" ]] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ -n "$version" ]] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "a version looks like 0.1.5, not \"$version\""
 
 tag="v$version"
@@ -57,10 +60,15 @@ for tool in git gh node pnpm cargo python3 curl; do command -v "$tool" >/dev/nul
 [[ -f deploy.env ]] || die "no deploy.env (copy deploy.env.example)"
 site=$(setting URKEY_APP_ORIGIN)
 [[ "$site" =~ ^https://[a-z0-9.-]+$ ]] || die "URKEY_APP_ORIGIN in deploy.env is not a bare https address"
-[[ "$(git branch --show-current)" == main ]] || die "switch to main first"
+[[ "$(git branch --show-current)" == main ]] || die "merge dev into main with a pull request, then: git switch main"
 [[ -z "$(git status --porcelain)" ]] || die "commit your changes first (git status shows them)"
-git fetch -q origin main </dev/null || die "GitHub did not answer. Is the Mac unlocked, so that your SSH key works?"
-git merge-base --is-ancestor origin/main HEAD || die "GitHub has newer commits: run \`git pull --ff-only\` first"
+git fetch -q origin </dev/null || die "GitHub did not answer. Is UrKey unlocked, so that your SSH key works?"
+other=$(git log --format='%h %s' origin/main..HEAD | grep -vE '^[0-9a-f]+ (Version|Landing page and installer: release) [0-9]+\.[0-9]+\.[0-9]+$' || true)
+[[ -z "$other" ]] || { say "$other"; die "these commits did not come to main through a pull request. Move them to dev first"; }
+if ! git merge-base --is-ancestor origin/main HEAD; then
+  # Something was merged since. Commits of an earlier run that are not public are dropped here and made again below.
+  git reset -q --keep origin/main; ok "main is now what is on GitHub"
+fi
 gh auth status >/dev/null 2>&1 || die "sign in to GitHub first: gh auth login"
 (cd cloud/workers/api && CF_SEND_TELEMETRY=false pnpm -s exec cf auth whoami </dev/null >/dev/null 2>&1) \
   || die "sign in to Cloudflare first: pnpm --filter api exec cf auth login"
@@ -80,7 +88,7 @@ if [[ -n "$public_tag" ]]; then
   [[ "$public_tag" == "$built" ]] && files_ok || die "$tag is already on GitHub: choose the next version"
   say "$tag is already on GitHub. This run finishes what is left."
 fi
-ok "main is clean and up to date; GitHub and Cloudflare are signed in"
+ok "main is clean and has only merged work; GitHub and Cloudflare are signed in"
 mkdir -p "$work"
 caffeinate -i -w $$ & # the Mac stays awake until this is done
 # Ctrl-C also stops the builds in the background, and takes back their change to install.sh.
@@ -216,17 +224,7 @@ PY
 fi
 
 # --- checks -----------------------------------------------------------------------------------------------------------
-# Values that must never be in the public repository; the message names the kind, never the value.
-added=$(git diff origin/main HEAD | grep '^+' || true; git log --format=%B origin/main..HEAD; say "$new")
-for name in CLOUDFLARE_ACCOUNT_ID URKEY_API_ORIGIN URKEY_APP_ORIGIN URKEY_D1_ID; do
-  value=$(setting "$name"); value=${value#https://}
-  [[ -z "$value" ]] || ! grep -qF -- "$value" <<<"$added" || die "the value of $name (deploy.env) is in your commits or notes"
-done
-team=$(sed -n 's/^DEVELOPMENT_TEAM = //p' apps/apple/Config/Local.xcconfig 2>/dev/null | head -1 || true)
-[[ -z "$team" ]] || ! grep -qF -- "$team" <<<"$added" || die "your Apple team id is in your commits or notes"
-email=$(git config user.email || true)
-[[ -z "$email" ]] || ! grep -qF -- "$email" <<<"$(sed '/^Co-Authored-By:/d' <<<"$added")" || die "your email address is in your commits or notes"
-ok "no private setting in what will be public"
+scripts/release/private.sh "$work/whats-new.md" || exit 1
 
 if [[ "$checked" == "$(git rev-parse HEAD)" && -z "$full" ]]; then
   step "Checks"; ok "passed in the last run, and nothing changed since"
@@ -263,7 +261,14 @@ say "  UrKey-$version.dmg             $(bytes "$dmg") bytes  $app_sum"
 say "  urk-$version-macos.tar.gz      $(bytes "$tgz") bytes  $urk_sum"
 say ""; say "Commits that will be public:"
 git log --format='  %h %s' origin/main..HEAD
-say ""; say "\"yes\" pushes main and $tag to GitHub, publishes the release there, and deploys the website to $site."
+# dev gets the release commits too, unless it already has newer work.
+dev="" dev_note=""
+if git rev-parse -q --verify refs/remotes/origin/dev >/dev/null; then
+  if git merge-base --is-ancestor origin/dev HEAD; then dev=main:dev
+  else dev_note="dev has work that is not in main, so it stays as it is. Afterwards: git switch dev && git pull && git merge main"; fi
+fi
+say ""; say "\"yes\" pushes main and $tag${dev:+ and the same commits for dev} to GitHub, publishes the release there, and deploys the website to $site."
+[[ -z "$dev_note" ]] || say "$dev_note"
 if [[ -n "$rehearse" ]]; then
   say ""; ok "Rehearsal done; nothing is public. Look at the DMG window once: open \"$ROOT/$dmg\""
   say "To publish, run it again without --rehearse. Finished steps are kept."
@@ -276,8 +281,9 @@ read -r answer || answer=""
 # --- publish ----------------------------------------------------------------------------------------------------------
 again="Run the same command again to finish the rest"
 step "GitHub"
-git push -q --atomic origin main "refs/tags/$tag" </dev/null || die "the push failed; nothing is public. Is the Mac unlocked?"
-ok "pushed main and $tag"
+git push -q --atomic origin main "refs/tags/$tag" $dev </dev/null || die "the push failed; nothing is public. Is UrKey unlocked?"
+[[ -z "$dev" ]] || git fetch -q . main:dev 2>/dev/null || true # the dev branch of this Mac, if it has nothing newer
+ok "pushed main and $tag${dev:+, and dev}"
 (cd "$(dirname "$dmg")" && shasum -a 256 "UrKey-$version.dmg" >SHA256SUMS)
 if ! gh release view "$tag" >/dev/null 2>&1; then
   gh release create "$tag" --verify-tag --prerelease --title "UrKey $version (alpha)" --notes-file "$work/notes.md" \
@@ -305,4 +311,5 @@ done
 ok "$site offers $version"
 
 step "UrKey $version is released"
+[[ -z "$dev_note" ]] || say "$dev_note"
 say "https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner)/releases/tag/$tag"

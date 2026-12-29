@@ -132,8 +132,8 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       "Set up UrKey" and Get Started opens the window; unlocked, the
       search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 30 s", paste it
       once, it is gone after 30 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
-      Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, the
-      button unlocks; otherwise Unlock UrKey… brings the window forward.
+      Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, a
+      touch unlocks without a click ("Use master password" brings the window forward with the field); otherwise Unlock UrKey… brings the window forward.
 - [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays); Open UrKey reopens the
       window; Quit UrKey quits. Turn "Show UrKey in the menu bar" off: the item disappears and closing the window
       quits again.
@@ -193,8 +193,10 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
 Needs a **team-signed build** on a Touch ID Mac and a Face ID / Touch ID iPhone (O-18). Test data only. The
 automated suites use a fake biometric; these need the real sensor:
 - [ ] Settings › Security › Unlock with Touch ID / Face ID: turning it on asks for the master password (a wrong
-      one does not enable it); lock; the lock screen offers the button and prompts once by itself; a successful
-      scan opens the vault.
+      one does not enable it); lock; iPhone: the lock screen offers the button and prompts once by itself; Mac: the
+      fingerprint is in place of the password field and a touch unlocks without a click or a system window. A successful scan opens the vault.
+- [ ] Mac: with another app in front, or behind the Mac's own lock screen, a touch does not unlock UrKey; back in UrKey it
+      does. "Use master password" (or Return) shows the field; a wrong finger offers "Try Touch ID again".
 - [ ] Cancel the system prompt: nothing is deleted, the password field works, and the prompt does not repeat on its own.
 - [ ] Too many failed scans (system lockout): the password still unlocks; the setting stays on.
 - [ ] Add or remove a fingerprint / face (enrolment change): the next attempt turns the setting off with the notice
@@ -243,13 +245,27 @@ automated suites use a fake biometric; these need the real sensor:
 - [ ] An unreachable address (`https://no-such-site.invalid`): the menu fetch shows "Couldn't reach the website." and
       keeps the current icon.
 - [ ] (iPhone) "Remove icon" in the editor, then retype the website: no automatic fetch brings it back.
-- [ ] Watch with Little Snitch or `nettop`: UrKey contacts a site only about 3 seconds after you stop typing its
+- [ ] A site with a square icon (for example `https://github.com` or a site of your own): the picture has round corners in
+      the list, the item and the editor.
+- [ ] Turn Wi-Fi off (or block UrKey), then type a website: the small progress indicator ends within 10 seconds, typing
+      and Save work all the while.
+- [ ] Watch with Little Snitch or `nettop`: UrKey contacts Google (`www.google.com`, `*.gstatic.com`), and the site only when
+      Google has no icon, about 3 seconds after you stop typing its
       address in the editor (even if you cancel) or on a menu fetch; saving, syncing and unlocking contact nothing.
 - [ ] (iPhone) "Choose from collection…": pick several; each becomes the tile and survives Save and a sync. "Choose image…"
       with a large photo, a transparent PNG, a GIF and a text file: the text file is refused with the plain message.
 - [ ] Sync: the icon appears on the other device (iPhone or web, which keeps it unchanged); edit the item on the
       web app and the icon is still there.
 - [ ] Dark appearance and large Dynamic Type: icons sit on a white tile with a thin border and are not clipped.
+
+## 12. Vaults (ADR 0031)
+
+- [ ] Sidebar button › "New vault…" › "Work": it is chosen and empty. "personal" and "WORK" are refused as names.
+- [ ] New login while Work is chosen: the editor says Work; after Save it is in Work and not in Personal.
+- [ ] Item menu and right click › "Move to vault" moves a note and an SSH key; `ssh` still offers the key.
+- [ ] Lock and unlock: Work is still chosen. Another device shows the vault and its items after a sync.
+- [ ] Rename it, then delete it: the dialog gives the number of items, and they are in Personal afterwards.
+- [ ] iPhone: the same from the title menu; the row "Vault: Work" above the items goes back to all.
 
 ## Fake demo account (Mac and iOS apps)
 

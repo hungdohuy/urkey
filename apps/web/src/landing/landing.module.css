@@ -100,7 +100,7 @@
 .quantum h3 { margin-top: 20px; font-size: 22px; letter-spacing: -0.01em; }
 .quantum p { margin-top: 8px; font-size: 17px; }
 
-.blue { background: linear-gradient(135deg, #1756e6, #2338b8 45%, #0c1332); color: #fff; }
+.blue { background: linear-gradient(135deg, #0a6bc7, #0b4a96 45%, #0c1332); color: #fff; }
 .blue p { color: #e3eaff; }
 .blue .chips li { border-color: rgb(255 255 255 / 0.28); background: rgb(7 11 34 / 0.3); }
 .blue .chips svg { color: #6fdcff; }

@@ -107,6 +107,8 @@ struct ItemEditorView: View {
             case .note, .unknown: EmptyView()
             }
 
+            if !vault.vaults.isEmpty { Section { vaultPicker } }
+
             Section("Notes") {
                 TextEditor(text: $editor.notes)
                     .font(.body).frame(minHeight: notesHeight)
@@ -115,6 +117,15 @@ struct ItemEditorView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// A vault that is gone counts as Personal, as everywhere (ADR 0031).
+    private var vaultPicker: some View {
+        Picker("Vault", selection: Binding(
+            get: { editor.vaultId.flatMap { id in vault.vaults.contains { $0.id == id } ? id : nil } },
+            set: { editor.vaultId = $0 })
+        ) { VaultChoices(vaults: vault.vaults) }
+        .accessibilityIdentifier("editor.vault")
     }
 
     /// Fixed strings only: the type name, never decrypted text.
@@ -202,6 +213,13 @@ extension ItemEditorView {
                 case .note, .unknown: EmptyView()
                 }
                 macNotes(minHeight: ItemKind(editor.type) == .login ? notesHeight : notesHeight * 2.4)
+                if !vault.vaults.isEmpty {
+                    HStack(spacing: Theme.space2) {
+                        FieldLabel("vault")
+                        vaultPicker.labelsHidden().fixedSize()
+                    }
+                    .padding(.horizontal, Theme.space1)
+                }
                 TagsEditor(editor: editor).padding(.horizontal, Theme.space1)
             }
             .padding(.horizontal, Theme.space6)
@@ -238,7 +256,7 @@ extension ItemEditorView {
                 EditorTitleField(title: $editor.title)
             }
             if ItemKind(editor.type) == .login {
-                Text("UrKey fetches the site's icon by itself a few seconds after you enter its website, contacting only that website. Turn this off in Settings.")
+                Text("UrKey fetches the site's icon by itself a few seconds after you enter its website. It asks Google for it, or the website itself. Turn this off in Settings.")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("editor.icon.caption")
             }

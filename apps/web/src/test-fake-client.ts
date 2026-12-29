@@ -1,6 +1,6 @@
 /** In-memory CoreClient for component tests (no WASM, no network). Values are test-only. */
 import { CoreError, type CoreClient } from "./core/client";
-import type { AppState, ItemBody, ItemSummary, Methods, Notice } from "./core/protocol";
+import type { AppState, ItemBody, ItemSummary, ItemVault, Methods, Notice } from "./core/protocol";
 
 export function fakeClient(
   initial: Partial<AppState> = {},
@@ -9,6 +9,7 @@ export function fakeClient(
   let state: AppState = { phase: "welcome", email: null, deviceName: null, apiOrigin: "http://api.test", lockReason: null, ...initial };
   const listeners = new Set<(n: Notice) => void>();
   const items = new Map<string, ItemBody>();
+  const vaults = new Map<string, string>();
   let n = 0;
   let unknownDevice = opts.unknownDevice === true;
   const statusNow = () => ({ pending: 0, conflicts: 0, quarantined: 0, failed: 0, rollback: false, unread_events: 0, state: unknownDevice ? ("error" as const) : ("synced" as const), lastSyncAt: null, unknownDevice });
@@ -33,6 +34,7 @@ export function fakeClient(
     has_totp: false,
     host: "",
     updated_at: "2026-11-26T10:00:00Z",
+    vault_id: b.vault_id !== undefined && vaults.has(b.vault_id) ? b.vault_id : null,
   });
   const handlers: Partial<{ [M in keyof Methods]: (p: Methods[M]["params"]) => Methods[M]["result"] }> = {
     init: () => state,
@@ -68,6 +70,23 @@ export function fakeClient(
     },
     deleteItem: ({ id }) => {
       items.delete(id);
+      emit({ notice: "items_changed" });
+      return null;
+    },
+    listVaults: () => [...vaults].map(([id, name]): ItemVault => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    saveVault: ({ id, name }) => {
+      const key = id ?? `vault${String(++n)}`;
+      vaults.set(key, name.trim());
+      emit({ notice: "items_changed" });
+      return key;
+    },
+    deleteVault: ({ id }) => {
+      vaults.delete(id);
+      emit({ notice: "items_changed" });
+      return null;
+    },
+    moveItem: ({ id, vaultId }) => {
+      items.set(id, { ...(items.get(id) as ItemBody), vault_id: vaultId ?? undefined });
       emit({ notice: "items_changed" });
       return null;
     },

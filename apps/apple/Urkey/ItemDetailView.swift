@@ -67,12 +67,18 @@ struct ItemDetailView: View {
 
     // MARK: header
 
+    /// "Login", or "Login · Work" once there are vaults to tell apart.
+    fileprivate func subtitle(_ item: ItemDetail) -> String {
+        let kind = ItemKind(item.type).name
+        return vault.vaults.isEmpty ? kind : "\(kind) · \(vault.vaultName(vault.vaultId(ofItem: detail.id)))"
+    }
+
     fileprivate func header(_ item: ItemDetail) -> some View {
         HStack(spacing: Theme.space3) {
             TypeTile(kind: ItemKind(item.type), size: 44, iconPNG: item.iconPng, letterTitle: item.title, identifier: "detail.icon")
             VStack(alignment: .leading) {
                 Text(item.title).font(.title2.weight(.semibold)).accessibilityIdentifier("detail.title")
-                Text(ItemKind(item.type).name).font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: subtitle(item)).font(.subheadline).foregroundStyle(.secondary)
             }
             #if os(macOS)
             // On the Mac the actions sit in the header, not the window toolbar: the toolbar already holds
@@ -99,6 +105,7 @@ struct ItemDetailView: View {
 
     fileprivate var moreMenu: some View {
         Menu {
+            if detail.item?.editable == true { MoveToVaultMenu(vault: vault, itemId: detail.id) }
             Button("Delete", icon: .delete, role: .destructive) { confirmDelete = true }.accessibilityIdentifier("detail.delete")
         } label: {
             Label("More", icon: .more)
@@ -393,7 +400,7 @@ extension ItemDetailView {
         let titles = VStack(alignment: .leading, spacing: Theme.space1) {
             Text(item.title).font(.title.bold()).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled).accessibilityIdentifier("detail.title")
-            Text(ItemKind(item.type).name).font(.subheadline).foregroundStyle(Theme.text2)
+            Text(verbatim: subtitle(item)).font(.subheadline).foregroundStyle(Theme.text2).accessibilityIdentifier("detail.kind")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // About the narrowest column: the actions share the icon's row so the title keeps the full width.

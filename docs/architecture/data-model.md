@@ -23,7 +23,7 @@ The decrypted `body` of a kind-0x04 container (crypto design §5.4). UTF-8 JSON.
 ```jsonc
 {
   "schema": 1,                     // item body schema version (integer)
-  "type": "login",                 // "login" | "note" | "ssh_key"
+  "type": "login",                 // "login" | "note" | "ssh_key" | "vault" (§1.8)
   "title": "Example",              // 1..200 chars, required
   "favorite": false,
   "tags": ["work"],                // ≤ 20 tags, each 1..50 chars
@@ -34,7 +34,8 @@ The decrypted `body` of a kind-0x04 container (crypto design §5.4). UTF-8 JSON.
   "fields": { /* type-specific, §1.2–1.4 */ },
   "custom_fields": [ /* §1.5 */ ],
   "password_history": [ /* §1.6, login only */ ],
-  "icon": { /* optional, §1.7 */ }
+  "icon": { /* optional, §1.7 */ },
+  "vault_id": "<item_id b64u>"     // optional, §1.8; absent = Personal
 }
 ```
 
@@ -131,10 +132,19 @@ Clients append the previous password when it changes; keep the newest 10. Concea
   `null`).
 - `source: "builtin"` icons are rendered on the device from a built-in collection (`id` names the
   symbol); they involve no network.
-- The app contacts a site only when the editor fetches the icon by itself, about 3 seconds after the user stops
-  typing a website (no button; a Settings switch turns it off; ADR 0026). The editor holds the result in memory until Save.
+- The app asks for an icon (Google's icon service, else the site) only when the editor does so by itself, about 3 seconds
+  after the user stops typing a website (no button; a Settings switch turns it off; ADR 0026). The editor holds the result in memory until Save.
 
-### 1.8 Validation
+### 1.8 Vault (ADR 0031)
+
+A vault groups items. It is a record like an item, with `type` `vault`, its name as `title` (1–50 characters) and empty
+`fields`. An item is in one through the optional top-level key `vault_id`, the vault's item id (base64url).
+
+- No `vault_id`, or one that names no existing vault, means Personal, which has no record.
+- A vault has no `vault_id` of its own. Clients never show it as an item.
+- Deleting a vault deletes only its record. Clients do not rewrite its items.
+
+### 1.9 Validation
 
 Validation lives in `vault-core` and runs before encryption and after decryption. Bodies that
 fail validation after decryption are shown as "Damaged item" (title if readable) and never

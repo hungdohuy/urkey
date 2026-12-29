@@ -145,6 +145,9 @@ if printf '%s\n%s\n%s\n' "$PASSWORD3" "wrong password" "$SECRET" | u3 restore "$
 printf '%s\n%s\n%s\n' "$PASSWORD3" "$PASSWORD" "$SECRET" | u3 restore "$WORK/vault.urkey-export" --password-stdin | grep -q "Restored 2 items" || fail "restore"
 PW3=$(printf '%s\n' "$PASSWORD3" | u3 item get "Example" --field password --password-stdin)
 [[ "$PW3" == "$PW1" ]] || fail "restored password differs"
+printf '%s\n' "$PASSWORD3" | u3 vaults --password-stdin | grep -q "Personal  2" || fail "vault list"
+printf '%s\n' "$PASSWORD3" | u3 item list --vault personal --password-stdin | grep -q "Example login" || fail "items of a vault"
+if printf '%s\n' "$PASSWORD3" | u3 item list --vault nowhere --password-stdin 2>/dev/null; then fail "unknown vault"; fi
 printf '%s\n' "$PASSWORD3" | u3 ssh list --password-stdin | grep -q "E2E key" || fail "SSH key not restored"
 
 printf '\nALL CLI END-TO-END CHECKS PASSED\n'

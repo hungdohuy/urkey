@@ -60,9 +60,10 @@ describe("landing page (screens.md §3.1)", () => {
     expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
   });
 
-  it("shows the version of the published Mac download, and it is the version of this app", () => {
+  it("shows the version of the published Mac download, which is never newer than this app", () => {
     render(<Landing creation="setup_code" onStart={() => undefined} />);
-    expect(download.version).toBe(__APP_VERSION__);
+    // The same after a release (scripts/release.sh sets both); older while the next version is not published yet.
+    expect(download.version.localeCompare(__APP_VERSION__, "en", { numeric: true })).toBeLessThanOrEqual(0);
     expect(download.file).toBe(`UrKey-${download.version}.dmg`);
     expect(download.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(screen.getByText(`${download.version}, alpha`)).toBeInTheDocument();

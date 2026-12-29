@@ -20,6 +20,9 @@ Names below are Lucide's current names.
 | Secure Note | `file-text` | Sidebar, type tile |
 | SSH Key, SSH | `square-terminal` | Sidebar, type tile, Settings |
 | Tag | `tag` | Sidebar, title menu |
+| Vault (a group of items) | `layers` | Sidebar, title menu |
+| Move to a vault | `arrow-right-left` | Item menu |
+| Choose one of several | `chevrons-up-down` | Vault button |
 | New, add | `plus` | Toolbar, editors |
 | Edit, rename | `pencil` | Item, icon editor |
 | Delete, remove for good | `trash` | Item menu, editors |
@@ -30,7 +33,7 @@ Names below are Lucide's current names.
 | Done, copied, valid | `check` (small) / `circle-check` (with a message) | Toasts, notes, copy buttons |
 | Not complete yet | `circle-ellipsis` | Secret Key field |
 | Show / hide a secret | `eye` / `eye-off` | Password fields, item fields |
-| Generate a password, Generator | `wand-sparkles` | Editor, sidebar, tab |
+| Generate a password, Generator | `wand-sparkles` | Editor, sidebar, tab, menu bar |
 | Make another one, sync now | `refresh-cw` | Generator, sync button |
 | Search | `search` | Search fields we draw |
 | Sort | `arrow-up-down` | List toolbar |
@@ -55,6 +58,7 @@ Names below are Lucide's current names.
 | Choose a picture | `image` | One-time password editor |
 | Scan a QR code | `scan-qr-code` | One-time password editor |
 | Nothing here | `inbox` | Empty lists without an illustration |
+| Back | `arrow-left` | Web screens, menu bar generator |
 | Opens / unfolds | `chevron-right` / `chevron-down` | Rows, menus |
 
 **Built-in item icons** (ADR 0026) are Lucide drawings too. Their ids in the vault do not change; icons that were picked earlier are
@@ -97,6 +101,7 @@ Rules:
 | Emergency Kit | "Print…", "Save as a text file…" |
 | First item | "New login" |
 | Filters | "All items", "Favorites", "Logins", "Secure Notes", "SSH Keys", "Tags" |
+| Vaults | "All vaults", "Personal", "New vault…", "Rename vault…", "Delete vault", "Move to vault" |
 | Item | "Edit", "Delete", "Open website", "Copy username", "Reveal password" / "Hide password" |
 | Password field | "Show" / "Hide" and the field's name: "Show master password", "Hide Secret Key" |
 | Editor | "Save", "Cancel", "Generate a password", "Import a private key…" |
@@ -136,6 +141,7 @@ the server over this device's, or revealing a private key. Copying, locking and 
 | Dialog | What it says | Confirm |
 |--------|--------------|---------|
 | Delete this item? (web: once per session, then Undo is enough) | Your other devices delete it at their next sync. Web: You can undo this for a few seconds. Apps: You can't undo this. | Delete item |
+| Delete the vault “Work”? | Its 3 items are kept and moved to Personal. You can't undo this. | Delete vault |
 | Discard your changes? (Cancel, opening another item or tab; not a lock, which always goes ahead) | What you changed here is not saved and will be lost. | Discard changes / Keep editing |
 | Reveal the private key? | Anyone who can see your screen can read it. | Reveal private key (not red) |
 | Remove "name"? | It is signed out and can no longer sync. It may still have a copy of your vault, so change the vault key if it was lost. | Remove device |
@@ -146,6 +152,10 @@ the server over this device's, or revealing a private key. Copying, locking and 
 | Fill on a different website? | This login is for a, not b. | Fill anyway |
 
 The SSH approval panel is a security question from another program, not a confirmation of something the user started. It keeps its own
-buttons: "Deny" (the default), "Allow", "Allow for 5 minutes", "Always allow". When the key requires Touch ID, "Touch ID to allow" takes the
-place of the Allow buttons, inside the same panel. While UrKey is locked the panel is "Unlock UrKey for SSH?" with "Touch ID to unlock and
-allow", the master password, "Cancel" and "Unlock and allow". One request never opens two windows (ADR 0030).
+buttons: "Deny" (the default), "Allow", "Allow for 5 minutes", "Always allow". When the key requires Touch ID there are no Allow
+buttons: the text says "Touch ID to sign with “…”" and the finger is the answer. While UrKey is locked the panel is "Unlock UrKey for SSH?" with
+Touch ID, the master password, "Cancel" and "Unlock and allow". One request never opens two windows (ADR 0030).
+
+Both panels have one layout, centered: a 64 pt picture, the question, one line that says what answers it, a card with who asks and which
+keys, then the buttons across the full width. **While Touch ID waits, Apple's fingerprint is that picture**, in the same place, without a box
+or a second illustration.

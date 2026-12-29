@@ -95,8 +95,11 @@ public final class MenuBarModel {
     public private(set) var hotkeyError: String?
     public private(set) var loginItemError: String?
     public private(set) var opensAtLogin = false
+    /// The password generator, while the popover shows it instead of the search. The one place a password stays in the
+    /// popover: the user is looking at it. It goes with `discard()`.
+    public private(set) var generator: GeneratorModel?
     /// The biometric to offer in the locked popover ("Unlock with Touch ID"), or `nil`.
-    public private(set) var biometricOption: BiometricKind?
+    public var biometricOption: BiometricKind? { state == .locked ? lockModel.biometricOption : nil }
 
     /// Set by the app: shows the popover (the hotkey's job). `nil` in tests that do not need it.
     public var presentPopover: (@MainActor () -> Void)?
@@ -118,7 +121,7 @@ public final class MenuBarModel {
         self.opener = opener
         self.registrar = registrar
         self.loginItem = loginItem
-        self.lockModel = LockModel(app: app)
+        self.lockModel = LockModel(app: app, isMenuBar: true)
         isEnabled = app.settings.menuBarEnabled
         hotkey = app.settings.quickAccessHotkey.flatMap(QuickAccessHotkey.init(rawValue:))
         opensAtLogin = loginItem.isEnabled
@@ -192,19 +195,28 @@ public final class MenuBarModel {
 
     // MARK: popover lifecycle
 
-    /// The popover became the key window: stop the idle timer, show the first rows.
+    /// The popover is the key window.
+    public private(set) var isOpen = false
+
+    /// The popover became the key window, or the app was locked while it is: stop the idle timer, show the first rows or
+    /// wait for the finger. After an unlock the app model calls `refresh()`.
     public func popoverDidOpen() async {
+        isOpen = true
         idleTask?.cancel()
         idleTask = nil
         switch state {
         case .unlocked: await refresh()
-        case .locked: await refreshBiometrics()
+        case .locked:
+            await lockModel.cameToFront()
+            if !isOpen { lockModel.stopListening() }   // closed meanwhile
         case .unavailable: break
         }
     }
 
     /// The popover lost focus or closed: after `idleClear` the query and rows are dropped.
     public func popoverDidClose() {
+        isOpen = false
+        lockModel.stopListening()
         idleTask?.cancel()
         idleTask = Task { [weak self, clock = app.clock] in
             do { try await clock.sleep(for: Self.idleClear) } catch { return }
@@ -223,7 +235,7 @@ public final class MenuBarModel {
         rows = []
         selectedIndex = nil
         feedback = nil
-        biometricOption = nil
+        closeGenerator()
     }
 
     // MARK: search
@@ -309,6 +321,25 @@ public final class MenuBarModel {
         say("\(label) copied · clears in \(receipt.clearsIn.components.seconds) s")
     }
 
+    // MARK: password generator
+
+    public func openGenerator() {
+        guard state == .unlocked, generator == nil, let vault = app.vault else { return }
+        let model = vault.generatorModel()
+        model.generate()
+        generator = model
+    }
+
+    public func closeGenerator() {
+        generator?.clear()
+        generator = nil
+    }
+
+    public func copyGenerated() {
+        guard let generator, let value = generator.value else { return }
+        finishCopy(value, generator.kind == .password ? "Password" : "Passphrase")
+    }
+
     /// Opens the item in the main window through the vault's single open-item slot. The view brings
     /// the window forward. Returns whether there was an item to open.
     @discardableResult
@@ -344,17 +375,29 @@ public final class MenuBarModel {
 
     /// Whether the locked popover can offer biometrics (the lock screen's own check).
     public func refreshBiometrics() async {
-        guard state == .locked else { biometricOption = nil; return }
+        guard state == .locked else { return }
         await lockModel.refreshBiometrics()
-        biometricOption = lockModel.biometricOption
     }
 
-    /// "Unlock with Touch ID": the lock screen's path. The master password is never typed here.
-    public func unlockWithBiometrics() async {
-        guard state == .locked, biometricOption != nil else { return }
-        await lockModel.unlockWithBiometrics()
-        biometricOption = lockModel.biometricOption
-        if state == .unlocked { await refresh() }
+    /// The panel shows the fingerprint; `touchIDSurface` is there while the sensor waits.
+    public var asksForTouchID: Bool { lockModel.asksForTouchID }
+    public var touchIDSurface: BiometricSurface? { lockModel.surface }
+
+    /// The Mac is locked or asleep: the finger is not for the panel.
+    public func stopListening() { lockModel.stopListening() }
+
+    public var needsTouchIDRetry: Bool { lockModel.needsRetry }
+
+    /// "Unlock with Touch ID", after the finger was not recognised. The master password is never typed here.
+    public func askForTouchID() {
+        guard state == .locked else { return }
+        lockModel.askForTouchID()
+    }
+
+    /// "Use master password": the main window, which then shows the field and not the fingerprint.
+    public func usePassword() {
+        guard state == .locked else { return }
+        lockModel.usePassword()
     }
 
     // MARK: feedback

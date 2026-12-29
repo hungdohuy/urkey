@@ -14,6 +14,11 @@ public protocol VaultData: Sendable {
     func reveal(_ id: String, _ field: ConcealedField) async throws -> String
     func save(id: String?, item: EditableItem, now: Date) async throws -> String
     func delete(_ id: String) async throws
+    // Vaults (ADR 0031). `nil` as a target is Personal; deleting a vault keeps its items, in Personal.
+    func listVaults() async throws -> [ItemVault]
+    func saveVault(id: String?, name: String, now: Date) async throws -> String
+    func deleteVault(_ id: String) async throws
+    func move(_ id: String, toVault vault: String?, now: Date) async throws
     func totp(_ id: String, at date: Date) async throws -> TotpCode
     func status() async throws -> SyncCounts
     func conflicts() async throws -> [ConflictSummary]

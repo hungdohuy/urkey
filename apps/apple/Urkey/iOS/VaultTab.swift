@@ -58,6 +58,7 @@ private struct VaultList: View {
     @Binding var selection: String?
     @Binding var showConflicts: Bool
     @AppStorage("vault.groupByType") private var groupByType = true
+    @State private var question: VaultQuestion?
 
     var body: some View {
         ItemListView(vault: vault, selection: $selection, groupByType: groupByType) {
@@ -67,6 +68,13 @@ private struct VaultList: View {
                         .foregroundStyle(Theme.warn)
                 }
                 .accessibilityIdentifier("toolbar.attention")
+            }
+            if vault.scope != .all {
+                Button { vault.scope = .all } label: {
+                    Label("Vault: \(vault.scopeName)", icon: .remove)
+                }
+                .accessibilityHint("Shows all vaults again")
+                .accessibilityIdentifier("vault.scopeFilter")
             }
             if case .tag(let tag) = vault.filter {
                 Button { vault.filter = .all } label: {
@@ -79,6 +87,7 @@ private struct VaultList: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarTitleMenu { categoryMenu }
+        .vaultQuestions($question, vault: vault)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { app.lock() } label: { Label("Lock", icon: .lock) }
@@ -125,6 +134,11 @@ private struct VaultList: View {
             Label("Logins", icon: .login).tag(ItemFilter.type("login"))
             Label("Secure Notes", icon: .note).tag(ItemFilter.type("note"))
             Label("SSH Keys", icon: .ssh).tag(ItemFilter.type("ssh_key"))
+        }
+        Menu {
+            VaultMenuItems(vault: vault, question: $question)
+        } label: {
+            Label("Vaults", icon: .vault)
         }
         if !vault.tags.isEmpty {
             Menu {

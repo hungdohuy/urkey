@@ -190,6 +190,7 @@ public final class SSHUnlockCoordinator: SSHUnlocker {
     private func show(_ request: SSHUnlockRequest, on presenter: any SSHUnlockPresenting) {
         let model = SSHUnlockModel(app: app, request: request) { [weak self] in self?.refused() }
         current = model
+        app.stopListening()   // the finger answers this dialog now
         presenter.present(model)
         let clock = app.clock
         timer = Task { [weak self] in

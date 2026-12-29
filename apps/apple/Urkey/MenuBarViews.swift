@@ -54,6 +54,7 @@ private struct PopoverWindowReader: NSViewRepresentable {
             guard let window = view?.window else { return }
             self.window = window
             context.coordinator.observe(window)
+            if let view { context.coordinator.stopBlending(above: view) }
         }
         return view
     }
@@ -64,7 +65,18 @@ private struct PopoverWindowReader: NSViewRepresentable {
     final class Coordinator {
         private let model: MenuBarModel
         nonisolated(unsafe) private var tokens: [any NSObjectProtocol] = []
+        private var appearance: NSKeyValueObservation?
         init(model: MenuBarModel) { self.model = model }
+
+        /// Inside a see-through window the system's controls draw blended text too. The plain light or dark appearance
+        /// of the app, on the content just below the see-through view, turns that off.
+        func stopBlending(above view: NSView) {
+            var content = view
+            while let parent = content.superview, !(parent is NSVisualEffectView) { content = parent }
+            appearance = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak content] _, _ in
+                MainActor.assumeIsolated { content?.appearance = NSApp.effectiveAppearance }
+            }
+        }
 
         func observe(_ window: NSWindow) {
             guard tokens.isEmpty else { return }
@@ -81,8 +93,9 @@ private struct PopoverWindowReader: NSViewRepresentable {
     }
 }
 
-/// The popover: locked prompt, unavailable note, or search with rows. System materials only (the
-/// window style supplies the background), so Reduce Transparency needs nothing from us.
+/// The popover: locked prompt, unavailable note, or search with rows. On a solid surface with the app's own text colours:
+/// on the see-through panel macOS blends the text with what is behind it, which makes it black and rough, most of all on
+/// a display that is not Retina.
 struct MenuBarPopover: View {
     @Bindable var model: MenuBarModel
     let actions: MenuBarActions
@@ -91,7 +104,8 @@ struct MenuBarPopover: View {
     var body: some View {
         VStack(spacing: 0) {
             switch model.state {
-            case .unlocked: unlocked
+            case .unlocked:
+                if let generator = model.generator { generatorPanel(generator) } else { unlocked }
             case .locked: locked
             case .unavailable: unavailable
             }
@@ -99,29 +113,53 @@ struct MenuBarPopover: View {
             footer
         }
         .frame(width: 320)
+        .foregroundStyle(Theme.text1)   // one colour: the lines and slider tracks take their strength from it
+        .background(Theme.surface1)
+        .environment(\.backgroundMaterial, nil)
         .task { await model.popoverDidOpen() }
-        .onExitCommand { actions.closePopover() }
+        .onChange(of: model.state) { _, _ in updateListening() }
+        // The panel can stay the key window while the Mac is locked or asleep.
+        .onChange(of: MacScreen.shared.isInUse) { _, _ in updateListening() }
+        .onExitCommand { if model.generator == nil { actions.closePopover() } else { model.closeGenerator() } }
     }
 
     // MARK: locked and not set up
 
     private var locked: some View {
-        MenuBarPrompt(.locked, "UrKey is locked", "Unlock to search and copy your logins.", id: "menubar.locked") {
-            if let kind = model.biometricOption {
-                Button { Task { await model.unlockWithBiometrics() } } label: {
+        MenuBarPrompt(
+            .locked, "UrKey is locked", model.touchIDSurface != nil ? "Touch ID to unlock." : "Unlock to search and copy your logins.",
+            surface: model.touchIDSurface, id: "menubar.locked"
+        ) {
+            if model.asksForTouchID, !model.needsTouchIDRetry {
+                usePassword
+            } else if let kind = model.biometricOption {
+                Button { model.askForTouchID() } label: {
                     Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
                 }
                 .buttonStyle(MenuBarPrimaryButtonStyle())
                 .accessibilityIdentifier("menubar.unlockBiometric")
-                Button("Use Master Password…") { actions.showMainWindow() }
-                    .linkButtonStyle()
-                    .accessibilityIdentifier("menubar.unlock")
+                usePassword
             } else {
                 Button("Unlock UrKey…") { actions.showMainWindow() }
                     .buttonStyle(MenuBarPrimaryButtonStyle())
                     .accessibilityIdentifier("menubar.unlock")
             }
         }
+    }
+
+    private func updateListening() {
+        guard model.isOpen, model.state == .locked else { return }
+        if MacScreen.shared.isInUse { Task { await model.popoverDidOpen() } } else { model.stopListening() }
+    }
+
+    private var usePassword: some View {
+        Button("Use master password") {
+            model.usePassword()
+            actions.showMainWindow()
+        }
+        .linkButtonStyle()
+        .foregroundStyle(Theme.accent)
+        .accessibilityIdentifier("menubar.unlock")
     }
 
     private var unavailable: some View {
@@ -169,13 +207,35 @@ struct MenuBarPopover: View {
                 }
                 .padding(Theme.space2)
             }
-            if let feedback = model.feedback {
-                Label(feedback, icon: .success)
-                    .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("menubar.feedback")
+            feedbackLine
+        }
+    }
+
+    @ViewBuilder private var feedbackLine: some View {
+        if let feedback = model.feedback {
+            Label(feedback, icon: .success)
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("menubar.feedback")
+        }
+    }
+
+    // MARK: password generator
+
+    /// The same generator as the main window's, in place of the search: the arrow or Esc goes back.
+    private func generatorPanel(_ generator: GeneratorModel) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Theme.space1) {
+                BarIcon("Back to search", .back, id: "menubar.generator.back", shortcut: "Esc") { model.closeGenerator() }
+                Text("Generator").font(.headline).fixedSize()
+                Spacer()
+                GeneratorKindPicker(model: generator).controlSize(.small).fixedSize()
             }
+            .padding(.leading, Theme.space2).padding(.trailing, Theme.space3).padding(.vertical, 6)
+            Divider()
+            GeneratorView(model: generator, onCopy: { model.copyGenerated() })
+            feedbackLine
         }
     }
 
@@ -190,6 +250,10 @@ struct MenuBarPopover: View {
                     .buttonStyle(MenuBarBarButtonStyle())
                     .accessibilityIdentifier("menubar.open")
                 Spacer()
+                if model.generator == nil {
+                    BarIcon("Password Generator", .generate, id: "menubar.generator", shortcut: "⌘G") { model.openGenerator() }
+                        .keyboardShortcut("g", modifiers: .command)
+                }
                 BarIcon("Lock Now", .lock, id: "menubar.lock", shortcut: "⌘L") {
                     model.lockNow()
                     actions.closePopover()
@@ -211,20 +275,33 @@ private struct MenuBarPrompt<Actions: View>: View {
     let picture: Illustration.Kind
     let title: String
     let text: String
+    let surface: BiometricSurface?
     let id: String
     @ViewBuilder let buttons: Actions
 
-    init(_ picture: Illustration.Kind, _ title: String, _ text: String, id: String, @ViewBuilder buttons: () -> Actions) {
+    /// `surface`: Apple's fingerprint is the picture while the sensor waits.
+    init(
+        _ picture: Illustration.Kind, _ title: String, _ text: String, surface: BiometricSurface? = nil, id: String,
+        @ViewBuilder buttons: () -> Actions
+    ) {
         self.picture = picture
         self.title = title
         self.text = text
+        self.surface = surface
         self.id = id
         self.buttons = buttons()
     }
 
     var body: some View {
         VStack(spacing: Theme.space4) {
-            Illustration(picture, size: 104)
+            Group {
+                if let surface {
+                    TouchIDView(surface: surface).id(ObjectIdentifier(surface)).frame(width: 64, height: 64)
+                } else {
+                    Illustration(picture, size: 104)
+                }
+            }
+            .frame(height: 104)
             VStack(spacing: Theme.space1) {
                 Text(title).font(.title3.weight(.semibold))
                     .accessibilityIdentifier(id)
@@ -254,22 +331,29 @@ private extension MenuBarModel {
 /// The one main button. The system prominent style turns grey while its window is not key, which a menu bar panel can
 /// be when it has just opened, and the accent label is unreadable on that grey. This one always keeps the accent.
 private struct MenuBarPrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
+    func makeBody(configuration: Configuration) -> some View { AccentCapsule(configuration: configuration, height: 34) }
+}
 
-    private struct Filled: View {
-        let configuration: Configuration
-        @State private var hovering = false
+/// The same for a small panel, such as the generator.
+struct CompactPrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { AccentCapsule(configuration: configuration, height: 28) }
+}
 
-        var body: some View {
-            configuration.label
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.accentText)
-                .frame(maxWidth: .infinity, minHeight: 34)
-                .background(hovering ? Theme.accentHover : Theme.accent, in: Capsule())
-                .opacity(configuration.isPressed ? 0.8 : 1)
-                .contentShape(Capsule())
-                .onHover { hovering = $0 }
-        }
+private struct AccentCapsule: View {
+    let configuration: ButtonStyleConfiguration
+    let height: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(Theme.accentText)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(hovering ? Theme.accentHover : Theme.accent, in: Capsule())
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
+            .contentShape(Capsule())
+            .onHover { hovering = $0 }
     }
 }
 

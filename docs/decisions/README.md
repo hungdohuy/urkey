@@ -30,10 +30,12 @@ Accepted ADRs are binding; change one only with a new ADR that supersedes it.
 | [0023](0023-ssh-signing-confirmation.md) | Per-use SSH signing confirmation in the macOS app | R-SSH-5 | Accepted |
 | [0024](0024-biometric-unlock-hardening.md) | Biometric unlock hardening (delete BUK on failure, extension deletes, pre-check copy) | R-MAC-3, R-IOS-5 | Proposed |
 | [0025](0025-unlock-attempt-throttling.md) | Unlock attempt throttling (waits after wrong master passwords; the extension writes only the counter file) | R-IOS-2/3 | Proposed |
-| [0026](0026-item-icons.md) | Item icons (one-button favicon fetch, stored in the item) | V1.1 | Proposed |
+| [0026](0026-item-icons.md) | Item icons (fetched once from Google's icon service, else the site; stored in the item) | V1.1 | Proposed |
 | [0027](0027-vault-storage-options.md) | Vault storage options: UrKey server (admin-invited users with setup codes, no sign-up), synced folder, this device only; moving between them | V1.2 draft, T-17 | Proposed |
 | [0028](0028-ssh-preapproved-applications.md) | Pre-approved applications for the SSH agent (identified by code signature; amends 0023) | R-SSH-8 | Proposed |
 | [0029](0029-post-quantum-authentication.md) | Post-quantum sign-in and a 256-bit Secret Key | R-PQ-* (draft) | Proposed |
+| [0030](0030-ssh-unlock-on-request.md) | The SSH agent asks to unlock | R-SSH-9 | Accepted |
+| [0031](0031-vaults-that-group-items.md) | Vaults that group items (a record type and `vault_id`, no crypto change) | R-ITEM-9 | Proposed |
 
 D-10, D-11, D-12, D-14, D-15 and D-18 are recorded in the documents named in
 `docs/architecture/overview.md` §11 rather than as separate ADRs.

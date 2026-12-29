@@ -25,8 +25,8 @@ enum ThemeHex {
     static let text1 = HexPair(light: 0x0A1130, dark: 0xEEF3FF)
     static let text2 = HexPair(light: 0x434E78, dark: 0xAAB6D8)
     static let text3 = HexPair(light: 0x5C6890, dark: 0x8693BB)
-    static let accent = HexPair(light: 0x1756E6, dark: 0x2CC5FF)
-    static let accentHover = HexPair(light: 0x1145C4, dark: 0x62D6FF)
+    static let accent = HexPair(light: 0x0A6BC7, dark: 0x2CC5FF)
+    static let accentHover = HexPair(light: 0x08569F, dark: 0x62D6FF)
     static let accentText = HexPair(light: 0xFFFFFF, dark: 0x03122E)
     static let ok = HexPair(light: 0x12763F, dark: 0x4FD08C)
     static let okBackground = HexPair(light: 0xE3F4EA, dark: 0x0E2D1E)
@@ -36,7 +36,7 @@ enum ThemeHex {
     static let dangerBackground = HexPair(light: 0xFDECEC, dark: 0x3A1518)
     // Item-type tints and the glyph drawn on them (white on the light tints, navy on the dark ones:
     // a white glyph on the dark-mode tints is below 3:1, native-ui-refresh.md A1).
-    static let typeLogin = HexPair(light: 0x1756E6, dark: 0x2CC5FF)
+    static let typeLogin = HexPair(light: 0x0A6BC7, dark: 0x2CC5FF)
     static let typeNote = HexPair(light: 0x9A5F00, dark: 0xF2B94B)
     static let typeSSH = HexPair(light: 0x6A3CC8, dark: 0xB89BFF)
     static let typeUnknown = HexPair(light: 0x6B7795, dark: 0x8D99BE)

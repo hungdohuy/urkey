@@ -1,7 +1,7 @@
 {
   "colors" : [
     {
-      "color" : { "color-space" : "srgb", "components" : { "alpha" : "1.000", "blue" : "0xE6", "green" : "0x56", "red" : "0x17" } },
+      "color" : { "color-space" : "srgb", "components" : { "alpha" : "1.000", "blue" : "0xC7", "green" : "0x6B", "red" : "0x0A" } },
       "idiom" : "universal"
     },
     {

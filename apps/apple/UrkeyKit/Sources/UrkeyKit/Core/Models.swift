@@ -20,6 +20,16 @@ public struct ItemSummary: Codable, Sendable, Equatable, Identifiable {
     public var updatedAt: String
     /// Base64 PNG of the item's icon, when it has one (ADR 0026).
     public var iconPng: String?
+    /// The vault it is in, `nil` for Personal (ADR 0031).
+    public var vaultId: String?
+}
+
+/// A vault the user made to group items (ADR 0031). Personal, the default, has no record and is not one of these.
+public struct ItemVault: Codable, Sendable, Equatable, Identifiable {
+    public static let maxNameLength = 50
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
 }
 
 /// One item for display. Concealed values are `.null`; the `has_*` flags say whether they exist.

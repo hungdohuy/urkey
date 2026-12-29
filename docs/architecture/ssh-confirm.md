@@ -168,6 +168,8 @@ Questions for the owner (default in bold; I proceed with the default if you do n
   (O-18). **App Group container with a team id; without one (current dev builds) fall back to
   `Application Support/urkey/app-agent.sock`**, a different file from the CLI agent's
   `agent.sock` so the two never fight over a path. Paths stay under the 103-byte limit.
+  Note (2026-12-29): macOS refuses a sandboxed app any `chmod` of the App Group container itself, so the agent changes the
+  mode of the socket's folder only when others have access to it. The container is 0700 already.
 - **Q-N3-3** Should an external `ssh-add` be able to add keys to the app agent? **No** (§3): the
   app agent shows only vault keys.
 - **Q-N3-4** App Sandbox: the app is sandboxed (N2). Binding a socket inside its own container

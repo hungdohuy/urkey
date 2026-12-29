@@ -168,6 +168,33 @@ final class VaultUITests: XCTestCase {
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 10), "the vault is empty again")
     }
 
+    /// The Generator page of the sidebar: copies with a toast, and the draft and the search it was opened over are still there after it.
+    func testTheGeneratorPageCopiesAndKeepsTheDraft() throws {
+        let app = try launch()
+        try reachTheVault(app)
+        XCTAssertTrue(any(app, "sidebar.version").exists, "the version is beside the sync state")
+        any(app, "toolbar.new").click()
+        app.menuItems["Login"].firstMatch.click()
+        type("Draft", into: app.textFields["editor.title"])
+
+        any(app, "sidebar.Generator").click()
+        XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["editor.title"].exists)
+        any(app, "generator.copy").click()
+        let toast = any(app, "toast")
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        XCTAssertTrue(text(toast).hasPrefix("Password copied"))
+
+        // The keyboard stays in the sidebar across the two pages.
+        any(app, "sidebar.Generator").click()
+        app.typeKey(.upArrow, modifierFlags: [])
+        let title = app.textFields["editor.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), "the arrow key leaves the generator")
+        XCTAssertEqual(title.value as? String, "Draft")
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5), "the sidebar still has the keyboard")
+    }
+
     /// R-MAC-4: with a 5 s idle limit (a DEBUG-only launch argument), leaving the keyboard and mouse alone
     /// locks the vault and removes it from the screen.
     func testTheVaultLocksByItselfWhenIdle() throws {

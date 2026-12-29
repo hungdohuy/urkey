@@ -74,6 +74,8 @@ struct VaultCommands: Commands {
             .disabled(!unlocked)
             Button("Needs Attention", icon: .warning) { showAttention?() }
                 .disabled(!unlocked || app.vault?.conflicts.isEmpty != false)
+            Button("Password Generator", icon: .generate) { app.vault?.showGenerator() }
+                .disabled(!unlocked)
             Divider()
             Button("Sync Now", icon: .refresh) { Task { await app.syncNow() } }
                 .keyboardShortcut("r", modifiers: .command)

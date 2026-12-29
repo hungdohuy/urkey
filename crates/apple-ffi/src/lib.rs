@@ -465,6 +465,22 @@ impl Core {
         Ok(self.core()?.restore_item(&id, &item_json, &now)?)
     }
 
+    pub fn list_vaults(&self) -> Result<String> {
+        Ok(self.core()?.list_vaults()?)
+    }
+
+    pub fn save_vault(&self, id: String, name: String, now: String) -> Result<String> {
+        Ok(self.core()?.save_vault(&id, &name, &now)?)
+    }
+
+    pub fn delete_vault(&self, id: String) -> Result<()> {
+        Ok(self.core()?.delete_vault(&id)?)
+    }
+
+    pub fn move_item(&self, id: String, vault_id: String, now: String) -> Result<()> {
+        Ok(self.core()?.move_item(&id, &vault_id, &now)?)
+    }
+
     pub fn export_vault(&self, now_ms: i64) -> Result<String> {
         Ok(self.core()?.export_vault(now_ms)?)
     }

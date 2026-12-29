@@ -48,20 +48,23 @@ struct VaultView: View {
     @Bindable var vault: VaultModel
     @State private var showConflicts = false
     @State private var selection: String?
+    /// The sidebar is made anew when the page changes: keep the keyboard in it when the change came from there.
+    @State private var sidebarKeepsFocus = false
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(vault: vault)
-                .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
-        } content: {
-            ItemListView(vault: vault, selection: $selection)
-                .safeAreaInset(edge: .top, spacing: 0) { BackupReminder() }
-                .navigationTitle(vault.filter.fixedTitle)
-                .navigationSubtitle(app.syncState.message)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
-        } detail: {
-            DetailPane(vault: vault)
-                .navigationSplitViewColumnWidth(min: 320, ideal: 420)
+        // The generator is one page beside the sidebar, the items are a list and a detail.
+        Group {
+            if vault.showsGenerator {
+                NavigationSplitView {
+                    sidebar
+                } detail: {
+                    GeneratorPage(vault: vault)
+                        .navigationTitle("Generator")
+                        .navigationSubtitle(app.syncState.message)
+                }
+            } else {
+                items
+            }
         }
         .accessibilityIdentifier("vault.root")
         .focusedSceneValue(\.showAttention, { if !vault.conflicts.isEmpty { showConflicts = true } })
@@ -84,16 +87,18 @@ struct VaultView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
-                Menu {
-                    Picker("Sort by", selection: $vault.sort) {
-                        Text("Title").tag(SortOrder.title)
-                        Text("Recently edited").tag(SortOrder.recentlyUpdated)
+                if !vault.showsGenerator {
+                    Menu {
+                        Picker("Sort by", selection: $vault.sort) {
+                            Text("Title").tag(SortOrder.title)
+                            Text("Recently edited").tag(SortOrder.recentlyUpdated)
+                        }
+                    } label: {
+                        Label("Sort", icon: .sort)
                     }
-                } label: {
-                    Label("Sort", icon: .sort)
+                    .help("Sort items")
+                    .accessibilityIdentifier("toolbar.sort")
                 }
-                .help("Sort items")
-                .accessibilityIdentifier("toolbar.sort")
                 if !vault.conflicts.isEmpty {
                     Button { showConflicts = true } label: {
                         Label("Needs attention", icon: .warning)
@@ -111,25 +116,80 @@ struct VaultView: View {
         }
         .sheet(isPresented: $showConflicts) { AttentionView(model: vault.conflictModel(), items: vault.items) }
     }
+
+    private var items: some View {
+        NavigationSplitView {
+            sidebar
+        } content: {
+            // The query stays in the vault while the generator is shown, so the search field starts with it.
+            ItemListView(vault: vault, selection: $selection, initialQuery: vault.query)
+                .safeAreaInset(edge: .top, spacing: 0) { BackupReminder() }
+                .navigationTitle(vault.filter.fixedTitle)
+                .navigationSubtitle(app.syncState.message)
+                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
+        } detail: {
+            DetailPane(vault: vault)
+                .navigationSplitViewColumnWidth(min: 320, ideal: 420)
+        }
+    }
+
+    private var sidebar: some View {
+        SidebarView(vault: vault, keepsFocus: $sidebarKeepsFocus)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+    }
 }
 
-/// Sidebar: categories, tags, needs attention; the sync state sits in a bottom bar (screens.md §3.6).
+/// The generator on its own page (screens.md §3.11). The value is dropped when the page is left or the app locks.
+private struct GeneratorPage: View {
+    @State private var model: GeneratorModel
+
+    init(vault: VaultModel) { _model = State(initialValue: vault.generatorModel()) }
+
+    var body: some View {
+        FieldCard { GeneratorView(model: model).padding(Theme.space1) }
+            .frame(width: 400)
+            .padding(.top, Theme.space6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .accessibilityIdentifier("generator.page")
+            .onDisappear { model.clear() }
+    }
+}
+
+/// Sidebar: categories, tags, needs attention, the generator; the sync state and the version sit in a bottom bar (screens.md §3.6).
 /// Settings is in the app menu (⌘,), not a button here (native-ui-refresh.md A12).
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
 
-    /// An optional selection (the only form iOS has); clearing it keeps the current filter.
-    private var filterSelection: Binding<ItemFilter?> {
-        Binding(get: { vault.filter }, set: { if let filter = $0 { vault.filter = filter } })
+    @Binding var keepsFocus: Bool
+    @FocusState private var focused: Bool
+    @State private var question: VaultQuestion?
+
+    private enum Page: Hashable {
+        case items(ItemFilter)
+        case generator
+    }
+
+    /// Clearing the selection keeps the current page.
+    private var page: Binding<Page?> {
+        Binding(get: { vault.showsGenerator ? .generator : .items(vault.filter) }, set: { page in
+            let before = vault.showsGenerator
+            switch page {
+            case .items(let filter): vault.filter = filter
+            case .generator: vault.showGenerator()
+            case nil: return
+            }
+            if vault.showsGenerator != before { keepsFocus = focused }
+        })
     }
 
     var body: some View {
-        List(selection: filterSelection) {
+        List(selection: page) {
             Text("UrKey")
                 .font(.headline)
                 .selectionDisabled()
                 .accessibilityIdentifier("vault.title")
+            VaultSwitcher(vault: vault, question: $question).selectionDisabled()
             Section {
                 row("All items", .allItems, .all)
                 row("Favorites", .favorite, .favorites)
@@ -147,17 +207,62 @@ struct SidebarView: View {
                     row("Needs attention (\(vault.conflicts.count))", .warning, .needsAttention)
                 }
             }
+            Section("Tools") {
+                Label("Generator", icon: .generate).tag(Page.generator)
+                    .accessibilityIdentifier("sidebar.Generator")
+            }
         }
         .listStyle(.sidebar)
+        .vaultQuestions($question, vault: vault)
+        .focused($focused)
+        .onAppear {
+            if keepsFocus { focused = true }
+            keepsFocus = false
+        }
         .safeAreaBar(edge: .bottom, alignment: .leading) {
-            SyncIndicator(state: app.syncState)
-                .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+            HStack(spacing: Theme.space2) {
+                SyncIndicator(state: app.syncState)
+                Spacer(minLength: 0)
+                Text(verbatim: "v\(AppVersion.short)").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+                    .help("UrKey \(AppVersion.short) (\(AppVersion.build))")
+                    .accessibilityLabel("Version \(AppVersion.short)")
+                    .accessibilityIdentifier("sidebar.version")
+            }
+            .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
         }
     }
 
     private func row(_ title: String, _ icon: AppIcon, _ filter: ItemFilter) -> some View {
-        Label(title, icon: icon).tag(filter)
+        Label(title, icon: icon).tag(Page.items(filter))
             .accessibilityIdentifier("sidebar.\(title)")
+    }
+}
+
+/// The chosen vault, as a button that opens the list of them (ADR 0031).
+private struct VaultSwitcher: View {
+    let vault: VaultModel
+    @Binding var question: VaultQuestion?
+
+    var body: some View {
+        Menu {
+            VaultMenuItems(vault: vault, question: $question)
+        } label: {
+            HStack(spacing: Theme.space2) {
+                // As large as the icons of the rows below, and in one line with them.
+                Image(.vault).font(.title3).foregroundStyle(Theme.accent).frame(width: 18)
+                Text(verbatim: vault.scopeName).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+                Image(.choose).font(.caption).foregroundStyle(Theme.text2)
+            }
+            .padding(.leading, 4).padding(.trailing, Theme.space2).padding(.vertical, 6)
+            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .help("Choose a vault")
+        .accessibilityLabel("Vault: \(vault.scopeName)")
+        .accessibilityIdentifier("sidebar.vaults")
     }
 }
 
@@ -307,7 +412,7 @@ struct ItemListView<Header: View>: View {
     @FocusState private var searchFocused: Bool
     #endif
 
-    /// `initialQuery` only lets the render tests show the no-results state.
+    /// `initialQuery`: what the search field starts with, for a list that is made anew while a search is on.
     init(
         vault: VaultModel, selection: Binding<String?>, initialQuery: String = "", groupByType: Bool = false,
         @ViewBuilder header: () -> Header
@@ -377,6 +482,7 @@ struct ItemListView<Header: View>: View {
             .tag(item.id)
             .contextMenu {
                 Button("Edit", icon: .edit) { Task { await vault.edit(item.id) } }
+                if item.editable { MoveToVaultMenu(vault: vault, itemId: item.id) }
                 Button("Delete", icon: .delete, role: .destructive) { deleting = item.id }
             }
             #if os(iOS)

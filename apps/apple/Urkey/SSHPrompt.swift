@@ -126,10 +126,7 @@ final class PanelSSHUnlockPresenter: SSHUnlockPresenting {
     /// Not behind the Mac's own lock screen or in another user's session: nobody would see who asks, and a
     /// finger meant for the Mac must not open the vault. Unknown counts as not visible.
     var canPresent: Bool {
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
-            session[kCGSessionOnConsoleKey as String] as? Bool == true
-        else { return false }
-        return session["CGSSessionScreenIsLocked"] as? Bool != true
+        MacScreen.isUnlockedAndInFront
     }
 
     func present(_ model: SSHUnlockModel) {
@@ -160,59 +157,166 @@ final class PanelSSHUnlockPresenter: SSHUnlockPresenting {
 
 // MARK: views
 
-/// Apple's embedded Touch ID view of `surface`.
-private struct TouchIDView: NSViewRepresentable {
-    let surface: BiometricSurface
-    func makeNSView(context: Context) -> NSView { surface.view }
-    func updateNSView(_ view: NSView, context: Context) {}
-}
+/// Whether the user is at this Mac session: awake, in front, and not behind the Mac's own lock screen, where a finger
+/// is meant for the Mac.
+@MainActor @Observable
+final class MacScreen {
+    static let shared = MacScreen()
 
-/// The sensor's picture with what a touch does, or a button to ask again.
-private struct TouchIDRow: View {
-    let surface: BiometricSurface
-    let isWaiting: Bool
-    let words: String
-    let retry: () -> Void
+    private(set) var isInUse = MacScreen.isUnlockedAndInFront
+    private var isAsleep = false
 
-    var body: some View {
-        HStack(spacing: Theme.space3) {
-            TouchIDView(surface: surface).id(ObjectIdentifier(surface)).frame(width: 64, height: 64)   // the view's own size
-                .accessibilityHidden(true)
-            if isWaiting {
-                Text(words).font(.callout.weight(.medium)).accessibilityIdentifier("ssh.touchid.words")
-            } else {
-                Button("Try Touch ID again", action: retry).accessibilityIdentifier("ssh.touchid.retry")
-            }
-            Spacer(minLength: 0)
+    /// Unknown counts as no.
+    static var isUnlockedAndInFront: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+            session[kCGSessionOnConsoleKey as String] as? Bool == true
+        else { return false }
+        return session["CGSSessionScreenIsLocked"] as? Bool != true
+    }
+
+    private init() {
+        let workspace = NSWorkspace.shared.notificationCenter, distributed = DistributedNotificationCenter.default()
+        watch(distributed, .init("com.apple.screenIsLocked")) { $0.isInUse = false }
+        watch(distributed, .init("com.apple.screenIsUnlocked")) { $0.isInUse = !$0.isAsleep }
+        watch(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.isInUse = false }
+        watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.isInUse = !$0.isAsleep && Self.isUnlockedAndInFront }
+        watch(workspace, NSWorkspace.willSleepNotification) { $0.isAsleep = true; $0.isInUse = false }
+        watch(workspace, NSWorkspace.didWakeNotification) { $0.isAsleep = false; $0.isInUse = Self.isUnlockedAndInFront }
+    }
+
+    /// Lives as long as the app, so nothing is removed again.
+    private func watch(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping @MainActor (MacScreen) -> Void) {
+        _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { change(self) } }
         }
-        .padding(Theme.space2)
-        .background(Color.adaptive(ThemeHex.surface1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
-/// Who asks: the same lines in both dialogs.
-private struct SSHRequesterRows: View {
+/// Apple's embedded Touch ID view of `surface`.
+struct TouchIDView: NSViewRepresentable {
+    let surface: BiometricSurface
+    func makeNSView(context: Context) -> NSView { SteadyTouchIDView(surface.view) }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// Keeps Apple's fingerprint from flickering. Apple fades it while something covers it, and macOS 27 also reports
+/// "covered" about a second after a window stops drawing, until it draws again (for example when the mouse moves). So one
+/// faint point behind the fingerprint keeps changing a little while it is on screen. A real cover is still noticed.
+private final class SteadyTouchIDView: NSView {
+    private let point = CALayer()
+
+    init(_ fingerprint: NSView) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        point.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+        point.backgroundColor = NSColor.black.cgColor
+        point.opacity = 0.01
+        layer?.addSublayer(point)
+        fingerprint.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(fingerprint)
+        NSLayoutConstraint.activate([
+            fingerprint.centerXAnchor.constraint(equalTo: centerXAnchor), fingerprint.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return point.removeAllAnimations() }
+        // Drawn by the system: a timer of ours is sometimes held back for longer than the second.
+        let steady = CAKeyframeAnimation(keyPath: "opacity")
+        steady.values = [0.01, 0.02]
+        steady.keyTimes = [0, 0.5, 1]
+        steady.calculationMode = .discrete
+        steady.duration = 0.8
+        steady.repeatCount = .infinity
+        steady.isRemovedOnCompletion = false
+        steady.preferredFrameRateRange = CAFrameRateRange(minimum: 4, maximum: 15, preferred: 8)
+        point.add(steady, forKey: "steady")
+    }
+}
+
+/// The top of both dialogs, centered: a picture, the question and what answers it. While the sensor waits, Apple's
+/// fingerprint is the picture, in the same place and size, so nothing moves when it appears.
+private struct SSHDialogHeader: View {
+    let illustration: Illustration.Kind
+    let surface: BiometricSurface?
+    let title: String
+    let text: String
+    let identifier: String
+
+    var body: some View {
+        VStack(spacing: Theme.space2) {
+            Group {
+                if let surface {
+                    TouchIDView(surface: surface).id(ObjectIdentifier(surface))
+                } else {
+                    Illustration(illustration, size: Self.pictureSize)
+                }
+            }
+            .frame(width: Self.pictureSize, height: Self.pictureSize)
+            .accessibilityHidden(true)
+            .padding(.bottom, Theme.space1)
+            Text(title).font(.title3.weight(.semibold)).accessibilityIdentifier(identifier)
+            Text(text).font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("\(identifier).text")
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The own size of Apple's view.
+    private static let pictureSize: CGFloat = 64
+}
+
+/// Who asks and for what: the same card in both dialogs, with what of it was checked.
+private struct SSHRequestCard: View {
+    var fingerprint: String?
     let program: String?
     let pid: UInt32?
     let application: SSHApplication?
     let destination: String?
 
     var body: some View {
-        LabeledContent("Requested by") {
-            Text(requester).font(.callout).lineLimit(2).truncationMode(.middle)
-        }
-        if let application {
-            LabeledContent("Started from") {
-                Text(application.name).font(.callout).lineLimit(1).truncationMode(.middle)
-                    .help(application.path)
-                    .accessibilityIdentifier("ssh.prompt.application")
+        VStack(spacing: Theme.space2) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Theme.space3, verticalSpacing: Theme.space2) {
+                row("Requested by") { Text(requester).lineLimit(2).truncationMode(.middle) }
+                if let application {
+                    row("Started from") {
+                        Text(application.name).lineLimit(1).truncationMode(.middle)
+                            .help(application.path)
+                            .accessibilityIdentifier("ssh.prompt.application")
+                    }
+                }
+                if let fingerprint { row("Key") { code(fingerprint) } }
+                if let destination { row("Server key") { code(destination) } }
             }
+            .font(.caption)
+            .padding(Theme.space3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.adaptive(ThemeHex.surface1), in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
+            Text(application == nil
+                ? "The program name is not verified. UrKey could not check which app started it, so it asks each time."
+                : "UrKey checked the application's signature. The program name is not verified.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        if let destination {
-            LabeledContent("Server key") {
-                Text(destination).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-            }
+    }
+
+    private func row(_ label: String, @ViewBuilder value: () -> some View) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            value().frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A fingerprint is shown whole: people compare it.
+    private func code(_ text: String) -> some View {
+        Text(text).font(.system(size: 10, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.8).textSelection(.enabled)
     }
 
     private var requester: String {
@@ -225,41 +329,20 @@ private struct SSHRequesterRows: View {
     }
 }
 
-/// What of it was checked.
-private struct SSHRequesterNote: View {
-    let application: SSHApplication?
-
-    var body: some View {
-        Text(application == nil
-            ? "The program name is not verified. UrKey could not check which app started it, so it asks each time."
-            : "UrKey checked the application's signature. The program name is not verified.")
-            .font(.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private struct SSHDialogTitle: View {
-    let illustration: Illustration.Kind
-    let title: String
+/// The words of a button that takes its share of the dialog's width.
+private struct WideLabel: View {
     let text: String
-    let identifier: String
-
-    var body: some View {
-        HStack(spacing: Theme.space3) {
-            Illustration(illustration, size: 64)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).accessibilityIdentifier(identifier)
-                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity) }
 }
 
 extension View {
     /// A system material under the panel's content: no opaque fill, vibrancy for the text styles.
     fileprivate func sshDialog(_ identifier: String) -> some View {
-        padding(Theme.space4)
-            .frame(width: 420)
+        controlSize(.large)
+            .padding(Theme.space4)
+            .padding(.top, Theme.space1)
+            .frame(width: 440)
             .background(.regularMaterial)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(identifier)
@@ -271,28 +354,35 @@ struct SSHPromptView: View {
     private var request: SSHRequest { model.request }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.space3) {
-            SSHDialogTitle(
-                illustration: .sshPrompt, title: "Allow SSH signing?",
-                text: "A program asked UrKey to sign with “\(request.title)”.", identifier: "ssh.prompt.title")
-            LabeledContent("Key") {
-                Text(request.fingerprint).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-            }
-            SSHRequesterRows(
-                program: request.program, pid: request.pid, application: request.application,
-                destination: request.destinationFingerprint)
+        VStack(spacing: Theme.space4) {
+            SSHDialogHeader(
+                illustration: .sshPrompt, surface: showsSensor ? model.surface : nil,
+                title: "Allow SSH signing?", text: question, identifier: "ssh.prompt.title")
             if request.forwarded == true {
                 Banner(kind: .warning, text: "This request was forwarded from another machine.")
             }
-            SSHRequesterNote(application: request.application)
+            SSHRequestCard(
+                fingerprint: request.fingerprint, program: request.program, pid: request.pid,
+                application: request.application, destination: request.destinationFingerprint)
             if model.touchID == .notRequired { allowButtons } else { touchToAllow }
         }
         .sshDialog("ssh.prompt")
         .task { await model.askForTouchID() }
     }
 
+    private var showsSensor: Bool { model.touchID == .waiting || model.touchID == .stopped }
+
+    private var question: String {
+        switch model.touchID {
+        case .notRequired: "A program asked UrKey to sign with “\(request.title)”."
+        case .waiting: "Touch ID to sign with “\(request.title)”."
+        case .stopped: "Touch ID did not finish. Try again to sign with “\(request.title)”."
+        case .unavailable: "“\(request.title)” requires Touch ID, which cannot be used right now."
+        }
+    }
+
     private var deny: some View {
-        Button("Deny") { model.choose(.deny) }
+        Button { model.choose(.deny) } label: { WideLabel("Deny") }
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("ssh.prompt.deny")
     }
@@ -300,44 +390,39 @@ struct SSHPromptView: View {
     /// The key requires Touch ID: the finger is the Allow, so there is no button for it.
     @ViewBuilder
     private var touchToAllow: some View {
-        if model.touchID == .unavailable {
-            Banner(kind: .warning, text: "This key requires Touch ID, which cannot be used right now.")
-        } else {
-            TouchIDRow(surface: model.surface, isWaiting: model.touchID == .waiting, words: "Touch ID to allow") {
-                Task { await model.askForTouchID() }
-            }
+        if model.touchID != .unavailable {
+            Toggle("Allow for 5 minutes", isOn: $model.allowsFiveMinutes)
+                .controlSize(.regular)
+                .disabled(!model.canAllowFiveMinutes)
+                .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
+                .accessibilityIdentifier("ssh.prompt.fiveMinutes")
         }
-        HStack {
+        HStack(spacing: Theme.space2) {
             deny
-            Spacer()
-            if model.touchID != .unavailable {
-                Toggle("Allow for 5 minutes", isOn: $model.allowsFiveMinutes)
-                    .disabled(!model.canAllowFiveMinutes)
-                    .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
-                    .accessibilityIdentifier("ssh.prompt.fiveMinutes")
+            if model.touchID == .stopped {
+                Button { Task { await model.askForTouchID() } } label: { WideLabel("Try Touch ID again") }
+                    .accessibilityIdentifier("ssh.touchid.retry")
             }
         }
     }
 
     @ViewBuilder
     private var allowButtons: some View {
-        HStack {
-            deny
-            Spacer()
-            Button("Allow for 5 minutes") { model.choose(.allowForFiveMinutes) }
-                .disabled(!model.canAllowFiveMinutes)
-                .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
-                .accessibilityIdentifier("ssh.prompt.allow5")
-            Button("Allow") { model.choose(.allow) }
-                .accessibilityIdentifier("ssh.prompt.allow")
-        }
-        if request.offersApproval, let application = request.application {
-            Divider()
-            Button { model.choose(.alwaysAllowApplication) } label: {
-                Text("Always allow from \(application.name)").lineLimit(1).truncationMode(.middle)
+        VStack(spacing: Theme.space2) {
+            HStack(spacing: Theme.space2) {
+                deny
+                Button { model.choose(.allowForFiveMinutes) } label: { WideLabel("Allow for 5 minutes") }
+                    .disabled(!model.canAllowFiveMinutes)
+                    .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
+                    .accessibilityIdentifier("ssh.prompt.allow5")
+                Button { model.choose(.allow) } label: { WideLabel("Allow") }
+                    .accessibilityIdentifier("ssh.prompt.allow")
             }
-            .help("Anything started from \(application.name) can use this key without asking while UrKey is unlocked. Change it in Settings › SSH.")
-            .accessibilityIdentifier("ssh.prompt.always")
+            if request.offersApproval, let application = request.application {
+                Button { model.choose(.alwaysAllowApplication) } label: { WideLabel("Always allow from \(application.name)") }
+                    .help("Anything started from \(application.name) can use this key without asking while UrKey is unlocked. Change it in Settings › SSH.")
+                    .accessibilityIdentifier("ssh.prompt.always")
+            }
         }
     }
 }
@@ -351,40 +436,47 @@ struct SSHUnlockView: View {
 
     var body: some View {
         @Bindable var lock = model.lock
-        VStack(alignment: .leading, spacing: Theme.space3) {
-            SSHDialogTitle(
-                illustration: .locked, title: "Unlock UrKey for SSH?",
-                text: "A program wants to use an SSH key. Unlocking also allows this one request.",
+        VStack(spacing: Theme.space4) {
+            SSHDialogHeader(
+                illustration: .locked, surface: model.surface, title: "Unlock UrKey for SSH?",
+                text: model.surface == nil
+                    ? "Your master password unlocks UrKey and allows this one request."
+                    : "Touch ID or your master password unlocks UrKey and allows this one request.",
                 identifier: "ssh.unlock.title")
-            SSHRequesterRows(
+            SSHRequestCard(
                 program: model.request.program, pid: model.request.pid, application: model.request.application,
                 destination: model.request.destinationFingerprint)
-            SSHRequesterNote(application: model.request.application)
-            if let surface = model.surface {
-                TouchIDRow(surface: surface, isWaiting: model.isAskingForTouchID, words: "Touch ID to unlock and allow") {
-                    model.askForTouchID()
-                }
-            } else if let notice = model.lock.biometricNotice {
+            if model.surface == nil, let notice = model.lock.biometricNotice {
                 Banner(kind: .warning, text: notice.text)
             }
-            PasswordField(
-                title: "Master password", text: $lock.password, focus: $focus, tag: .password,
-                onSubmit: { Task { await model.unlockWithPassword() } }
-            )
-            .disabled(model.lock.throttle.isThrottled || model.isUnlocking)
-            ThrottleNotice(countdown: model.lock.throttle, identifier: "ssh.unlock.throttle")
-            if let error = model.lock.error {
-                Banner(kind: .error, text: error.message).accessibilityIdentifier("ssh.unlock.error")
+            VStack(spacing: Theme.space2) {
+                PasswordField(
+                    title: "Master password", text: $lock.password, focus: $focus, tag: .password,
+                    onSubmit: { Task { await model.unlockWithPassword() } }
+                )
+                .disabled(model.lock.throttle.isThrottled || model.isUnlocking)
+                ThrottleNotice(countdown: model.lock.throttle, identifier: "ssh.unlock.throttle")
+                if let error = model.lock.error {
+                    Banner(kind: .error, text: error.message).accessibilityIdentifier("ssh.unlock.error")
+                }
             }
-            HStack {
-                Button("Cancel") { model.cancel() }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("ssh.unlock.cancel")
-                Spacer()
-                Button(model.isUnlocking ? "Unlocking…" : "Unlock and allow") { Task { await model.unlockWithPassword() } }
+            VStack(spacing: Theme.space2) {
+                HStack(spacing: Theme.space2) {
+                    Button { model.cancel() } label: { WideLabel("Cancel") }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("ssh.unlock.cancel")
+                    Button { Task { await model.unlockWithPassword() } } label: {
+                        WideLabel(model.isUnlocking ? "Unlocking…" : "Unlock and allow")
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.accent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.lock.password.isEmpty || model.isUnlocking || model.lock.throttle.isThrottled)
                     .accessibilityIdentifier("ssh.unlock.unlock")
+                }
+                if model.surface != nil, !model.isAskingForTouchID, !model.isUnlocking {
+                    Button { model.askForTouchID() } label: { WideLabel("Try Touch ID again") }
+                        .accessibilityIdentifier("ssh.touchid.retry")
+                }
             }
         }
         .sshDialog("ssh.unlock")

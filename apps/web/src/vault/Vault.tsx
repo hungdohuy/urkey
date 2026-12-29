@@ -12,6 +12,7 @@ import { GeneratorPage } from "./Generator";
 import { ItemDetail } from "./ItemDetail";
 import { ItemEditor } from "./ItemEditor";
 import { SettingsPage } from "./Settings";
+import { inVault, VaultSwitcher, type VaultScope } from "./Vaults";
 import s from "./vault.module.css";
 
 export type Category = "all" | "favorites" | "login" | "note" | "ssh_key" | "attention" | "settings" | "generator" | `tag:${string}`;
@@ -108,8 +109,13 @@ function Notices({ onOpen }: { onOpen: () => void }) {
 
 export function Vault() {
   const app = useApp();
-  const { items, call, settings, sync } = app;
+  const { items: allItems, vaults, call, settings, sync } = app;
   const [category, setCategory] = useState<Category>("all");
+  const [chosenVault, setVault] = useState<VaultScope>("all");
+  // A vault that was deleted, here or on another device, falls back to all of them.
+  const vault = chosenVault === "all" || chosenVault === "personal" || vaults.some((v) => v.id === chosenVault) ? chosenVault : "all";
+  const items = useMemo(() => allItems.filter((i) => inVault(i, vault)), [allItems, vault]);
+  const newVaultId = vault === "all" || vault === "personal" ? null : vault;
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"title" | "recent">("title");
   const [selected, setSelected] = useState<string | null>(null);
@@ -212,14 +218,14 @@ export function Vault() {
   if (category === "settings") main = <SettingsPage tab={settingsTab} onTab={setSettingsTab} />;
   else if (category === "attention") main = <Attention />;
   else if (category === "generator") main = <GeneratorPage />;
-  else if (mode.kind === "new") main = <ItemEditor type={mode.type} id={null} onDone={(id) => { setMode({ kind: "view" }); if (id !== null) setSelected(id); }} />;
-  else if (mode.kind === "edit") main = <ItemEditor type={null} id={mode.id} onDone={() => setMode({ kind: "view" })} />;
-  else if (selected !== null && items.some((i) => i.id === selected))
+  else if (mode.kind === "new") main = <ItemEditor type={mode.type} id={null} vaultId={newVaultId} onDone={(id) => { setMode({ kind: "view" }); if (id !== null) setSelected(id); }} />;
+  else if (mode.kind === "edit") main = <ItemEditor type={null} id={mode.id} vaultId={null} onDone={() => setMode({ kind: "view" })} />;
+  else if (selected !== null && allItems.some((i) => i.id === selected))
     main = <ItemDetail key={selected} id={selected} onEdit={() => setMode({ kind: "edit", id: selected })} onDeleted={() => setSelected(null)} onBack={() => setSelected(null)} />;
   else
     main = (
-      <EmptyState title={items.length === 0 ? "Your vault is empty" : "Select an item"}>
-        {items.length === 0 ? (
+      <EmptyState title={allItems.length === 0 ? "Your vault is empty" : "Select an item"}>
+        {allItems.length === 0 ? (
           <>
             <p>Add your first login, or import an SSH key.</p>
             <div style={{ display: "flex", gap: "var(--space-2)" }}>
@@ -249,6 +255,7 @@ export function Vault() {
             <LockIcon size={16} />
           </IconButton>
         </div>
+        <VaultSwitcher vault={vault} onChange={setVault} />
         <ul className={s.nav}>
           {NAV.map((n) => navButton(n.id, n.label, n.icon, <span className={s.navCount}>{count(n.id)}</span>))}
           {tags.length > 0 && <li className={s.navSection}>Tags</li>}
@@ -318,7 +325,7 @@ export function Vault() {
           }}
         />
         {visible.length === 0 ? (
-          <EmptyState title={query !== "" ? `No items match "${query}"` : items.length === 0 ? "Nothing here yet" : "No items in this category"} />
+          <EmptyState title={query !== "" ? `No items match "${query}"` : allItems.length === 0 ? "Nothing here yet" : "No items in this category"} />
         ) : (
           <ul className={s.list} role="listbox" aria-label="Items">
             {visible.map((i, idx) => {
