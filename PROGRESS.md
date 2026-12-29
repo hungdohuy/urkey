@@ -16,7 +16,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
-| Version | `0.1.4` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.4` |
+| Version | `0.1.5` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.5` |
 | Data | **Test data only** until M2. Deployed to the owner's Cloudflare account since 2026-12-25 (`docs/operations/deploy.md`). |
 
 ## Resume here (next steps, in order)
@@ -234,6 +234,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2026-12-29** — Version 0.1.5, `UrKey-0.1.5.dmg` (SHA-256 `59068933…`) and `urk-0.1.5-macos.tar.gz`, both built from `59bbf08` (tag `v0.1.5`) by `scripts/release.sh`.
 - **2026-12-29** (j) — SSH agent of the Touch ID build fixed: it could not start ("The SSH agent could not start.") since that build keeps its socket in the App Group container. macOS refuses a sandboxed app any chmod of that folder, also one that changes nothing, and `ssh_agent::server::bind` always did one. It now does so only when others have access. Found by a small sandboxed test program with its own group; an ordinary program reaches a socket there. The agent of a build without a team was not affected.
 - **2026-12-29** (i) — Branches: work on `dev`, pull request to `main`, version and tag on `main` by `scripts/release.sh`, which refuses commits that did not come through a pull request, makes its unpublished commits again when `main` moved, and brings `dev` along. The search for private values is now `scripts/release/private.sh`, run before `dev` is pushed, and also looks at commits that a later one undid.
 - **2026-12-29 (h)** — Vaults (owner request, R-ITEM-9, ADR 0031 Proposed): an encrypted record names the vault, items point to it, Personal is the default; choose, make, rename, delete and move in the Mac, iPhone and web apps, `urk vaults` and `item list --vault`. Website icons come from Google's icon service first, then the site, with 5 s per request and 10 s in all (owner request, ADR 0026 updated, threat model §7a), and always have round corners. The version is 0.1.5 (build 6), installed on the owner's Mac and not published: the website, installer and README still offer 0.1.4 until `scripts/release.sh 0.1.5`. Not run: the click-through tests; no look on a real iPhone.
