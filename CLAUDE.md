@@ -47,7 +47,10 @@ where it helps traceability.
 6. Review your own diff for security issues and unnecessary changes.
 7. Update docs when behavior or architecture changes; write an ADR for significant decisions.
 8. Report what changed, what was tested, and what is still incomplete.
-9. Before ending a session, update `PROGRESS.md`: snapshot, "Resume here", owner items,
+9. Branches (owner decision 2026-12-29): commit on `dev`, never on `main`. Work comes to `main` through a pull request from
+   `dev`, merged with a merge commit. Only `scripts/release.sh` raises the version and tags it, on `main`
+   (`docs/operations/release.md`). Before pushing `dev`, run `scripts/release/private.sh`.
+10. Before ending a session, update `PROGRESS.md`: snapshot, "Resume here", owner items,
    requirement statuses that changed, and one session-log line. Commit it with the work.
 
 If a requirement is ambiguous, state the ambiguity and propose a default.
@@ -169,7 +172,8 @@ scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the 
 scripts/apple.sh app               # build the macOS app for development (ad-hoc signed; with a team if Local.xcconfig is there)
 scripts/apple.sh app --touch-id    # the app for the owner's own use, Touch ID unlock (Apple team in Local.xcconfig); or --no-touch-id, like the public download, from HEAD (docs/operations/alpha.md)
 scripts/apple.sh dmg               # public download: target/release-mac/UrKey-<version>.dmg + SHA256SUMS from committed code (docs/operations/release.md)
-scripts/release.sh <version> [--rehearse]  # whole release: version, builds, checks, summary, then publishes after a typed "yes". LIVE: the owner runs it; use --rehearse unless asked to publish
+scripts/release.sh <version> [--rehearse]  # whole release, on main after the pull request from dev is merged: version, builds, checks, summary, then publishes after a typed "yes". LIVE: the owner runs it; use --rehearse unless asked to publish
+scripts/release/private.sh         # before pushing dev: no server address, team id or email in what is about to be public
 scripts/release/cli.sh             # public download of `urk` from the release tag -> target/release-cli/, checksum into apps/web/public/install.sh (publishes nothing)
 tests/integration/install_sh.sh    # /install.sh of the web app (Mac app and urk) against a made-up release; also in `dev.sh check`
 tests/integration/release_sh.sh    # scripts/release.sh against a made-up repository, GitHub and website; also in `dev.sh check` on a Mac

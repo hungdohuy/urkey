@@ -45,22 +45,36 @@ its secrets in a plain file there (development only). After an update macOS may 
 
 [`agent-install.md`](../../apps/web/public/agent-install.md), served at `/agent-install.md`, is what an AI agent follows when a person asks it to install UrKey. Keep it in step with the README and the website.
 
+## Branches (owner decision 2026-12-29)
+- **`dev`** is where work is committed. **`main`** changes only through a pull request from `dev`, and by a release.
+- A pull request does not raise the version. `scripts/release.sh` does that on `main` and tags it `v<version>`.
+
+```bash
+scripts/dev.sh check                  # on dev, with everything committed
+scripts/release/private.sh            # no server address, team id or email in what is about to be public
+git push -u origin dev
+gh pr create --base main --head dev   # then merge it on GitHub with "Create a merge commit"
+```
+Use a merge commit, not "Squash" or "Rebase": those make new commits, and `dev` and `main` then no longer have the same history.
+
 ## Publish a version (owner, or at the owner's request)
 ```bash
+git switch main                       # after the pull request is merged; the script gets the newest main itself
 scripts/release.sh 0.1.5 --rehearse   # build and check everything; nothing leaves this Mac
 scripts/release.sh 0.1.5              # the same (finished steps are kept), then publish after you type "yes"
 ```
 
-Commit your work first. The script then:
+The script stops if `main` has commits that did not come through a pull request. It then:
 1. asks what is new, for the release notes (`--notes <file>` skips the question);
 2. raises the version in every file, commits it and tags that commit on this Mac;
 3. builds the DMG and `urk` from that commit, and puts the version, size and checksums into the installer, website, README and `PROGRESS.md`;
 4. looks for private settings in what will be public, starts the app from the DMG, installs both downloads into a temporary folder
    and runs `scripts/dev.sh check`; `--full` adds `scripts/apple.sh test`;
 5. shows a summary and waits. **Look at the DMG window here.** Only `yes` goes on;
-6. pushes `main` and the tag, publishes the GitHub release, downloads it again to compare the checksums, deploys the website and checks it.
+6. pushes `main` and the tag, brings `dev` to the same commit (if `dev` has newer work it says so: run `git merge main` there), publishes the GitHub release, downloads it again to compare the checksums, deploys the website and checks it.
 
-If a step fails, fix it, commit, and run the same command again. A tag that is on GitHub never moves: a mistake after that needs the next
+If a step fails, bring the fix to `main` through `dev` and a pull request, and run the same command again: release commits that are not
+public yet are made again on top of it. A tag that is on GitHub never moves: a mistake after that needs the next
 version. The script never deploys the API: run `scripts/deploy.sh migrate` and `scripts/deploy.sh api` first when the server changed.
 The text around the list of news is `scripts/release/notes.md`; logs are in `target/release/<version>/`.
 `tests/integration/release_sh.sh` tests the script against a made-up repository.

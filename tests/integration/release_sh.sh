@@ -11,7 +11,7 @@ git config --global user.name Test; git config --global user.email owner@private
 
 R="$T/repo" W="$T/world" # W: what the outside world has, and what the stand-ins were asked
 mkdir -p "$T/bin" "$W/release" "$W/site" "$R"
-for file in scripts/release.sh scripts/release/notes.md Cargo.toml Cargo.lock .nvmrc README.md PROGRESS.md docs/operations/alpha.md \
+for file in scripts/release.sh scripts/release/private.sh scripts/release/notes.md Cargo.toml Cargo.lock .nvmrc README.md PROGRESS.md docs/operations/alpha.md \
   apps/web/package.json apps/web/public/install.sh apps/web/src/landing/download.json apps/apple/Config/Base.xcconfig; do
   mkdir -p "$R/$(dirname "$file")"; cp "$ROOT/$file" "$R/$file"
 done
@@ -94,24 +94,41 @@ grep -q "^| Version | \`$new\`.*\`v$new\` |" PROGRESS.md || fail "PROGRESS.md ha
 refuses "Nothing is public" no "$new"
 [[ "$(called apple)$(called cli)$(called check)" == 000 ]] || fail "finished steps ran again"
 
-# A new commit makes the old downloads and checks worthless; a failed check stops it
-echo fix >fix; git add fix; git commit -q -m "A fix"; fix=$(git rev-parse HEAD)
-touch "$W/fail-check"; refuses "a check failed" yes "$new"; rm "$W/fail-check"
-[[ "$(called apple)" == 1 && "$(git rev-parse "v$new")" == "$fix" ]] || fail "the downloads were not built again from the fix"
+# Work that did not come through a pull request is not released
+echo fix >fix; git add fix; git commit -q -m "A fix"
+refuses "did not come to main through a pull request" yes "$new"
+git switch -q -c dev origin/main; git cherry-pick main >/dev/null; git branch -q -f main main~1
 
-# Private values stop it, and are not printed
-echo "see app.private.example" >note; git add note; git commit -q -m "A note"
-refuses "the value of URKEY_APP_ORIGIN" yes "$new"
-! grep -q "private.example" "$T/out" || fail "the private value was printed"
-git rm -q note; git commit -q -m "No note"
+# Before dev is pushed: private values stop it, are not printed, and are found in the history too
+echo "see app.private.example" >note; git add note; git commit -q -m "A note"; git rm -q note; git commit -q -m "No note"
+! scripts/release/private.sh >"$T/out" 2>&1 || fail "a private value in the history was not found"
+grep -q "the value of URKEY_APP_ORIGIN" "$T/out" && ! grep -q "private.example" "$T/out" || fail "the private value was not named, or was printed"
+git reset -q --hard HEAD~2; scripts/release/private.sh >"$T/out" 2>&1 || fail "it found a private value that is not there"
+
+# The fix is merged: the old downloads and checks are worthless; a failed check stops it
+fix=$(git rev-parse HEAD)
+git push -q origin dev; git switch -q -c pull-request origin/main; git merge -q --no-ff -m "Merge dev" dev; git push -q origin pull-request:main
+git switch -q main; git branch -q -D pull-request
+touch "$W/fail-check"; refuses "a check failed" yes "$new"; rm "$W/fail-check"
+[[ "$(called apple)" == 1 && "$(git log -1 --format=%s "v$new")" == "Version $new" ]] && git merge-base --is-ancestor "$fix" "v$new" || fail "the downloads were not built again from the fix"
+[[ "$(git rev-list --count --no-merges origin/main..main)" == 2 ]] || fail "main has more than the two release commits"
+
+# Private values in the notes stop it too
+cp "target/release/$new/whats-new.md" "$T/news"; echo "- see app.private.example" >"$T/private"
+refuses "the value of URKEY_APP_ORIGIN" yes "$new" --notes "$T/private"
 
 # Publishing that stops halfway is finished by the next run, with the same files
-touch "$W/fail-deploy"; ! release yes "$new" || fail "a failed deployment was not noticed"; rm "$W/fail-deploy"
+# dev has newer work at first, and is left alone; later it is taken along
+git push -q origin "$(git commit-tree -p dev -m "Newer work" "dev^{tree}"):refs/heads/dev"; newer=$(git ls-remote origin refs/heads/dev)
+touch "$W/fail-deploy"; ! release yes "$new" --notes "$T/news" || fail "a failed deployment was not noticed"; rm "$W/fail-deploy"
 grep -q "the website was not deployed" "$T/out" || fail "it does not say what is missing"
 first=$(git ls-remote origin "refs/tags/v$new"); [[ -n "$first" ]] || fail "the tag was not pushed"
+[[ "$newer" == "$(git ls-remote origin refs/heads/dev)" ]] && grep -q "git merge main" "$T/out" || fail "newer work on dev was not left alone"
+git push -q -f origin dev
 release yes "$new" || fail "the second run did not finish"
 [[ "$(called apple)$(called create)$(called deploy)" == 001 ]] || fail "the second run did more than was left"
 [[ "$first" == "$(git ls-remote origin "refs/tags/v$new")" && "$(git ls-remote origin main | cut -f 1)" == "$(git rev-parse HEAD)" ]] || fail "the wrong code is public"
+[[ "$(git ls-remote origin refs/heads/dev | cut -f 1)" == "$(git rev-parse HEAD)" && "$(git rev-parse dev)" == "$(git rev-parse HEAD)" ]] || fail "dev was not taken along"
 cmp -s "$dmg" "$W/release/UrKey-$new.dmg" || fail "another DMG is public"
 grep -q "A new thing" "$W/release/notes" && grep -q "$app_sum\|$(shasum -a 256 "$dmg" | cut -d ' ' -f 1)" "$W/release/notes" || fail "the release notes are incomplete"
 ! grep -q '{{' "$W/release/notes" || fail "the release notes have an empty place"

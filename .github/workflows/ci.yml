@@ -26,7 +26,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, "claude/**"]
+    branches: [main, dev, "claude/**"]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
 
