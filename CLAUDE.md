@@ -178,6 +178,7 @@ scripts/apple.sh uitest --ios      # the 3 iOS UI tests on an iPhone simulator (
 scripts/apple.sh shots [mac|ios|all]  # light+dark UI screenshots in target/ui-shots/{mac,ios}/: macOS offscreen render of our own views, iOS simulator screen; test data only (see UI verification)
 node scripts/brand/dmg-background.mjs # scripts/release/dmg/background.svg -> the background of the DMG window (docs/operations/release.md)
 node scripts/brand/vector-art.mjs     # docs/ux/assets/vector/*.svg -> app Illustration* sets + landing page WebP (brand.md §5.2)
+node scripts/brand/lucide-icons.mjs   # Lucide icons of the pinned lucide-react -> symbol images of the Apple apps + licence copies (docs/ux/ui-language.md); after a Lucide upgrade
 
 # Cloudflare deployment (owner only; settings in the git-ignored deploy.env, docs/operations/deploy.md)
 scripts/deploy.sh check                      # dry run of both Workers with the real settings; changes nothing
@@ -224,6 +225,8 @@ current task.
   `XCUIElement.screenshot()` on macOS) and never record video: a window capture once caught another app's content.
   Design work follows Apple's HIG (iOS 26 / macOS 26 Liquid Glass; reference copy of the owner's chosen
   `dickwu/apple-design-skill` guidance, MIT, in the notes of `docs/ux/native-ui-refresh.md`).
+- Icons, button words and dialogs: follow `docs/ux/ui-language.md`. Icons are Lucide, chosen by meaning from `apps/web/src/ui/icons.ts` (web)
+  and `apps/apple/Shared/AppIcon.swift` (Apple apps), so the same action has the same icon and the same words everywhere.
 - Logo use: the shield mark is for the app icon, Dock and About only. Screens show illustrations (`Illustration`), never the mark. A screen with no fitting illustration is listed for the owner, who adds the art.
 - UI: original design system (no third-party product assets, names or copy); sensitive values masked by
   default; every action has visible feedback; keyboard accessible.

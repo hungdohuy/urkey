@@ -48,7 +48,7 @@ Brand (name, mark, icons, palette, gradient): [`brand.md`](brand.md).
 - **Radix UI primitives** (unstyled, accessible: dialog, popover, menu, tooltip, tabs, toast,
   toggle) with our own styling.
 - **CSS Modules + CSS custom properties** for tokens; no CSS-in-JS runtime.
-- **Lucide icons**, bundled locally (ISC licence), plus a few custom SVGs for item types.
+- **Lucide icons** on every platform, bundled locally (ISC licence). Which icon means what: [`ui-language.md`](ui-language.md) §1.
 - **System font stack**; no web fonts are loaded (strict CSP, no third-party requests).
 
 ### 3.2 Tokens
@@ -76,10 +76,10 @@ outlines); checked by a token test.
 
 | Type | Icon | Tint | Subtitle in list |
 |------|------|------|------------------|
-| Login | key | `--type-login` | username, else first URL host |
+| Login | key-round | `--type-login` | username, else first URL host |
 | Secure Note | file-text | `--type-note` | first line of the note (max 60 chars) |
-| SSH Key | terminal | `--type-ssh` | key type + short fingerprint |
-| Unsupported / damaged | alert-circle | `--type-unknown` | "Update UrKey to view" / "Damaged item" |
+| SSH Key | square-terminal | `--type-ssh` | key type + short fingerprint |
+| Unsupported / damaged | circle-exclamation-point | `--type-unknown` | "Update UrKey to view" / "Damaged item" |
 
 Each list row shows a 32 px rounded tile: the type icon on its tint, or a monogram (first letter
 of the title) for logins. **No favicons are fetched** — that would leak which sites you use.
@@ -96,12 +96,13 @@ of the title) for logins. **No favicons are fetched** — that would leak which 
 |-----------|---------|
 | Copy | Toast "Password copied" (no value) + check icon on the button for 1.5 s; web shows once: "Your browser can't clear the clipboard automatically." Native: "Clears in 30 s". |
 | Save | Detail pane leaves edit mode; inline "Saved" with sync dot (pending → synced) |
-| Delete | Confirm dialog for the first delete of a session, then toast with **Undo** (10 s) |
+| Delete | Web: confirm dialog for the first delete of a session, then toast with **Undo** (10 s). Native: always a confirm dialog |
 | Errors | Inline next to the field when the user can fix it; toast + "Details" for system errors. Errors never include secret values. |
 | Long work (unlock ~1–2 s, rotation) | Progress text with what is happening ("Unlocking…", "Re-encrypting 412 items…"); controls disabled; cannot be double-submitted |
 | Security notices | Banner at the top of the list pane + entry in Settings › Activity |
 
 ### 3.6 Writing style
+The words of every button and the dialog pattern: [`ui-language.md`](ui-language.md) §2 and §3.
 - Plain, short, second person: "Lock now", "Copy password", "Your vault is locked".
 - Name things consistently: **Master password**, **Secret Key**, **Recovery Key**,
   **Emergency Kit**, **vault**, **item**, **device**.
