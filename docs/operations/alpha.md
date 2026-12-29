@@ -25,11 +25,24 @@ scripts/apple.sh uitest && scripts/apple.sh ios && scripts/apple.sh uitest --ios
 5. **Manual checks:** `docs/operations/manual-test.md` §5, §7, §8, §9, §11.
 6. Use it for two weeks with test data on two devices and the CLI (M1).
 
-## Signed Mac build
+## Mac app for your own use: with or without Touch ID unlock
 ```bash
-xcodebuild build -quiet -project apps/apple/Urkey.xcodeproj -scheme Urkey -configuration Release -destination 'platform=macOS' -derivedDataPath target/apple/DerivedData-Signed -allowProvisioningUpdates -allowProvisioningDeviceRegistration
+scripts/apple.sh app --touch-id      # target/apple/app-touch-id/UrKey.app
+scripts/apple.sh app --no-touch-id   # target/apple/app-no-touch-id/UrKey.app
 ```
-The app is `target/apple/DerivedData-Signed/Build/Products/Release/Urkey.app`.
+Both use the server of `deploy.env` (or `URKEY_API_ORIGIN`). The app notices which kind it is and shows the matching settings.
+
+| | `--touch-id` | `--no-touch-id` |
+|--|--|--|
+| Unlock | Touch ID or master password | master password |
+| Touch ID to approve SSH requests | yes | yes |
+| Needs | your Apple team in `Local.xcconfig` | nothing |
+| Opens | free account: until the profile ends, 7 days at most (the script prints the date); paid: longer | always |
+| After an update | no question | macOS asks for the Mac login password |
+| Built from | the working folder | the last commit; it is the app of the public download |
+
+## Signed Mac build
+`scripts/apple.sh app --touch-id` makes it.
 
 **With a free Apple account ("Personal Team")** this works on your own Mac (checked 2026-12-25: Keychain, App Group, the Touch ID key
 item, create/lock/unlock), with limits:

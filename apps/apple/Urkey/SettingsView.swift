@@ -330,6 +330,9 @@ struct SecurityTab: View {
     @State private var note: String?
     @State private var saveFailed = false
 
+    /// `model` is passed only to draw the tab without running its task (screenshots).
+    init(model: SettingsModel? = nil) { _model = State(initialValue: model) }
+
     private static let defaultBiometricName = fallbackBiometricName
 
     private func biometricName(_ model: SettingsModel) -> String {
@@ -343,7 +346,8 @@ struct SecurityTab: View {
         case .notEnrolled: "Set up \(Self.defaultBiometricName) in System Settings to use it here."
         case .lockedOut: "Biometrics are locked. Unlock your \(DeviceWord.name) with its passcode, then try again."
         case .noPasscode: "Set a passcode on this \(DeviceWord.name) first."
-        case .unavailable: "Not available on this \(DeviceWord.name) or in this build."
+        case .unavailable: "Not available on this \(DeviceWord.name)."
+        case .notInThisBuild: "This build of UrKey opens with your master password only. macOS lets an app unlock with \(Self.defaultBiometricName) only if it is signed with an Apple developer account."
         }
     }
 
@@ -351,15 +355,17 @@ struct SecurityTab: View {
         Form {
             if let model {
                 Section("Unlock") {
-                    Toggle("Unlock with \(biometricName(model))", isOn: Binding(
-                        get: { model.biometricStatus.isOn },
-                        set: { on in
-                            if on { model.beginEnableBiometricUnlock() } else { Task { await model.disableBiometricUnlock() } }
-                        }))
-                        .disabled(!model.biometricStatus.isOn && model.biometricStatus.availability.kind == nil)
-                        .accessibilityIdentifier("settings.biometric")
-                    Text("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if model.biometricStatus.offersSwitch {
+                        Toggle("Unlock with \(biometricName(model))", isOn: Binding(
+                            get: { model.biometricStatus.isOn },
+                            set: { on in
+                                if on { model.beginEnableBiometricUnlock() } else { Task { await model.disableBiometricUnlock() } }
+                            }))
+                            .disabled(!model.biometricStatus.isOn && model.biometricStatus.availability.kind == nil)
+                            .accessibilityIdentifier("settings.biometric")
+                        Text("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if model.biometricStatus.isOn {
                         HStack(spacing: Theme.space3) {
                             Illustration(.biometricOn, size: 48)
@@ -420,8 +426,10 @@ struct SecurityTab: View {
         }
         .formStyle(.grouped)
         .task {
-            model = SettingsModel(app: app)
-            await model?.refreshBiometrics()
+            // Shown once it knows what this build and Mac can do, so that no switch appears and goes away again.
+            let loaded = SettingsModel(app: app)
+            await loaded?.refreshBiometrics()
+            model = loaded
         }
         // The password step for biometric unlock and for guarded operations; what the retried operation
         // produced arrives as `promptResult`.

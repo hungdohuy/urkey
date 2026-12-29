@@ -11,7 +11,11 @@
 #   scripts/apple.sh seed [--debug]    seed a FAKE demo account (12 items) on the local API and write its sign-in
 #                                      details to target/test-account.txt (git-ignored); URKEY_SEED_API=http://localhost:8787
 #                                      uses an API that is already running instead of starting one
-#   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj), ad-hoc signed
+#   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj) for development; signed as Config/ says
+#   scripts/apple.sh app --touch-id    the app for your own use, with Touch ID unlock: target/apple/app-touch-id/UrKey.app.
+#                                      Needs your Apple team in Config/Local.xcconfig; a free account's build opens for 7 days
+#   scripts/apple.sh app --no-touch-id the same without Touch ID unlock: target/apple/app-no-touch-id/UrKey.app. Needs no Apple
+#                                      account and never expires; it is the app of the public download, built from HEAD
 #   scripts/apple.sh dmg               the public download: target/release-mac/UrKey-<version>.dmg + SHA256SUMS, built from
 #                                      a clean copy of HEAD, ad-hoc signed (docs/operations/release.md)
 #   scripts/apple.sh ios [--debug]     build the iOS app for an iOS simulator (ad-hoc signed), and run the
@@ -238,11 +242,62 @@ cmd_seed() {
 APP_PROJECT="$ROOT/apps/apple/Urkey.xcodeproj"
 APP_DERIVED="$ROOT/target/apple/DerivedData-Urkey"
 
-# The macOS app, ad-hoc signed ("Sign to Run Locally"); no Apple account is needed.
+# server_of_build: the server built into an app for real use, from the environment or the git-ignored deploy.env.
+server_of_build() {
+  local origin="${URKEY_API_ORIGIN:-}"
+  [[ -n "$origin" || ! -f "$ROOT/deploy.env" ]] || origin=$(sed -n 's/^URKEY_API_ORIGIN=//p' "$ROOT/deploy.env" | tail -1 | tr -d "\"'")
+  [[ "$origin" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die "set URKEY_API_ORIGIN (or deploy.env) to the server of this app: https://host, nothing after it"
+  echo "$origin"
+}
+
+# Touch ID unlock needs a Keychain that macOS gives only to an app signed with an Apple team (ADR 0021, Q-N5-9). The app finds
+# out by itself which kind it is (Bootstrap.swift) and shows the matching settings.
+cmd_app_touch_id() {
+  use_xcode
+  local config="$ROOT/apps/apple/Config/Local.xcconfig" derived="$ROOT/target/apple/DerivedData-Signed" out="$ROOT/target/apple/app-touch-id"
+  local origin app expires
+  grep -Eq '^DEVELOPMENT_TEAM = *[A-Z0-9]{10} *$' "$config" 2>/dev/null \
+    || die "Touch ID unlock needs your Apple team: copy Config/Local.xcconfig.example to Local.xcconfig and fill it in (docs/operations/alpha.md), or use --no-touch-id"
+  origin=$(server_of_build)
+  cmd_build # always: a debug or older Rust core may be lying there
+  step "UrKey.app with Touch ID unlock (signed with your Apple team)"
+  # Release: its keys can only go to the protected Keychain. Without get-task-allow no other program can read its memory.
+  env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild build -quiet -project "$APP_PROJECT" -scheme Urkey -configuration Release \
+    -destination 'platform=macOS' -derivedDataPath "$derived" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO URKEY_API_ORIGIN="$origin" || die "the app did not build"
+  app="$derived/Build/Products/Release/Urkey.app"
+  codesign --verify --deep --strict "$app" || die "the signature is not valid"
+  [[ -n "$(plutil -extract URKEY_KEYCHAIN_GROUP raw "$app/Contents/Info.plist" 2>/dev/null)" ]] || die "Local.xcconfig sets no URKEY_KEYCHAIN_GROUP: this app could not unlock with Touch ID"
+  ! codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'get-task-allow' || die "get-task-allow must not be in an app for real use"
+  put_app "$app" "$out"
+  expires=$(security cms -D -i "$app/Contents/embedded.provisionprofile" 2>/dev/null | plutil -extract ExpirationDate raw - 2>/dev/null) || expires=""
+  [[ -z "$expires" ]] || ok "it opens until $expires; build it again before then (your vault stays)"
+}
+
+cmd_app_no_touch_id() {
+  build_public_app
+  put_app "$PUBLIC_APP" "$ROOT/target/apple/app-no-touch-id"
+  ok "without Touch ID unlock; it never expires"
+}
+
+# put_app <app> <folder>: the finished app, as UrKey.app, in a folder that holds nothing else.
+put_app() {
+  rm -rf "$2/UrKey.app"
+  mkdir -p "$2"
+  ditto "$1" "$2/UrKey.app"
+  ok "$2/UrKey.app"
+}
+
+# The macOS app for development. Local.xcconfig signs it with a team if it is there; otherwise it is ad-hoc signed.
 cmd_app() {
+  case "$TOUCH_ID" in
+    yes) cmd_app_touch_id; return ;;
+    no) cmd_app_no_touch_id; return ;;
+  esac
   use_xcode
   build_if_needed
-  step "Urkey.app (macOS, ad-hoc signed)"
+  step "Urkey.app (macOS, for development)"
   # The Rust builds export both deployment targets; xcodebuild refuses to see them together.
   env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
     xcodebuild build -quiet -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
@@ -256,12 +311,13 @@ cmd_app() {
 # It is the Debug configuration: only that one can keep its keys without an Apple team id (native-apps.md §2.2; Release
 # never falls back). It is optimized, universal, stripped, uses the hardened runtime and carries no get-task-allow.
 DMG_TMP=""
-cmd_dmg() {
+PUBLIC_APP="" # set by build_public_app
+PUBLIC_VERSION=""
+build_public_app() {
   use_xcode
-  local version v out="$ROOT/target/release-mac" app dmg origin="${URKEY_API_ORIGIN:-}"
-  [[ -n "$origin" || ! -f "$ROOT/deploy.env" ]] || origin=$(sed -n 's/^URKEY_API_ORIGIN=//p' "$ROOT/deploy.env" | tail -1 | tr -d "\"'")
-  [[ "$origin" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]] || die "set URKEY_API_ORIGIN (or deploy.env) to the server of this download: https://host, nothing after it"
-  [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || die "commit your changes first: the DMG is built from HEAD"
+  local version v app origin
+  origin=$(server_of_build)
+  [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || die "commit your changes first: this app is built from HEAD"
   version=$(sed -n 's/^MARKETING_VERSION = //p' "$ROOT/apps/apple/Config/Base.xcconfig")
   for v in "$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)" \
            "$(sed -n 's/^  "version": "\(.*\)",/\1/p' "$ROOT/apps/web/package.json")"; do
@@ -269,12 +325,12 @@ cmd_dmg() {
   done
   DMG_TMP=$(cd "$(mktemp -d)" && pwd -P)
   trap 'rm -rf "$DMG_TMP"' EXIT
-  mkdir -p "$DMG_TMP/src" "$out"
+  mkdir -p "$DMG_TMP/src"
   git -C "$ROOT" archive HEAD | tar -x -C "$DMG_TMP/src"
 
   # No path of this Mac (it has the user name) in the binary.
   RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$DMG_TMP=/build" "$DMG_TMP/src/scripts/apple.sh" build
-  step "Urkey.app $version for the DMG"
+  step "UrKey.app $version without an Apple account"
   env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
     xcodebuild build -quiet -project "$DMG_TMP/src/apps/apple/Urkey.xcodeproj" -scheme Urkey -configuration Debug \
     -destination 'generic/platform=macOS' -derivedDataPath "$DMG_TMP/dd" \
@@ -285,8 +341,16 @@ cmd_dmg() {
   app="$DMG_TMP/dd/Build/Products/Debug/Urkey.app"
   add_licenses "$app" "$DMG_TMP/src"
   check_public_app "$app" "$version" "$origin"
+  PUBLIC_APP="$app" PUBLIC_VERSION="$version"
+}
+
+cmd_dmg() {
+  local version app dmg out="$ROOT/target/release-mac"
+  build_public_app
+  app="$PUBLIC_APP" version="$PUBLIC_VERSION"
 
   step "DMG"
+  mkdir -p "$out"
   dmg="$out/UrKey-$version.dmg"
   rm -f "$dmg" "$out/SHA256SUMS"
   "$DMG_TMP/src/scripts/release/dmg.sh" "$app" "UrKey $version" "$dmg" || die "the DMG was not made"
@@ -499,6 +563,7 @@ build_if_needed() {
 
 PROFILE=release
 IOS=0
+TOUCH_ID= # app: yes, no, or empty for the development build
 SHOTS_WHAT=all
 cmd=${1:-}
 shift || true
@@ -507,9 +572,12 @@ for a in "$@"; do
     mac|ios|all) SHOTS_WHAT=$a ;;
     --debug) PROFILE=debug ;;
     --ios) IOS=1 ;;
+    --touch-id) TOUCH_ID=yes ;;
+    --no-touch-id) TOUCH_ID=no ;;
     *) die "unknown option: $a" ;;
   esac
 done
+[[ -z "$TOUCH_ID" || "$cmd" == app ]] || die "--touch-id and --no-touch-id belong to: scripts/apple.sh app"
 case "$cmd" in
   build) cmd_build ;;
   lint) cmd_lint ;;
@@ -522,5 +590,5 @@ case "$cmd" in
   uitest) cmd_uitest ;;
   shots) cmd_shots ;;
   test) cmd_test ;;
-  *) sed -n '2,24p' "$0"; exit 1 ;;
+  *) sed -n '2,/^set /{/^#/p;}' "$0"; exit 1 ;;
 esac

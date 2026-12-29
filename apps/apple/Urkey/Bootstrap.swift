@@ -124,6 +124,8 @@ enum AppBootstrap {
             if keychainGroup != nil {
                 biometrics = LABiometrics()
                 biometricKeys = KeychainBiometricKeyStore(accessGroup: keychainGroup)
+            } else {
+                biometrics = UnavailableBiometrics(.notInThisBuild)
             }
             #else
             biometrics = LABiometrics()

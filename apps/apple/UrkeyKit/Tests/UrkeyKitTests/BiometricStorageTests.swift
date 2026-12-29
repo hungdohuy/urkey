@@ -441,6 +441,17 @@ private func expectPasswordNeeded(_ rig: Rig, _ why: String) async throws {
     try env.biometricKeys.delete(accountId: "A")
 }
 
+@Test func onlyABuildThatCanNeverUnlockWithBiometricsHidesTheSwitch() {
+    #expect(UnavailableBiometrics(.notInThisBuild).availability() == .notInThisBuild)
+    #expect(BiometricAvailability.notInThisBuild.kind == nil)
+    #expect(!BiometricStatus(availability: .notInThisBuild, isOn: false).offersSwitch)
+    for other in [BiometricAvailability.available(.touchID), .notEnrolled, .lockedOut, .noPasscode, .unavailable] {
+        #expect(BiometricStatus(availability: other, isOn: false).offersSwitch)
+    }
+    // Switched on by another build: it can still be turned off.
+    #expect(BiometricStatus(availability: .notInThisBuild, isOn: true).offersSwitch)
+}
+
 /// A refused face, a cancel and "Use Password" are all one thing to the lock screen: still locked, nothing
 /// deleted. Never `invalidated`, which would delete the key on a wrong face.
 @Test func aRefusedOrCancelledBiometricNeverInvalidatesTheKey() {

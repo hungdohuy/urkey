@@ -191,8 +191,11 @@ Emergency Kit / Secret Key (`password_required` → the app asks once and upgrad
   restart and for security changes."
 - Turning on opens a sheet "Confirm with your master password"; a wrong password shows the usual
   unlock error and stores nothing. Turning off needs no password (Q-N5-1) and deletes both at once.
-- Unavailable (no biometry, not enrolled, no device passcode, build without team id): the row is
-  disabled with the reason; nothing is stored.
+- Unavailable (no biometry, not enrolled, no device passcode): the row is disabled with the reason; nothing is stored.
+- A Mac build without a team id (`.notInThisBuild`, decided in `Bootstrap.swift` by the Keychain group in the app): no switch, only one
+  sentence that this build opens with the master password. The lock screen, menu bar and SSH unlock dialog show no Touch ID there. Touch ID
+  to **approve** an SSH request needs no stored key and works in both kinds. The kind is chosen with `scripts/apple.sh app --touch-id` or
+  `--no-touch-id` (`docs/operations/alpha.md`).
 - Model: `SettingsModel` (`UrkeyAppModel/SettingsModels.swift`) gains `biometricUnlock` state,
   `enableBiometricUnlock(password:)`, `disableBiometricUnlock()`; a small `PasswordConfirmModel`
   serves every `passwordRequired` case (export, replace Recovery Key, revoke device, show kit).

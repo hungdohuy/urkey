@@ -146,8 +146,9 @@ scripts/apple.sh app
 open target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app
 ```
 
-For another server or Touch ID, make a [signed build](docs/operations/alpha.md#signed-mac-build). A free Apple account is enough,
-but the app must then be built again every 7 days.
+For your own server or to unlock with Touch ID, choose the kind of app: `scripts/apple.sh app --touch-id` or `--no-touch-id`
+([the difference](docs/operations/alpha.md)). Touch ID unlock needs an Apple account. A free one is enough, but the app must then be
+built again every 7 days.
 
 ### iPhone app
 

@@ -22,6 +22,8 @@ public enum BiometricAvailability: Sendable, Equatable {
     case lockedOut
     case noPasscode
     case unavailable
+    /// This build cannot keep the unlock key: macOS allows it only in an app signed with an Apple team (Q-N5-9).
+    case notInThisBuild
 
     public var kind: BiometricKind? {
         if case .available(let kind) = self { kind } else { nil }
@@ -82,6 +84,9 @@ public struct BiometricStatus: Sendable, Equatable {
         self.availability = availability
         self.isOn = isOn
     }
+
+    /// Whether Settings shows the switch at all. A build that can never do it says so in words instead.
+    public var offersSwitch: Bool { isOn || availability != .notInThisBuild }
 }
 
 // MARK: seams (no UI code here; the app and the tests inject implementations)
@@ -136,8 +141,9 @@ public struct SystemBootTime: BootTimeSource {
 
 /// The defaults of `UrkeyEnvironment`: biometric unlock is off until a platform supplies real parts.
 public struct UnavailableBiometrics: BiometricAuthenticating {
-    public init() {}
-    public func availability() -> BiometricAvailability { .unavailable }
+    private let reason: BiometricAvailability
+    public init(_ reason: BiometricAvailability = .unavailable) { self.reason = reason }
+    public func availability() -> BiometricAvailability { reason }
     public func evaluate(reason: String) async throws { throw BiometricError.unavailable }
 }
 

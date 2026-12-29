@@ -68,7 +68,7 @@ struct BiometricUnlockService: Sendable {
         switch availability() {
         case .available, .lockedOut:
             do { try await seal() } catch { try? storage.clear(accountId: accountId) }
-        case .notEnrolled, .noPasscode, .unavailable:
+        case .notEnrolled, .noPasscode, .unavailable, .notInThisBuild:
             try? storage.disable(accountId: accountId)
         }
     }
@@ -95,7 +95,7 @@ struct BiometricUnlockService: Sendable {
         switch availability() {
         case .available: break
         case .lockedOut: return .lockedOut
-        case .notEnrolled, .noPasscode, .unavailable: return .unavailable
+        case .notEnrolled, .noPasscode, .unavailable, .notInThisBuild: return .unavailable
         }
         let attempt = try await storage.begin(accountId: accountId, reason: Self.promptReason, on: surface)
         guard await target.lockEpoch == epoch else { throw UrkeyError.locked }

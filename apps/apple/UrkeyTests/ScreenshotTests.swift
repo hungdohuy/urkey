@@ -38,7 +38,7 @@ private final class StubSession: VaultSessionProviding, @unchecked Sendable {
         while !surface.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
         return .cancelled
     }
-    func biometricStatus() async -> BiometricStatus { BiometricStatus(availability: .unavailable, isOn: false) }
+    func biometricStatus() async -> BiometricStatus { BiometricStatus(availability: .notInThisBuild, isOn: false) }
     func enableBiometricUnlock(password: SecretBytes) async throws {}
     func disableBiometricUnlock() async throws {}
     func reauthenticate(password: SecretBytes) async throws {}
@@ -262,6 +262,8 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     let vaultSession = StubSession()
     await vaultApp.completeSignIn(session: vaultSession)
     let sshModel = SSHAgentSettingsModel(app: vaultApp)
+    let securityModel = SettingsModel(app: vaultApp)
+    await securityModel?.refreshBiometrics()
     var sshRequest = SSHRequest(
         title: "Build server", fingerprint: "SHA256:D+NRn8Pd/laiBPIXh/dquJAKj4yVvBakWzw69fF4Tk4", pid: 4242, program: "/usr/bin/ssh",
         application: stubTerminal, forwarded: false, destinationFingerprint: "SHA256:uNiVztksCsDhcc0u9e8BrjJ1x0f3vXvYkZ4m0qkT1aA")
@@ -323,7 +325,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
         let small = NSSize(width: 560, height: 460)
         try render(GeneralTab().environment(vaultApp), named: "16-settings-general", appearance: appearance, size: small, into: directory)
-        try render(SecurityTab().environment(vaultApp), named: "17-settings-security", appearance: appearance, size: small, into: directory)
+        try render(SecurityTab(model: securityModel).environment(vaultApp), named: "17-settings-security", appearance: appearance, size: small, into: directory)
         try render(DevicesTab().environment(vaultApp), named: "18-settings-devices", appearance: appearance, size: small, into: directory)
         try render(ActivityTab().environment(vaultApp), named: "19-settings-activity", appearance: appearance, size: small, into: directory)
         try render(AboutTab().environment(vaultApp), named: "20-settings-about", appearance: appearance, size: small, into: directory)
@@ -375,6 +377,8 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         app: hereApp, session: StubSession(isDeviceOnly: true),
         kit: EmergencyKit(secretKeyText: "UK1-000G40-R40M3-0E209-185GR-38E1W6", recoveryKeyText: "UKR1-000G-40R4-0M30-E209-185G-R38E-1W81-24GK-2GAH-C5RR-34D1-P70X-3RFG2"))
     await hereApp.completeSignIn(session: StubSession(isDeviceOnly: true))
+    let hereSecurity = SettingsModel(app: hereApp)
+    await hereSecurity?.refreshBiometrics()
     let hereVault = try #require(hereApp.vault)
     let hereLock = LockModel(app: hereApp)
     hereLock.beginDeviceRecovery()
@@ -383,7 +387,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(EmergencyKitView(model: hereKit), named: "38-this-mac-kit", appearance: appearance, into: directory)
         try render(LockView(model: hereLock), named: "39-this-mac-recovery", appearance: appearance, into: directory)
         try render(VaultView(vault: hereVault).environment(hereApp).environment(toast), named: "40-this-mac-vault", appearance: appearance, size: NSSize(width: 1100, height: 680), into: directory)
-        try render(SecurityTab().environment(hereApp), named: "41-this-mac-security", appearance: appearance, size: NSSize(width: 560, height: 760), into: directory)
+        try render(SecurityTab(model: hereSecurity).environment(hereApp), named: "41-this-mac-security", appearance: appearance, size: NSSize(width: 560, height: 760), into: directory)
         try render(DeleteVaultSheet { _ in }, named: "42-this-mac-delete", appearance: appearance, size: NSSize(width: 460, height: 320), into: directory)
         try render(AboutTab().environment(hereApp), named: "43-this-mac-about", appearance: appearance, size: NSSize(width: 560, height: 420), into: directory)
     }

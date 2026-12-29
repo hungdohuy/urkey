@@ -166,7 +166,8 @@ scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift b
 scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit incl. UrkeyAppModel) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
 scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
-scripts/apple.sh app               # build the macOS app, ad-hoc signed (no Apple account needed)
+scripts/apple.sh app               # build the macOS app for development (ad-hoc signed; with a team if Local.xcconfig is there)
+scripts/apple.sh app --touch-id    # the app for the owner's own use, Touch ID unlock (Apple team in Local.xcconfig); or --no-touch-id, like the public download, from HEAD (docs/operations/alpha.md)
 scripts/apple.sh dmg               # public download: target/release-mac/UrKey-<version>.dmg + SHA256SUMS from committed code (docs/operations/release.md)
 scripts/release.sh <version> [--rehearse]  # whole release: version, builds, checks, summary, then publishes after a typed "yes". LIVE: the owner runs it; use --rehearse unless asked to publish
 scripts/release/cli.sh             # public download of `urk` from the release tag -> target/release-cli/, checksum into apps/web/public/install.sh (publishes nothing)
