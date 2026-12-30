@@ -59,9 +59,9 @@ struct PasswordField<Tag: Hashable>: View {
         .foregroundStyle(Theme.accent)
         .padding(.horizontal, Theme.space3)
         .frame(minHeight: 44)
-        .background(Color.adaptive(ThemeHex.surface1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color.adaptive(ThemeHex.surface1), in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous)
                 .strokeBorder(focus == tag ? Theme.accent.opacity(0.55) : Theme.border, lineWidth: focus == tag ? 3 : 1)
         }
     }

@@ -1,20 +1,24 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { CoreError, type CoreClient } from "./core/client";
 import { fakeClient } from "./test-fake-client";
 
+/** The vault's own address; the homepage in front of it is tested in landing/Landing.test.tsx. */
+beforeEach(() => history.replaceState(null, "", "/#vault"));
+
 describe("onboarding", () => {
-  it("offers create, sign in and recovery", async () => {
+  it("offers sign in, setup and recovery", async () => {
     render(<App client={fakeClient()} />);
-    expect(await screen.findByRole("button", { name: "Create a new vault" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign in on this device" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sign in on this device" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "First time? Use a setup code" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use a Recovery Key" })).toBeInTheDocument();
   });
 
   it("creates a vault and holds the Emergency Kit until confirmed", async () => {
     render(<App client={fakeClient()} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Create a new vault" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@example.test" } });
+    fireEvent.click(await screen.findByRole("button", { name: "First time? Use a setup code" }));
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "a@example.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(screen.getByLabelText("Master password"), { target: { value: "correct horse battery" } });
     fireEvent.change(screen.getByLabelText("Repeat master password"), { target: { value: "correct horse battery" } });
@@ -32,18 +36,22 @@ describe("onboarding", () => {
 });
 
 describe("onboarding on a server with setup codes (ADR 0027 §4)", () => {
-  it("has no sign-up, only sign-in, the setup-code path and recovery", async () => {
-    render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
-    expect(await screen.findByRole("button", { name: "First time? Use a setup code" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign in on this device" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
+  it("asks for a code only if the server wants one", async () => {
+    const { unmount } = render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "First time? Use a setup code" }));
+    expect(await screen.findByLabelText("Setup code")).toBeInTheDocument();
+    unmount();
+    render(<App client={fakeClient({}, { accountCreation: "open" })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "First time? Use a setup code" }));
+    expect(await screen.findByRole("heading", { name: "Create your vault" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Setup code")).toBeNull();
   });
 
   it("sends the setup code with the new account and reports a refused code on the first step", async () => {
     const client = fakeClient({}, { accountCreation: "setup_code" });
     render(<App client={client} />);
     fireEvent.click(await screen.findByRole("button", { name: "First time? Use a setup code" }));
-    expect(screen.getByRole("heading", { name: "Set up your account" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Set up your account" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@example.test" } });
     const cont = screen.getByRole("button", { name: "Continue" });
     expect(cont).toBeDisabled(); // no code yet
@@ -60,6 +68,41 @@ describe("onboarding on a server with setup codes (ADR 0027 §4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create vault" }));
     expect(await screen.findByRole("region", { name: "Emergency Kit" })).toBeInTheDocument();
     expect(client.lastSetupCode()).toBe("ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z");
+  });
+});
+
+describe("start failure", () => {
+  it.each([
+    ["start_wasm", /blocks WebAssembly/],
+    ["start_storage", /doesn't let UrKey store data/],
+    ["start_saved_vault", /can't read the vault saved in this browser. Nothing was deleted/],
+    ["error", /Reload the page/],
+  ])("says why UrKey didn't start: %s", async (code, text) => {
+    const client: CoreClient = { call: () => Promise.reject(new CoreError(code)), subscribe: () => () => undefined, close: () => undefined };
+    render(<App client={client} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("UrKey couldn't start.");
+    expect(alert).toHaveTextContent(text);
+  });
+});
+
+describe("the browser's Back", () => {
+  const back = () => {
+    history.replaceState(null, "", "/");
+    fireEvent.popState(window);
+  };
+  it("leaves the lock screen for the homepage, but not an open vault", async () => {
+    const locked = render(<App client={fakeClient({ phase: "locked", email: "a@example.test" })} />);
+    await screen.findByRole("heading", { name: "Your vault is locked" });
+    back();
+    expect(await screen.findByRole("heading", { name: "Open your vault" })).toBeInTheDocument();
+    locked.unmount();
+    history.replaceState(null, "", "/#vault");
+    render(<App client={fakeClient({ phase: "unlocked", email: "a@example.test" })} />);
+    await screen.findByText("Your vault is empty");
+    back();
+    expect(screen.getByText("Your vault is empty")).toBeInTheDocument();
+    expect(location.hash).toBe("#vault");
   });
 });
 
@@ -89,6 +132,52 @@ describe("vault", () => {
     expect(screen.queryByText("s3cret!")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reveal password" }));
     await waitFor(() => expect(screen.getByText("3").closest("span")?.parentElement?.textContent).toBe("s3cret!"));
+  });
+
+  it("a copy lights up its field instead of showing a message", async () => {
+    sessionStorage.setItem("urkey-clipboard-note", "1");
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await unlockedWithLogin();
+    fireEvent.click(screen.getByRole("option", { name: /Example/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Copy password" }));
+    const said = await screen.findByText("Password copied");
+    expect(writeText).toHaveBeenCalledWith("s3cret!");
+    expect(said).toHaveAttribute("role", "status");
+    expect(said.closest("article")).not.toBeNull(); // in the item, not a toast
+    fireEvent.keyDown(window, { key: "u" });
+    expect((await screen.findByText("Username copied")).closest("article")).not.toBeNull();
+    expect(screen.queryByText("Password copied")).toBeNull();
+  });
+
+  it("shows the real host of a web address", async () => {
+    const client = fakeClient({ phase: "unlocked", email: "a@example.test" });
+    client.items.set("item1", { schema: 1, type: "login", title: "Tricky", tags: ["work"], notes: "", fields: { username: "a", urls: [{ url: "https://bank.example@evil.example/bank.example", label: "website" }] } });
+    render(<App client={client} />);
+    fireEvent.click(await screen.findByRole("option", { name: /Tricky/ }));
+    expect((await screen.findByText("evil.example")).tagName).toBe("STRONG");
+    expect(screen.getByText("work", { selector: "li" })).toBeInTheDocument();
+  });
+
+  it("without an open item it shows what is in the vault", async () => {
+    await unlockedWithLogin();
+    expect(screen.getByRole("heading", { name: "1 item in All vaults" })).toBeInTheDocument();
+    const page = within(screen.getByRole("main"));
+    fireEvent.click(page.getByRole("button", { name: /Secure Notes/ }));
+    expect(screen.getByText("No items in this category")).toBeInTheDocument();
+    fireEvent.click(page.getByRole("button", { name: /Example/ }));
+    expect(await screen.findByRole("heading", { name: "Example" })).toBeInTheDocument();
+  });
+
+  it("folds many tags", async () => {
+    const client = fakeClient({ phase: "unlocked", email: "a@example.test" });
+    client.items.set("item1", { schema: 1, type: "login", title: "Example", tags: ["a", "b", "c", "d", "e", "f", "g"].map((t) => `tag-${t}`), notes: "", fields: {} });
+    render(<App client={client} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show all 7 tags" }));
+    fireEvent.click(screen.getByRole("button", { name: /^tag-g/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(screen.queryByRole("button", { name: /^tag-f/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^tag-g/ })).toBeInTheDocument(); // the chosen one stays
   });
 
   it("filters by search and focuses search with /", async () => {
@@ -216,7 +305,7 @@ describe("vaults", () => {
     await client.call("moveItem", { id: "item2", vaultId: "vault1" });
     fireEvent.click(await screen.findByRole("option", { name: /Office/ }));
     expect(screen.queryByRole("option", { name: /Mail/ })).toBeNull();
-    expect(await screen.findByText(/Vault: Work/)).toBeInTheDocument();
+    expect(await screen.findByText("Login · Work")).toBeInTheDocument();
 
     // A new item starts in the vault that is shown.
     openMenu("New item");

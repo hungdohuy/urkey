@@ -17,6 +17,8 @@ Names below are Lucide's current names.
 | All items | `folder` | Sidebar, title menu |
 | Favorite (off / on) | `star` / `star` filled | Sidebar, item, list row |
 | Login, key, password | `key-round` | Sidebar, type tile, Vault tab, key fields |
+| Username | `user-round` | Its copy button in a menu bar row |
+| One-time code | `timer` | Its copy button in a menu bar row |
 | Secure Note | `file-text` | Sidebar, type tile |
 | SSH Key, SSH | `square-terminal` | Sidebar, type tile, Settings |
 | Tag | `tag` | Sidebar, title menu |
@@ -28,9 +30,9 @@ Names below are Lucide's current names.
 | Delete, remove for good | `trash` | Item menu, editors |
 | Remove a tag, clear, close | `x` | Tag chips, filters, dialogs |
 | More actions | `ellipsis` | Item, menu bar rows |
-| Copy | `copy` | Every copy button, copy countdown |
+| Copy | `copy` | Every copy button, copy countdown. Where several stand side by side (menu bar rows), the icon of the value instead, with "Copy username" as tooltip |
 | Paste a picture | `clipboard-paste` | One-time password editor |
-| Done, copied, valid | `check` (small) / `circle-check` (with a message) | Toasts, notes, copy buttons |
+| Done, copied, valid | `check` (small) / `circle-check` (with a message) | Copied fields, notes, copy buttons |
 | Not complete yet | `circle-ellipsis` | Secret Key field |
 | Show / hide a secret | `eye` / `eye-off` | Password fields, item fields |
 | Generate a password, Generator | `wand-sparkles` | Editor, sidebar, tab, menu bar |
@@ -95,7 +97,7 @@ Rules:
 
 | Action | Words |
 |--------|-------|
-| Start | "Create a new vault", "Sign in on this device", "First time? Use a setup code", "Use a Recovery Key" |
+| Start | "Create a new vault", "Sign in on this device", "First time? Use a setup code", "Use a Recovery Key", "Back to the homepage" (web) |
 | Finish setting up | "Create vault", "Sign in", after a recovery "Replace my keys" |
 | Forgotten password | "Forgot your password? Use your Recovery Key" |
 | Emergency Kit | "Print…", "Save as a text file…" |

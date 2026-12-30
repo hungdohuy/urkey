@@ -106,14 +106,51 @@ private func login(
 
 // MARK: search shows summaries only
 
-@Test @MainActor func aBlankQueryListsFavouritesThenRecentLoginsAsSummaries() async {
+@Test @MainActor func aBlankQueryListsTheThreeLastEditedLoginsAsSummaries() async {
     let bar = await unlockedBar()
+    bar.h.data.items.append(login("6", "Old favourite", favorite: true, updated: "2025-01-01T10:00:00Z"))
+    await bar.h.app.vault?.reload()
     await bar.model.popoverDidOpen()
-    #expect(bar.model.rows.map(\.id) == ["1", "2", "3"], "logins only, favourite first, newest next")
-    #expect(bar.model.rows[0] == MenuBarRow(id: "1", title: "Bank", detail: "alice", hasTotp: false, hasWebsite: true))
+    #expect(bar.model.rows.map(\.id) == ["2", "1", "3"], "logins only, newest first, no more than 3, a favourite is no exception")
+    #expect(bar.model.rows[1] == MenuBarRow(id: "1", title: "Bank", detail: "alice", hasUsername: true, hasPassword: true, hasTotp: false, hasWebsite: true))
     #expect(bar.model.rows[2].detail == "work.example.org", "no username: the host")
-    #expect(bar.model.rows[1].hasTotp)
+    #expect(!bar.model.rows[2].hasUsername)
+    #expect(bar.model.rows[0].hasTotp)
     #expect(bar.model.selectedIndex == 0)
+}
+
+@Test @MainActor func aUsedLoginComesFirstTheNextTimeAlsoAfterALockButNotForAnotherAccount() async throws {
+    let bar = await unlockedBar()
+    bar.h.data.items.append(login("6", "Old", updated: "2025-01-01T10:00:00Z"))
+    bar.h.data.setSecret("6", .password, secretPassword)
+    await bar.h.app.vault?.reload()
+    await bar.model.refresh()
+    #expect(!bar.model.rows.map(\.id).contains("6"))
+
+    await bar.model.copyPassword("6")
+    #expect(!bar.model.rows.map(\.id).contains("6"), "the list does not jump under the pointer")
+    await bar.model.refresh()
+    #expect(bar.model.rows.map(\.id) == ["6", "2", "1"])
+
+    await bar.h.app.vault?.select("1")   // copied in the main window
+    _ = await bar.h.app.vault?.detail?.copy(.password)
+    await bar.model.refresh()
+    #expect(bar.model.rows.map(\.id) == ["1", "6", "2"])
+
+    bar.h.app.lock()
+    #expect(bar.h.app.lastUsed.count == 2)
+    try await bar.h.app.removeLocalAccount()
+    #expect(bar.h.app.lastUsed.isEmpty)
+}
+
+@Test @MainActor func aSearchShowsMoreThanTheRecentThree() async {
+    let bar = await unlockedBar()
+    bar.h.data.items = (1...12).map { login("\($0)", "Login \($0)") }
+    await bar.h.app.vault?.reload()
+    bar.h.data.searchIds = bar.h.data.items.map(\.id)
+    bar.model.query = "login"
+    await bar.model.refresh()
+    #expect(bar.model.rows.count == MenuBarModel.maxRows)
 }
 
 @Test @MainActor func searchResultsAreSummariesAndNeverHoldASecret() async {
@@ -123,7 +160,7 @@ private func login(
     await bar.model.refresh()
     #expect(bar.model.rows.map(\.id) == ["1", "2"], "sorted by title, notes and SSH keys left out")
     await bar.model.copyPassword("1")
-    await bar.model.copyOneTimeCode("2")
+    await bar.model.copy(.oneTimeCode, of: "2")
     let kept = retainedStrings(in: bar.model)
     #expect(!kept.contains { $0.contains(secretPassword) || $0.contains(secretCode) }, "not in any state, not in the message")
 }
@@ -158,18 +195,21 @@ private func login(
     await bar.model.copyPassword("1")
     #expect(bar.h.board.contents == secretPassword)
     #expect(bar.model.feedback == "Password copied · clears in 30 s")
+    #expect(bar.model.copiedRow == "1", "its row says so")
     await advance(bar.h.clock, by: .seconds(90), ending: 3)   // the clipboard, the message and the sync loop
     await eventually("not cleared") { bar.h.board.contents == nil && bar.model.feedback == nil }
     #expect(bar.h.board.contents == nil, "cleared after 30 s")
-    #expect(bar.model.feedback == nil, "and the message is gone")
+    #expect(bar.model.feedback == nil && bar.model.copiedRow == nil, "and the message is gone")
 }
 
 @Test @MainActor func copyUsernameAndOneTimeCodeUseTheSamePath() async {
     let bar = await unlockedBar()
-    await bar.model.copyUsername("1")
+    await bar.model.copy(.username, of: "1")
     #expect(bar.h.board.contents == "alice")
     #expect(bar.model.feedback == "Username copied · clears in 30 s")
-    await bar.model.copyOneTimeCode("2")
+    #expect(bar.model.copiedField == .username, "the check is on its button")
+    #expect(bar.model.copiedNote == "Copied · clears in 30 s")
+    await bar.model.copy(.oneTimeCode, of: "2")
     #expect(bar.h.board.contents == secretCode)
     #expect(bar.model.feedback == "One-time code copied · clears in 30 s")
 }
@@ -177,15 +217,27 @@ private func login(
 @Test @MainActor func returnCopiesThePasswordOfTheHighlightedRow() async {
     let bar = await unlockedBar()
     await bar.model.refresh()
-    #expect(bar.model.rows.first?.id == "1")
+    bar.model.moveSelection(by: 1)
+    #expect(bar.model.rows[1].id == "1")
     await bar.model.performPrimaryAction()
     #expect(bar.h.board.contents == secretPassword)
+}
+
+@Test @MainActor func aLoginWithoutAPasswordOffersNoneAndReturnCopiesTheUsername() async throws {
+    let bar = await unlockedBar()
+    bar.h.data.setFields("1", .object(["has_password": .bool(false)]))
+    await bar.model.refresh()
+    let row = try #require(bar.model.rows.first { $0.id == "1" })
+    #expect(!row.hasPassword && row.hasUsername)
+    #expect(bar.model.rows.filter(\.hasPassword).count == 2)
+    await bar.model.copyMain(row)
+    #expect(bar.h.board.contents == "alice")
 }
 
 @Test @MainActor func aFailedCopySaysSoWithoutAValue() async {
     let bar = await unlockedBar()
     await bar.model.copyPassword("3")   // no secret stored: the fake throws
-    #expect(bar.model.feedback == "Password could not be copied.")
+    #expect(bar.model.feedback == "Password could not be copied." && bar.model.copiedRow == nil)
     #expect(bar.h.board.changeCount == 0)
 }
 

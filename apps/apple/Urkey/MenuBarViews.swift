@@ -53,6 +53,7 @@ private struct PopoverWindowReader: NSViewRepresentable {
         DispatchQueue.main.async { [weak view] in
             guard let window = view?.window else { return }
             self.window = window
+            window.allowsToolTipsWhenApplicationIsInactive = true   // the panel opens without activating UrKey
             context.coordinator.observe(window)
             if let view { context.coordinator.stopBlending(above: view) }
         }
@@ -100,6 +101,7 @@ struct MenuBarPopover: View {
     @Bindable var model: MenuBarModel
     let actions: MenuBarActions
     @FocusState private var searchFocused: Bool
+    @Namespace private var highlight
 
     var body: some View {
         VStack(spacing: 0) {
@@ -109,15 +111,16 @@ struct MenuBarPopover: View {
             case .locked: locked
             case .unavailable: unavailable
             }
-            Divider()
             footer
         }
-        .frame(width: 320)
+        .frame(width: 323)
         .foregroundStyle(Theme.text1)   // one colour: the lines and slider tracks take their strength from it
-        .background(Theme.surface1)
+        .background(Theme.surface0)
+        .overlayPreferenceValue(PanelTipKey.self) { PanelTipLayer(tip: $0) }
         .environment(\.backgroundMaterial, nil)
         .task { await model.popoverDidOpen() }
         .onChange(of: model.state) { _, _ in updateListening() }
+        .onChange(of: model.feedback) { _, said in if let said { AccessibilityNotification.Announcement(said).post() } }
         // The panel can stay the key window while the Mac is locked or asleep.
         .onChange(of: MacScreen.shared.isInUse) { _, _ in updateListening() }
         .onExitCommand { if model.generator == nil { actions.closePopover() } else { model.closeGenerator() } }
@@ -136,12 +139,12 @@ struct MenuBarPopover: View {
                 Button { model.askForTouchID() } label: {
                     Label("Unlock with \(kind.displayName)", systemImage: kind == .faceID ? "faceid" : "touchid")
                 }
-                .buttonStyle(MenuBarPrimaryButtonStyle())
+                .buttonStyle(PillButtonStyle(kind: .accent, wide: true))
                 .accessibilityIdentifier("menubar.unlockBiometric")
                 usePassword
             } else {
                 Button("Unlock UrKey…") { actions.showMainWindow() }
-                    .buttonStyle(MenuBarPrimaryButtonStyle())
+                    .buttonStyle(PillButtonStyle(kind: .accent, wide: true))
                     .accessibilityIdentifier("menubar.unlock")
             }
         }
@@ -166,7 +169,7 @@ struct MenuBarPopover: View {
         let step = model.setupStep
         return MenuBarPrompt(step.picture, step.title, step.text, id: "menubar.unavailable") {
             Button(step.button) { actions.showMainWindow() }
-                .buttonStyle(MenuBarPrimaryButtonStyle())
+                .buttonStyle(PillButtonStyle(kind: .accent, wide: true))
                 .accessibilityIdentifier("menubar.open")
         }
     }
@@ -178,7 +181,7 @@ struct MenuBarPopover: View {
             HStack(spacing: Theme.space2) {
                 Image(.search).foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Search logins", text: $model.query)
-                    .textFieldStyle(.plain).font(.title3)
+                    .textFieldStyle(.plain).font(.body)
                     .focused($searchFocused)
                     .onSubmit { Task { await model.performPrimaryAction() } }
                     .onKeyPress(.downArrow) { model.moveSelection(by: 1); return .handled }
@@ -186,10 +189,11 @@ struct MenuBarPopover: View {
                     .accessibilityLabel("Search logins")
                     .accessibilityIdentifier("menubar.search")
             }
-            .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space3)
+            .padding(.horizontal, Theme.space3).frame(height: 40)
+            .raised(Capsule(style: .circular))
+            .padding(Theme.space3)
             .onAppear { searchFocused = true }
             .onChange(of: model.query) { _, _ in Task { await model.refresh() } }
-            Divider()
             if model.rows.isEmpty {
                 VStack(spacing: Theme.space2) {
                     if model.query.isEmpty { Illustration(.menubarEmpty) }
@@ -199,23 +203,33 @@ struct MenuBarPopover: View {
                 }
                 .padding(Theme.space6)
             } else {
-                // At most 8 rows (MenuBarModel), so the panel is exactly as tall as its content.
+                if model.query.isEmpty {
+                    Text("Recent").font(.callout.weight(.medium)).foregroundStyle(Theme.text2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Theme.space3 + 6 + Theme.space2).padding(.bottom, Theme.space1)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                // 3 recent logins or at most 8 matches (MenuBarModel), so the panel is exactly as tall as its content.
                 VStack(spacing: 2) {
                     ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                        MenuBarRowView(row: row, index: index, selected: model.selectedIndex == index, model: model, actions: actions)
+                        MenuBarRowView(row: row, index: index, selected: model.selectedIndex == index, highlight: highlight, model: model, actions: actions)
                     }
                 }
-                .padding(Theme.space2)
+                .motion(Motion.quick, value: model.selectedIndex)
+                .padding(6)
+                .cardSurface()
+                .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
             }
             feedbackLine
         }
     }
 
+    /// What went wrong. A copy is said in the row it copied from, or beside the generated value.
     @ViewBuilder private var feedbackLine: some View {
-        if let feedback = model.feedback {
-            Label(feedback, icon: .success)
+        if let feedback = model.feedback, model.copiedRow == nil {
+            Label(feedback, icon: .info)
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
+                .padding(.horizontal, Theme.space4).padding(.vertical, Theme.space1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("menubar.feedback")
         }
@@ -232,10 +246,8 @@ struct MenuBarPopover: View {
                 Spacer()
                 GeneratorKindPicker(model: generator).controlSize(.small).fixedSize()
             }
-            .padding(.leading, Theme.space2).padding(.trailing, Theme.space3).padding(.vertical, 6)
-            Divider()
-            GeneratorView(model: generator, onCopy: { model.copyGenerated() })
-            feedbackLine
+            .padding(.leading, Theme.space2).padding(.trailing, Theme.space3).padding(.top, Theme.space2)
+            GeneratorView(model: generator, onCopy: { model.copyGenerated() }, copied: model.feedback)
         }
     }
 
@@ -247,7 +259,7 @@ struct MenuBarPopover: View {
         HStack(spacing: Theme.space1) {
             if model.state == .unlocked {
                 Button("Open UrKey") { actions.showMainWindow() }
-                    .buttonStyle(MenuBarBarButtonStyle())
+                    .buttonStyle(PillButtonStyle(height: 28))
                     .accessibilityIdentifier("menubar.open")
                 Spacer()
                 if model.generator == nil {
@@ -266,7 +278,7 @@ struct MenuBarPopover: View {
             }
             BarIcon("Quit UrKey", .quit, id: "menubar.quit", shortcut: "⌘Q") { actions.quit() }
         }
-        .padding(.horizontal, Theme.space2).padding(.vertical, 6)
+        .padding(.horizontal, Theme.space3).padding(.top, Theme.space1).padding(.bottom, Theme.space3)
     }
 }
 
@@ -328,53 +340,66 @@ private extension MenuBarModel {
     }
 }
 
-/// The one main button. The system prominent style turns grey while its window is not key, which a menu bar panel can
-/// be when it has just opened, and the accent label is unreadable on that grey. This one always keeps the accent.
-private struct MenuBarPrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { AccentCapsule(configuration: configuration, height: 34) }
-}
-
-/// The same for a small panel, such as the generator.
-struct CompactPrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { AccentCapsule(configuration: configuration, height: 28) }
-}
-
-private struct AccentCapsule: View {
-    let configuration: ButtonStyleConfiguration
-    let height: CGFloat
-    @Environment(\.isEnabled) private var isEnabled
+/// A tooltip drawn by the panel itself: macOS shows its own only in the active app, and the panel never activates UrKey.
+/// The control says where it is; the panel draws the text above everything (`PanelTipLayer`). VoiceOver has the control's label.
+private struct PanelTip: ViewModifier {
+    let text: String
+    @Environment(\.shownPanelTip) private var forced
     @State private var hovering = false
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                hovering = inside
+                if !inside { isShown = false }
+            }
+            .task(id: hovering) {
+                guard hovering else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled { isShown = true }
+            }
+            .anchorPreference(key: PanelTipKey.self, value: .bounds) { isShown || forced == text ? PanelTipKey.Tip(text: text, anchor: $0) : nil }
+    }
+}
+
+private struct PanelTipKey: PreferenceKey {
+    struct Tip { let text: String, anchor: Anchor<CGRect> }
+    static var defaultValue: Tip? { nil }
+    static func reduce(value: inout Tip?, nextValue: () -> Tip?) { value = value ?? nextValue() }
+}
+
+/// Draws the tooltip above its control, or below one at the top, and never past the edges of the panel.
+private struct PanelTipLayer: View {
+    let tip: PanelTipKey.Tip?
+    @State private var size = CGSize.zero
 
     var body: some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(Theme.accentText)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .background(hovering ? Theme.accentHover : Theme.accent, in: Capsule())
-            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
-            .contentShape(Capsule())
-            .onHover { hovering = $0 }
+        GeometryReader { panel in
+            if let tip {
+                let control = panel[tip.anchor], margin = Theme.space2
+                let above = control.minY - size.height - 3
+                Text(tip.text).font(.caption.weight(.medium)).foregroundStyle(Theme.surface0).lineLimit(1).fixedSize()
+                    .padding(.horizontal, Theme.space2).padding(.vertical, Theme.space1)
+                    .background(Theme.text1, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                    .offset(
+                        x: min(max(control.midX - size.width / 2, margin), max(panel.size.width - size.width - margin, margin)),
+                        y: above >= margin ? above : control.maxY + 3)
+                    .opacity(size == .zero ? 0 : 1)
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
-/// A quiet button of the bottom bar: a soft background under the pointer, like a toolbar button.
-private struct MenuBarBarButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Bar(configuration: configuration) }
+extension EnvironmentValues {
+    /// Shows one tooltip without a pointer (screenshots).
+    @Entry var shownPanelTip: String?
+}
 
-    private struct Bar: View {
-        let configuration: Configuration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .padding(.horizontal, Theme.space2)
-                .frame(minWidth: 28, minHeight: 28)
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .background(.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
-                .contentShape(Rectangle())
-                .onHover { hovering = $0 }
-        }
-    }
+private extension View {
+    func panelTip(_ text: String) -> some View { modifier(PanelTip(text: text)) }
 }
 
 private struct BarIcon: View {
@@ -393,32 +418,41 @@ private struct BarIcon: View {
     }
 
     var body: some View {
-        Button(action: action) { Image(icon) }
-            .buttonStyle(MenuBarBarButtonStyle())
-            .help("\(title) (\(shortcut))")
+        Button(action: action) { Image(icon).frame(width: 30, height: 30) }
+            .buttonStyle(IconPressStyle())
+            .panelTip("\(title) (\(shortcut))")
             .accessibilityLabel(title)
             .accessibilityIdentifier(id)
     }
 }
 
-/// One login: the row copies the password, the menu has every other action. Summary text only.
+/// One login: the row copies the password, a button each the username and the one-time code, a menu opens it. Summary text only.
 private struct MenuBarRowView: View {
     let row: MenuBarRow
     let index: Int
     let selected: Bool
+    /// One highlight slides to the chosen row (design-principles.md §3.8).
+    let highlight: Namespace.ID
     let model: MenuBarModel
     let actions: MenuBarActions
     @State private var hovering = false
 
+    /// What this row says for a moment after something of it was copied.
+    private var copied: String? { model.copiedRow == row.id ? model.feedback : nil }
+
     var body: some View {
         HStack(spacing: Theme.space2) {
-            Button { Task { await model.copyPassword(row.id) } } label: {
+            Button { Task { await model.copyMain(row) } } label: {
                 HStack(spacing: Theme.space3) {
                     TypeTile(kind: .login, size: 32, iconPNG: row.iconPng, letterTitle: row.title)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.title).font(.body.weight(.medium)).lineLimit(1)
-                        if !row.detail.isEmpty {
+                        if copied != nil, let note = model.copiedNote {
+                            Text(note).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                                .transition(.opacity)
+                        } else if !row.detail.isEmpty {
                             Text(row.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                .transition(.opacity)
                         }
                     }
                     Spacer(minLength: 0)
@@ -426,20 +460,19 @@ private struct MenuBarRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Copy password for \(row.title)")
+            .panelTip(row.hasPassword ? "Copy password" : "Copy username")
+            .accessibilityLabel("Copy \(row.hasPassword ? "password" : "username") for \(row.title)")
+            .accessibilityValue(copied ?? "")
             .accessibilityHint(row.detail.isEmpty ? "" : "Login \(row.detail)")
-            .accessibilityIdentifier("menubar.copyPassword.\(index)")
+            .accessibilityIdentifier("menubar.row.main.\(index)")
+
+            // The username last, so that it stands in the same column in every row.
+            HStack(spacing: 0) {
+                if row.hasTotp { copyButton(.oneTimeCode, .oneTimeCode, "Copy one-time code", id: "copyCode") }
+                if row.hasUsername { copyButton(.username, .username, "Copy username", id: "copyUsername") }
+            }
 
             Menu {
-                Button("Copy Username", icon: .copy) { Task { await model.copyUsername(row.id) } }
-                    .accessibilityIdentifier("menubar.copyUsername")
-                Button("Copy Password", icon: .copy) { Task { await model.copyPassword(row.id) } }
-                    .accessibilityIdentifier("menubar.copyPassword")
-                if row.hasTotp {
-                    Button("Copy One-Time Code", icon: .copy) { Task { await model.copyOneTimeCode(row.id) } }
-                        .accessibilityIdentifier("menubar.copyCode")
-                }
-                Divider()
                 Button("Open in UrKey", icon: .login) {
                     Task {
                         if await model.openInApp(row.id) { actions.showMainWindow() }
@@ -455,13 +488,40 @@ private struct MenuBarRowView: View {
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("More actions for \(row.title)")
+            .panelTip("More actions")
             .accessibilityIdentifier("menubar.more.\(index)")
         }
         .padding(.horizontal, Theme.space2).padding(.vertical, 6)
         .onHover { hovering = $0 }
-        .background(selected ? Theme.accent.opacity(0.14) : .primary.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+        .copyLit(copied != nil)
+        .copyMotion(copied)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous)
+            if selected {
+                shape.fill(Theme.accentTint).matchedGeometryEffect(id: "row", in: highlight)
+            } else if hovering {
+                shape.fill(.primary.opacity(0.06))
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("menubar.row.\(index)")
+    }
+
+    private func copyButton(_ field: MenuBarField, _ icon: AppIcon, _ label: String, id: String) -> some View {
+        let done = copied != nil && model.copiedField == field
+        return Button { Task { await model.copy(field, of: row.id) } } label: {
+            ZStack {
+                Image(icon).opacity(done ? 0 : 1).scaleEffect(done ? 0.6 : 1)
+                Image(.success).foregroundStyle(Theme.ok).opacity(done ? 1 : 0).scaleEffect(done ? 1 : 0.6)
+            }
+            .motion(Motion.quick, value: done)
+            .frame(width: 28, height: 30)
+        }
+        .buttonStyle(IconPressStyle())
+        .foregroundStyle(Theme.text2)
+        .panelTip(label)
+        .accessibilityLabel("\(label) for \(row.title)")
+        .accessibilityIdentifier("menubar.\(id).\(index)")
     }
 }
 #endif

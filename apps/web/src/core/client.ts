@@ -12,6 +12,8 @@ export class CoreError extends Error {
 export interface CoreClient {
   call<M extends Method>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]>;
   subscribe(fn: (n: Notice) => void): () => void;
+  /** Ends the worker, and with it every key it holds. */
+  close(): void;
 }
 
 export function createWorkerClient(): CoreClient {
@@ -45,6 +47,9 @@ export function createWorkerClient(): CoreClient {
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
+    },
+    close() {
+      worker.terminate();
     },
   };
 }

@@ -48,11 +48,27 @@ public struct MenuBarRow: Identifiable, Equatable, Sendable {
     public let title: String
     /// The username if the item has one in its summary, else the host.
     public let detail: String
+    /// What there is to copy: a button each.
+    public let hasUsername: Bool
+    public let hasPassword: Bool
     public let hasTotp: Bool
     /// The summary has a host, so "Open Website" is worth offering (the URL itself is read on demand).
     public let hasWebsite: Bool
     /// Base64 PNG of the item's icon, if it has one (ADR 0026).
     public var iconPng: String?
+}
+
+/// What a row's buttons copy.
+public enum MenuBarField: Equatable, Sendable {
+    case username, password, oneTimeCode
+
+    var label: String {
+        switch self {
+        case .username: "Username"
+        case .password: "Password"
+        case .oneTimeCode: "One-time code"
+        }
+    }
 }
 
 public enum MenuBarState: Equatable, Sendable {
@@ -76,8 +92,10 @@ public enum MenuBarSetupState: Equatable, Sendable {
 @MainActor
 @Observable
 public final class MenuBarModel {
-    /// The most rows shown (arrow keys move through them).
+    /// The most matches shown for a query (arrow keys move through them).
     public nonisolated static let maxRows = 8
+    /// The logins shown before anything is typed: the last used or edited (owner, 2026-12-30).
+    public nonisolated static let maxRecent = 3
     /// How long the popover may stay out of focus before its query and results are dropped.
     public nonisolated static let idleClear: Duration = .seconds(30)
     /// How long a confirmation stays in the popover.
@@ -89,6 +107,15 @@ public final class MenuBarModel {
     public private(set) var selectedIndex: Int?
     /// A short confirmation or failure message, never a value ("Password copied · clears in 30 s").
     public private(set) var feedback: String?
+    /// The login `feedback` is about, whose row shows it; `nil` for a failure or the generator.
+    public private(set) var copiedRow: String?
+    /// Which value of `copiedRow` it was, for the check on its button.
+    public private(set) var copiedField: MenuBarField?
+    /// `feedback` in short, for the row: the check is on the button of the value, so it need not be named.
+    public var copiedNote: String? {
+        guard let feedback, let copiedField else { return nil }
+        return "Copied" + feedback.dropFirst("\(copiedField.label) copied".count)
+    }
     public private(set) var isEnabled: Bool
     public private(set) var hotkey: QuickAccessHotkey?
     /// Why the shortcut or the login item could not be set (short, not secret).
@@ -235,12 +262,14 @@ public final class MenuBarModel {
         rows = []
         selectedIndex = nil
         feedback = nil
+        copiedRow = nil
+        copiedField = nil
         closeGenerator()
     }
 
     // MARK: search
 
-    /// Rows for the current query: matches of the vault search, or favourites then recent logins
+    /// Rows for the current query: matches of the vault search, or the last used or edited logins
     /// when the query is blank. Logins only, summaries only. Does nothing unless unlocked.
     public func refresh() async {
         generation += 1
@@ -253,7 +282,7 @@ public final class MenuBarModel {
         let blank = query.trimmingCharacters(in: .whitespaces).isEmpty
         var candidates: [ItemSummary]
         if blank {
-            candidates = vault.items.sorted { ($0.favorite ? 1 : 0, $0.updatedAt) > ($1.favorite ? 1 : 0, $1.updatedAt) }
+            candidates = vault.items.map { (item: $0, at: lastTouched($0)) }.sorted { $0.at > $1.at }.map(\.item)
         } else {
             let ids: Set<String>
             do { ids = Set(try await data.search(query)) } catch {
@@ -267,14 +296,24 @@ public final class MenuBarModel {
             candidates = vault.items.filter { ids.contains($0.id) }
                 .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         }
-        rows = candidates.filter { $0.type == "login" }.prefix(Self.maxRows).map(Self.row)
+        let shown = candidates.filter { $0.type == "login" }.prefix(blank ? Self.maxRecent : Self.maxRows)
+        // The list does not say whether a login has a password; the item does, without the value.
+        var withoutPassword: Set<String> = []
+        for item in shown where (try? await data.item(item.id))?.fields?["has_password"] == .bool(false) { withoutPassword.insert(item.id) }
+        guard mine == generation, state == .unlocked else { return }
+        rows = shown.map { Self.row($0, hasPassword: !withoutPassword.contains($0.id)) }
         selectedIndex = rows.isEmpty ? nil : 0
     }
 
-    private static func row(_ item: ItemSummary) -> MenuBarRow {
+    /// The later of the last use on this Mac and the last edit anywhere.
+    private func lastTouched(_ item: ItemSummary) -> Date {
+        max(app.lastUsed[item.id] ?? .distantPast, ItemTimestamp.date(item.updatedAt) ?? .distantPast)
+    }
+
+    private static func row(_ item: ItemSummary, hasPassword: Bool) -> MenuBarRow {
         MenuBarRow(
             id: item.id, title: item.title, detail: item.subtitle.isEmpty ? item.host : item.subtitle,
-            hasTotp: item.hasTotp, hasWebsite: !item.host.isEmpty, iconPng: item.iconPng)
+            hasUsername: !item.subtitle.isEmpty, hasPassword: hasPassword, hasTotp: item.hasTotp, hasWebsite: !item.host.isEmpty, iconPng: item.iconPng)
     }
 
     public func moveSelection(by step: Int) {
@@ -286,39 +325,39 @@ public final class MenuBarModel {
     /// Return: copies the password of the highlighted row.
     public func performPrimaryAction() async {
         guard let index = selectedIndex, rows.indices.contains(index) else { return }
-        await copyPassword(rows[index].id)
+        await copyMain(rows[index])
+    }
+
+    /// Return or a click on a row: its password, or the username of a login without one.
+    public func copyMain(_ row: MenuBarRow) async {
+        await copy(row.hasPassword ? .password : .username, of: row.id)
     }
 
     // MARK: actions on a row (each reveals on demand and drops the value at once)
 
-    public func copyUsername(_ id: String) async { await copy(.username, id, "Username") }
-    public func copyPassword(_ id: String) async { await copy(.password, id, "Password") }
-
-    public func copyOneTimeCode(_ id: String) async {
+    public func copy(_ field: MenuBarField, of id: String) async {
         guard state == .unlocked, let data = app.session?.data else { return }
         do {
-            let code = try await data.totp(id, at: Date())
-            finishCopy(code.code, "One-time code")
+            let value = switch field {
+            case .username: try await data.reveal(id, .username)
+            case .password: try await data.reveal(id, .password)
+            case .oneTimeCode: try await data.totp(id, at: Date()).code
+            }
+            finishCopy(value, field.label, row: id, field: field)
         } catch {
-            say("The code could not be copied.")
+            say("\(field.label) could not be copied.")
         }
     }
 
-    private func copy(_ field: ConcealedField, _ id: String, _ label: String) async {
-        guard state == .unlocked, let data = app.session?.data else { return }
-        do {
-            finishCopy(try await data.reveal(id, field), label)
-        } catch {
-            say("\(label) could not be copied.")
-        }
-    }
+    public func copyPassword(_ id: String) async { await copy(.password, of: id) }
 
     /// The only place a value is used: straight into the clipboard service, never stored here. A lock
     /// that happened while the value was being read wins (the clipboard was already cleared for it).
-    private func finishCopy(_ value: String, _ label: String) {
+    private func finishCopy(_ value: String, _ label: String, row: String? = nil, field: MenuBarField? = nil) {
         guard state == .unlocked else { return }
         let receipt = app.clipboard.copy(value)
-        say("\(label) copied · clears in \(receipt.clearsIn.components.seconds) s")
+        if let row { app.used(row) }
+        say("\(label) copied · clears in \(receipt.clearsIn.components.seconds) s", row: row, field: field)
     }
 
     // MARK: password generator
@@ -357,6 +396,7 @@ public final class MenuBarModel {
         var raw: String?
         if case .array(let urls)? = detail.fields?["urls"] { raw = urls.first?["url"]?.stringValue }
         guard let url = raw.flatMap(Self.safeWebURL) else { return say("No website to open.") }
+        app.used(id)
         opener.open(url)
     }
 
@@ -402,12 +442,16 @@ public final class MenuBarModel {
 
     // MARK: feedback
 
-    private func say(_ text: String) {
+    private func say(_ text: String, row: String? = nil, field: MenuBarField? = nil) {
         feedback = text
+        copiedRow = row
+        copiedField = field
         feedbackTask?.cancel()
         feedbackTask = Task { [weak self, clock = app.clock] in
             do { try await clock.sleep(for: Self.feedbackDuration) } catch { return }
             self?.feedback = nil
+            self?.copiedRow = nil
+            self?.copiedField = nil
         }
     }
 }

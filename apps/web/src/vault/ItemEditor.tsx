@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemBody } from "../core/protocol";
 import { AddIcon, DeleteIcon, GenerateIcon } from "../ui/icons";
-import { Actions, Banner, Button, ConfirmDialog, IconButton, PasswordField, TextField, css } from "../ui/kit";
+import { Banner, Button, ConfirmDialog, IconButton, PasswordField, TextField, TypeTile, css } from "../ui/kit";
 import { GeneratorPanel } from "./Generator";
 import { PERSONAL } from "./Vaults";
 import s from "./vault.module.css";
@@ -127,38 +127,49 @@ export function ItemEditor({ type, id, vaultId, onDone }: { type: "login" | "not
 
   return (
     <form className={s.editor} onSubmit={(e) => void save(e)} aria-label={id === null ? `New ${typeName}` : `Edit ${typeName}`}>
-      <h1 className={s.detailTitle}>{id === null ? `New ${typeName}` : `Edit ${item.title}`}</h1>
-      <TextField label="Title" value={item.title} onChange={(e) => update({ title: e.target.value })} maxLength={200} autoFocus />
+      <div className={s.editorBar}>
+        <h1>{id === null ? `New ${typeName}` : `Edit ${typeName}`}</h1>
+        <Button onClick={cancel}>Cancel</Button>
+        <Button variant="primary" type="submit" disabled={busy}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+        {error !== null && <Banner tone="danger">{error}</Banner>}
+      </div>
+      <div className={s.editorTitle}>
+        <TypeTile type={item.type} title={item.title} />
+        <input className={css.input} aria-label="Title" placeholder="Enter a title" value={item.title} onChange={(e) => update({ title: e.target.value })} maxLength={200} autoFocus />
+      </div>
 
       {item.type === "login" && (
         <>
-          <TextField label="Username" value={(f["username"] as string | undefined) ?? ""} onChange={(e) => setField("username", e.target.value)} autoComplete="off" />
-          <PasswordField
-            label="Password"
-            value={(f["password"] as string | undefined) ?? ""}
-            onChange={(e) => setField("password", e.target.value)}
-            after={
-              <Popover.Root open={genOpen} onOpenChange={setGenOpen}>
-                <Popover.Trigger asChild>
-                  <IconButton label="Generate a password">
-                    <GenerateIcon size={16} />
-                  </IconButton>
-                </Popover.Trigger>
-                <Popover.Portal>
-                  <Popover.Content className={css.menu} style={{ width: "min(380px, calc(100vw - 16px))", padding: "var(--space-4)" }} align="end" sideOffset={4}>
-                    <GeneratorPanel
-                      onUse={(v) => {
-                        setField("password", v);
-                        setGenOpen(false);
-                      }}
-                    />
-                  </Popover.Content>
-                </Popover.Portal>
-              </Popover.Root>
-            }
-          />
-          <section className={s.section}>
-            <h2 className={s.sectionTitle}>Websites</h2>
+          <div className={s.form}>
+            <TextField label="Username" value={(f["username"] as string | undefined) ?? ""} onChange={(e) => setField("username", e.target.value)} autoComplete="off" />
+            <PasswordField
+              label="Password"
+              value={(f["password"] as string | undefined) ?? ""}
+              onChange={(e) => setField("password", e.target.value)}
+              after={
+                <Popover.Root open={genOpen} onOpenChange={setGenOpen}>
+                  <Popover.Trigger asChild>
+                    <IconButton label="Generate a password">
+                      <GenerateIcon size={16} />
+                    </IconButton>
+                  </Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content className={css.menu} style={{ width: "min(380px, calc(100vw - 16px))", maxHeight: "var(--radix-popover-content-available-height)", overflow: "auto", padding: "var(--space-4)" }} align="end" sideOffset={4} collisionPadding={8}>
+                      <GeneratorPanel
+                        onUse={(v) => {
+                          setField("password", v);
+                          setGenOpen(false);
+                        }}
+                      />
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              }
+            />
+          </div>
+          <section className={s.form} aria-label="Websites">
             {urls.map((u, i) => (
               <div key={i} className={s.inline}>
                 <TextField label={`Website ${String(i + 1)}`} value={u.url} type="url" onChange={(e) => setField("urls", urls.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
@@ -168,13 +179,13 @@ export function ItemEditor({ type, id, vaultId, onDone }: { type: "login" | "not
               </div>
             ))}
             {urls.length < 20 && (
-              <Button onClick={() => setField("urls", [...urls, { url: "https://", label: "website" }])}>
+              <button type="button" className={s.addRow} onClick={() => setField("urls", [...urls, { url: "https://", label: "website" }])}>
                 <AddIcon size={16} aria-hidden="true" /> Add website
-              </Button>
+              </button>
             )}
           </section>
-          <section className={s.section}>
-            <h2 className={s.sectionTitle}>One-time password</h2>
+          <h2 className={s.formTitle}>One-time password</h2>
+          <section className={s.form} aria-label="One-time password">
             {totp != null ? (
               <div className={s.inline}>
                 <span>
@@ -225,8 +236,7 @@ export function ItemEditor({ type, id, vaultId, onDone }: { type: "login" | "not
         </section>
       )}
 
-      <section className={s.section}>
-        <h2 className={s.sectionTitle}>Custom fields</h2>
+      <section className={s.form} aria-label="Custom fields">
         {custom.map((c, i) => (
           <div key={c.id} className={s.inline}>
             <TextField label="Label" value={c.label} onChange={(e) => update({ custom_fields: custom.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
@@ -246,41 +256,38 @@ export function ItemEditor({ type, id, vaultId, onDone }: { type: "login" | "not
           </div>
         ))}
         {custom.length < 50 && (
-          <Button onClick={() => update({ custom_fields: [...custom, { id: randomId(), label: "", kind: "text", value: "" }] })}>
+          <button type="button" className={s.addRow} onClick={() => update({ custom_fields: [...custom, { id: randomId(), label: "", kind: "text", value: "" }] })}>
             <AddIcon size={16} aria-hidden="true" /> Add field
-          </Button>
+          </button>
         )}
       </section>
 
-      <label className={css.field}>
-        <span className={css.label}>{item.type === "note" ? "Note" : "Notes"}</span>
-        <textarea className={css.textarea} value={typeof item.notes === "string" ? item.notes : ""} onChange={(e) => update({ notes: e.target.value })} rows={item.type === "note" ? 12 : 4} />
-      </label>
-      {vaults.length > 0 && (
+      <div className={s.form}>
         <label className={css.field}>
-          <span className={css.label}>Vault</span>
-          <select
-            className={css.input}
-            value={vaults.some((v) => v.id === item.vault_id) ? item.vault_id : ""}
-            onChange={(e) => update({ vault_id: e.target.value === "" ? undefined : e.target.value })}
-          >
-            <option value="">{PERSONAL}</option>
-            {vaults.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </select>
+          <span className={css.label}>{item.type === "note" ? "Note" : "Notes"}</span>
+          <textarea className={css.textarea} value={typeof item.notes === "string" ? item.notes : ""} onChange={(e) => update({ notes: e.target.value })} rows={item.type === "note" ? 12 : 4} />
         </label>
-      )}
-      <TextField label="Tags (comma separated)" value={(item.tags ?? []).join(", ")} onChange={(e) => update({ tags: e.target.value.split(",") })} />
-      {error !== null && <Banner tone="danger">{error}</Banner>}
-      <Actions>
-        <Button onClick={cancel}>Cancel</Button>
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Save"}
-        </Button>
-      </Actions>
+      </div>
+      <div className={s.form}>
+        {vaults.length > 0 && (
+          <label className={css.field}>
+            <span className={css.label}>Vault</span>
+            <select
+              className={css.input}
+              value={vaults.some((v) => v.id === item.vault_id) ? item.vault_id : ""}
+              onChange={(e) => update({ vault_id: e.target.value === "" ? undefined : e.target.value })}
+            >
+              <option value="">{PERSONAL}</option>
+              {vaults.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <TextField label="Tags (comma separated)" value={(item.tags ?? []).join(", ")} onChange={(e) => update({ tags: e.target.value.split(",") })} />
+      </div>
       <ConfirmDialog
         open={confirmCancel}
         title="Discard your changes?"

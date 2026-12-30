@@ -36,12 +36,21 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ["text-2", "surface-1", 4.5],
   ["text-3", "surface-1", 4.5],
   ["accent-text", "accent", 4.5],
+  ["accent-text", "accent-top", 4.5],
+  ["text-3", "surface-0", 4.5],
+  ["accent", "surface-0", 4.5],
+  ["danger", "surface-1", 4.5],
   ["accent", "surface-1", 4.5],
   ["ok", "ok-bg", 4.5],
   ["warn", "warn-bg", 4.5],
   ["danger", "danger-bg", 4.5],
   ["accent-text", "danger", 4.5], // the solid red confirm button
   ["info", "info-bg", 4.5],
+  ["text-1", "fill", 4.5],
+  ["text-2", "fill", 4.5],
+  ["danger", "fill", 4.5], // "Remove account from this device"
+  ["accent", "accent-soft", 4.5],
+  ["text-2", "accent-soft", 4.5], // the second line of the selected row
 ];
 
 describe.each([

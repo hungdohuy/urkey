@@ -414,6 +414,12 @@ public final class AppModel {
         vault = nil
     }
 
+    /// When each item was last used here: something of it was copied, or its website opened. Ids only, in memory: it outlives
+    /// a lock but not a quit, so that nothing on disk says what was used.
+    private(set) var lastUsed: [String: Date] = [:]
+
+    func used(_ id: String) { lastUsed[id] = Date() }
+
     // MARK: revocation and removal
 
     /// `device_revoked`: wipe the keys and show the revoked screen.
@@ -432,6 +438,7 @@ public final class AppModel {
         quickFill?.removeAll()
         try await session?.removeLocalAccount()
         session = nil
+        lastUsed = [:]
         finishSetupNeeded = false
         needsNewSecretKey = false
         phase = .welcome
@@ -444,6 +451,7 @@ public final class AppModel {
         quickFill?.removeAll()
         try await session?.signOut()
         session = nil
+        lastUsed = [:]
         phase = .welcome
         try sshAgentSetup?.settings.removeAll()   // the next account on this Mac approves for itself
     }
@@ -478,6 +486,8 @@ public final class AppModel {
     }
 
     public func currentDeviceId() async -> String? { await session?.profile.deviceId }
+
+    public func accountEmail() async -> String? { await session?.profile.email }
 
     /// Writes unsynced changes of a revoked device into an encrypted export (design §4.8).
     public func exportUnsynced(password: SecretBytes) async throws -> String {

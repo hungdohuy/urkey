@@ -14,7 +14,7 @@ covered by `scripts/dev.sh e2e`, so a failure here means the difference is your 
 - [ ] Create a vault: email → master password → Emergency Kit → type the last 4 characters → vault opens **(auto)**
 - [ ] Save the Emergency Kit text somewhere for this test (Secret Key `UK1-…`, Recovery Key `UKR1-…`)
 - [ ] Add a **Login** with a generated password; the password is masked until you click Reveal **(auto)**
-- [ ] Copy the password; a toast confirms, and says the browser can't clear the clipboard
+- [ ] Copy the password; the field lights up and says so, and a note says the browser can't clear the clipboard
 - [ ] Add a one-time code (paste `otpauth://totp/Test:me?secret=JBSWY3DPEHPK3PXP&issuer=Test`); a 6-digit code counts down **(auto)**
 - [ ] Add a **Secure Note** and an **SSH Key** (import a test key: `ssh-keygen -t ed25519 -f /tmp/k -N ""`)
 - [ ] Search finds items by title and username; the keyboard shortcuts work (`/` search, `Shift+L` lock)
@@ -84,8 +84,10 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 
 ## 7. macOS app (V1.1; covers R-MAC-2/4/5 evidence)
 
-`scripts/apple.sh app`, then open `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app`
-(with `./scripts/dev.sh dev` running). Test data only. The automated suite already covers the flows
+`scripts/apple.sh app`, then open `target/apple/DerivedData-Dev/Build/Products/Debug/Urkey.app`
+(with `./scripts/dev.sh dev` running). Test data only. This is "UrKey Dev" (`dev.urkey.app.dev`): it has its own data and cannot open
+the vault of an installed UrKey. Do not use the app in `DerivedData-Urkey` or one run from Xcode for this: with a team in
+`Local.xcconfig` those share the data of the installed app. The automated suite already covers the flows
 (`scripts/apple.sh test`, `e2e`, `uitest`); these are the checks that need a person or a team-signed build:
 - [ ] Look at every screen in light and dark mode (System Settings › Appearance, or Settings › General in
       the app): text is readable, nothing is cut off at the smallest window size.
@@ -178,7 +180,7 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
       available on this device".
 
 **Copy countdown Live Activity** (`docs/ux/live-activity.md`; needs a real iPhone, 14 Pro or later for the island):
-- [ ] First copy asks "Allow Live Activities from UrKey?"; Allow. Copy a password: the toast says "Clears in 30 s" and,
+- [ ] First copy asks "Allow Live Activities from UrKey?"; Allow. Copy a password: the field lights up and says "Clears in 30 s" and,
       after you leave the app, the island shows the copy symbol and a countdown; long-press it: "Password copied",
       "Clears in 0:2x", a ring and **Clear now**. It never shows an item name.
 - [ ] Tap **Clear now**: the island disappears and pasting gives nothing. Copy something else in another app first, then
@@ -269,9 +271,11 @@ automated suites use a fake biometric; these need the real sensor:
 
 ## Fake demo account (Mac and iOS apps)
 
-A populated test vault without typing anything in: 7 logins (with and without URLs, notes, tags,
-favourites, a TOTP with a fake secret, two URLs, a very long title, a non-ASCII title), 3 secure
-notes and 3 SSH keys (throwaway keys generated at seed time). All data is fake (example.test /
+A populated test account without typing anything in: 33 items in Personal, Work, Family and Travel, and an empty vault. Logins
+with icons, tags, favourites, weak and strong passwords, several websites, very long and non-ASCII texts, two accounts for one
+site, own fields and old passwords (the web app shows those two); one-time codes of every kind (6 to 8 digits, 15 to 60 s,
+SHA-1/256/512); notes; SSH keys (throwaway keys generated at seed time), some not offered to ssh; three more devices, one of them
+removed; and security events. `target/test-account.txt` lists all of it and says how to make a conflict. All data is fake (example.test /
 example.com, "test-only" passwords); never put real credentials in it.
 
 ```bash
@@ -280,7 +284,14 @@ example.com, "test-only" passwords); never put real credentials in it.
 ./scripts/dev.sh mac --no-server  # tab 2: builds and opens the macOS app against the running API
 ```
 
-In the app choose "Sign in on this Mac" (or iPhone) and enter the server, email, master password and Secret Key from
+Or, on the Mac, without signing in by hand: `./scripts/dev.sh mac --demo` starts the API unless it runs, seeds an account unless
+there is one, builds UrKey Dev, and opens it signed in and unlocked. It happens once per start: after a lock, type the master
+password. After a new `seed`, the same command changes to the new account. A demo start has its own files, and keeps the fake
+keys there in plain files, not in the Keychain, which would ask for the login password after every build: never sign in to
+anything but test accounts in it. Only UrKey Dev has this code (`URKEY_DEV_APP`), it takes
+only a seeded account on `http://localhost:8787`, and the build of the public app fails if the code is in it.
+
+To test signing in: in the app choose "Sign in on this Mac" (or iPhone) and enter the server, email, master password and Secret Key from
 `target/test-account.txt` (git-ignored; mode 0600). The same file holds the Recovery Key:
 
 - **Secret Key flow**: sign in on a second device (or after "Sign out") using email, master password

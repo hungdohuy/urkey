@@ -286,10 +286,11 @@ final class IOSUITests: XCTestCase {
 
         // Copy gives feedback and never shows the value.
         tap(app.buttons["detail.copy.password"])
-        let toast = any(app, "toast")
-        XCTAssertTrue(toast.waitForExistence(timeout: 5), "copying shows a toast")
-        XCTAssertTrue(text(toast).hasPrefix("Password copied"))
-        XCTAssertFalse(text(toast).contains(generatedText))
+        let copied = any(app, "copied")
+        XCTAssertTrue(copied.waitForExistence(timeout: 5), "the copied field says so")
+        let said = text(copied)
+        XCTAssertTrue(said.hasPrefix("Password copied"))
+        XCTAssertFalse(said.contains(generatedText))
 
         // Back to the list, then the Search tab: search is across every item.
         goBack(app)
@@ -331,8 +332,8 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 10), "the vault is empty again")
     }
 
-    /// The Generator tab makes a value, Copy confirms with a toast that never shows the value.
-    func testGeneratorTabCopiesWithAToast() throws {
+    /// The Generator tab makes a value, Copy lights up its card and says so without showing the value.
+    func testGeneratorTabSaysWhatItCopied() throws {
         let app = try launch()
         try reachTheVault(app)
         openTab(app, "Generator")
@@ -341,10 +342,11 @@ final class IOSUITests: XCTestCase {
         let generated = text(value)
         XCTAssertFalse(generated.isEmpty)
         tap(app.buttons["generator.copy"])
-        let toast = any(app, "toast")
-        XCTAssertTrue(toast.waitForExistence(timeout: 5), "copying shows a toast")
-        XCTAssertTrue(text(toast).hasPrefix("Password copied"))
-        XCTAssertFalse(text(toast).contains(generated))
+        let copied = any(app, "copied")
+        XCTAssertTrue(copied.waitForExistence(timeout: 5), "the copied field says so")
+        let said = text(copied)
+        XCTAssertTrue(said.hasPrefix("Password copied"))
+        XCTAssertFalse(said.contains(generated))
         // Lock is an action of the Vault tab.
         openTab(app, "Vault")
         XCTAssertTrue(isUnlocked(app).waitForExistence(timeout: 5))

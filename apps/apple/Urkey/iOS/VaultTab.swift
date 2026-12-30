@@ -62,26 +62,35 @@ private struct VaultList: View {
 
     var body: some View {
         ItemListView(vault: vault, selection: $selection, groupByType: groupByType) {
-            if !vault.conflicts.isEmpty {
-                Button { showConflicts = true } label: {
-                    Label("Needs attention (\(vault.conflicts.count))", icon: .warning)
-                        .foregroundStyle(Theme.warn)
-                }
-                .accessibilityIdentifier("toolbar.attention")
+            if !vault.items.isEmpty {
+                Section { TypeCards(vault: vault) }
+                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
             }
-            if vault.scope != .all {
-                Button { vault.scope = .all } label: {
-                    Label("Vault: \(vault.scopeName)", icon: .remove)
+            if !vault.conflicts.isEmpty || vault.scope != .all || isTagged {
+                Section {
+                    if !vault.conflicts.isEmpty {
+                        Button { showConflicts = true } label: {
+                            Label("Needs attention (\(vault.conflicts.count))", icon: .warning)
+                                .foregroundStyle(Theme.warn)
+                        }
+                        .accessibilityIdentifier("toolbar.attention")
+                    }
+                    if vault.scope != .all {
+                        Button { vault.scope = .all } label: {
+                            Label("Vault: \(vault.scopeName)", icon: .remove)
+                        }
+                        .accessibilityHint("Shows all vaults again")
+                        .accessibilityIdentifier("vault.scopeFilter")
+                    }
+                    if case .tag(let tag) = vault.filter {
+                        Button { vault.filter = .all } label: {
+                            Label("Tag: \(tag)", icon: .remove)
+                        }
+                        .accessibilityHint("Shows all items again")
+                        .accessibilityIdentifier("vault.tagFilter")
+                    }
                 }
-                .accessibilityHint("Shows all vaults again")
-                .accessibilityIdentifier("vault.scopeFilter")
-            }
-            if case .tag(let tag) = vault.filter {
-                Button { vault.filter = .all } label: {
-                    Label("Tag: \(tag)", icon: .remove)
-                }
-                .accessibilityHint("Shows all items again")
-                .accessibilityIdentifier("vault.tagFilter")
+                .listRowBackground(Theme.surface1)
             }
         }
         .navigationTitle(title)
@@ -124,6 +133,8 @@ private struct VaultList: View {
         }
     }
 
+    private var isTagged: Bool { if case .tag = vault.filter { true } else { false } }
+
     /// Fixed strings only (native-ui-refresh.md §3.8): "Tagged" for any tag, whatever its name.
     private var title: String { vault.filter.fixedTitle }
 
@@ -149,6 +160,49 @@ private struct VaultList: View {
                 Label("Tags", icon: .tag)
             }
         }
+    }
+}
+
+/// How many logins, notes and keys there are (screens.md §3.6). A card shows only its type; the chosen one shows all again.
+private struct TypeCards: View {
+    @Bindable var vault: VaultModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Theme.space2)) : AnyLayout(HStackLayout(spacing: Theme.space3))
+        layout {
+            card("Logins", "login")
+            card("Secure Notes", "note")
+            card("SSH Keys", "ssh_key")
+        }
+        .buttonStyle(PressOnlyStyle())
+    }
+
+    private func card(_ title: String, _ type: String) -> some View {
+        let kind = ItemKind(type)
+        let number = vault.scopedItems.count { $0.type == type }
+        let chosen = vault.filter == .type(type)
+        return Button { vault.filter = chosen ? .all : .type(type) } label: {
+            VStack(alignment: .leading, spacing: Theme.space2) {
+                HStack(spacing: Theme.space2) {
+                    Image(kind.icon).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.typeGlyph)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(kind.tint))
+                    Text("\(number)").font(.title2.bold().monospacedDigit()).foregroundStyle(Theme.text1)
+                        .contentTransition(.numericText()).motion(Motion.settle, value: number)
+                }
+                Text(title).font(.footnote.weight(.medium)).foregroundStyle(chosen ? Theme.accent : Theme.text2).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .padding(Theme.space3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Flat, like the cards of the list under it.
+            .background(chosen ? Theme.accentTint : Theme.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusL, style: .continuous))
+            .motion(Motion.quick, value: chosen)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title).accessibilityValue("\(number)")
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("types.\(type)")
     }
 }
 #endif

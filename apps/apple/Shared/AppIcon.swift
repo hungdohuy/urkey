@@ -20,6 +20,9 @@ enum AppIcon: String, CaseIterable {
     case remove = "x"
     case more = "ellipsis"
     case copy = "copy"
+    /// The three copy buttons side by side in a menu bar row; a copy button that stands alone is `copy`.
+    case username = "user-round"
+    case oneTimeCode = "timer"
     case pasteImage = "clipboard-paste"
     case done = "check"
     case success = "circle-check"

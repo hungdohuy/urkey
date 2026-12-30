@@ -4,12 +4,15 @@
   --surface-1: #ffffff;
   --surface-2: #ffffff;
   --border: #d8dfee;
+  --fill: #e9ecf3; /* soft tracks: segments, bars, the head of a list, icon buttons under the pointer */
+  --accent-soft: #e2f1ff; /* the one selected row or tab, under accent text */
 
   --text-1: #0a1130;
   --text-2: #434e78;
   --text-3: #5c6890;
 
   --accent: #0a6bc7;
+  --accent-top: #1676d4; /* the top of the main button; the accent is its bottom */
   --accent-hover: #08569f;
   --accent-text: #ffffff;
 
@@ -43,9 +46,10 @@
   --space-8: 32px;
   --space-12: 48px;
 
-  --radius-s: 6px;
-  --radius-m: 10px;
-  --radius-l: 14px;
+  --radius-s: 10px;
+  --radius-m: 14px;
+  --radius-l: 20px;
+  --radius-pill: 999px;
 
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -56,11 +60,18 @@
   --text-l: 20px;
   --text-xl: 24px;
 
-  --shadow-1: 0 4px 12px rgb(0 0 0 / 0.08);
-  --shadow-2: 0 12px 32px rgb(0 0 0 / 0.16);
+  --shadow-card: 0 1.5px 5px rgb(7 11 34 / 0.06), 0 8px 22px rgb(7 11 34 / 0.07); /* panels and pills float, without a line */
+  --shadow-accent: 0 4px 12px rgb(10 107 199 / 0.28);
+  --shadow-control: 0 1px 2px rgb(10 17 48 / 0.12), 0 2px 6px rgb(10 17 48 / 0.08); /* the thumb that slides in a track */
+  --shadow-1: 0 2px 6px rgb(10 17 48 / 0.06), 0 12px 32px rgb(10 17 48 / 0.12);
+  --shadow-2: 0 4px 12px rgb(10 17 48 / 0.08), 0 24px 64px rgb(10 17 48 / 0.2);
 
-  --duration-fast: 120ms;
-  --duration-normal: 200ms;
+  /* One movement per action (design-principles.md §3.8): press, replace, slide. */
+  --duration-fast: 140ms;
+  --duration-normal: 240ms;
+  --duration-slow: 380ms;
+  --ease-settle: cubic-bezier(0.22, 0.8, 0.2, 1);
+  --ease-swap: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -69,10 +80,18 @@
     --surface-1: #0c1332;
     --surface-2: #131b42;
     --border: #25305c;
+    --fill: #1c2650;
+    --accent-soft: #10305a;
+    --shadow-card: 0 0 0 1px #1d274f; /* shadows do not show on navy: a hairline instead */
+    --shadow-control: 0 0 0 1px #33407a, 0 2px 6px rgb(0 0 0 / 0.4);
+    --shadow-1: 0 0 0 1px #25305c, 0 12px 32px rgb(0 0 0 / 0.45);
+    --shadow-2: 0 0 0 1px #25305c, 0 24px 64px rgb(0 0 0 / 0.6);
     --text-1: #eef3ff;
     --text-2: #aab6d8;
     --text-3: #8693bb;
     --accent: #2cc5ff;
+    --accent-top: #62d6ff;
+    --shadow-accent: 0 4px 12px rgb(44 197 255 / 0.22);
     --accent-hover: #62d6ff;
     --accent-text: #03122e;
     --ok: #4fd08c;
@@ -95,10 +114,18 @@
   --surface-1: #0c1332;
   --surface-2: #131b42;
   --border: #25305c;
+  --fill: #1c2650;
+  --accent-soft: #10305a;
+  --shadow-card: 0 0 0 1px #1d274f; /* shadows do not show on navy: a hairline instead */
+  --shadow-control: 0 0 0 1px #33407a, 0 2px 6px rgb(0 0 0 / 0.4);
+  --shadow-1: 0 0 0 1px #25305c, 0 12px 32px rgb(0 0 0 / 0.45);
+  --shadow-2: 0 0 0 1px #25305c, 0 24px 64px rgb(0 0 0 / 0.6);
   --text-1: #eef3ff;
   --text-2: #aab6d8;
   --text-3: #8693bb;
   --accent: #2cc5ff;
+  --accent-top: #62d6ff;
+  --shadow-accent: 0 4px 12px rgb(44 197 255 / 0.22);
   --accent-hover: #62d6ff;
   --accent-text: #03122e;
   --ok: #4fd08c;
@@ -119,5 +146,6 @@
   :root {
     --duration-fast: 0ms;
     --duration-normal: 0ms;
+    --duration-slow: 0ms;
   }
 }

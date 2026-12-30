@@ -46,7 +46,7 @@ struct WelcomeView: View {
                 }
             }
             #else
-            Form {
+            CardForm {
                 Section { header(showsTagline: false) }.listRowBackground(Color.clear)
                 switch model.step {
                 case .create: CreateAccountForm(model: model)
@@ -55,7 +55,6 @@ struct WelcomeView: View {
                 case .welcome, .createDeviceOnly: EmptyView()   // device-only: the Mac app only
                 }
             }
-            .formStyle(.grouped)
             .scrollDismissesKeyboardIfAvailable()
             #endif
         }
@@ -103,19 +102,19 @@ struct WelcomeView: View {
                     .primaryAction()
                     .accessibilityIdentifier("welcome.create")
                 Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
-                    .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                    .secondaryAction()
                     .accessibilityIdentifier("welcome.signIn")
             } else {
                 Button("Sign in on this \(DeviceWord.name)") { model.go(to: .signIn) }
                     .primaryAction()
                     .accessibilityIdentifier("welcome.signIn")
                 Button("First time? Use a setup code") { model.startCreate(withSetupCode: true) }
-                    .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                    .secondaryAction()
                     .accessibilityIdentifier("welcome.setupCode")
             }
             #if os(macOS)
             Button("No server? Keep it on this Mac only") { model.go(to: .createDeviceOnly) }
-                .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                .secondaryAction()
                 .accessibilityIdentifier("welcome.deviceOnly")
             #endif
             Button("Use a Recovery Key") { model.go(to: .recoverKey) }
@@ -197,9 +196,10 @@ private struct ServerField: View {
     var body: some View {
         Group {
             #if os(macOS)
-            Toggle("Use my own server", isOn: $model.usesOwnServer).accessibilityIdentifier("form.ownServer")
+            Toggle("Use my own server", isOn: $model.usesOwnServer).toggleStyle(CheckStyle(pill: false))
+                .accessibilityIdentifier("form.ownServer")
             if model.usesOwnServer {
-                field.textFieldStyle(.roundedBorder)
+                field.fieldBox("Server address")
                 note
             }
             #else
@@ -323,9 +323,11 @@ struct CreateDeviceOnlyForm: View {
             submit: { Task { await model.createDeviceOnly() } }, backTitle: "Back", back: { model.go(to: .welcome) }
         ) {
             SecureField("Master password", text: $model.password, prompt: Text("At least 10 characters"))
-                .textFieldStyle(.roundedBorder).focused($focused).accessibilityIdentifier("deviceOnly.password")
+                .focused($focused).accessibilityIdentifier("deviceOnly.password")
+                .fieldBox("Master password")
             SecureField("Repeat password", text: $model.confirmPassword, prompt: Text("Same password"))
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("deviceOnly.confirm")
+                .accessibilityIdentifier("deviceOnly.confirm")
+                .fieldBox("Repeat password")
         } notes: {
             Text("No email or account needed. We can't reset your master password: your Recovery Key can.")
         }
@@ -348,18 +350,23 @@ struct CreateAccountForm: View {
             submit: { Task { await model.create() } }, backTitle: "Back", back: { model.go(to: .welcome) }
         ) {
             TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
-                .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
+                .plainTextEntry(email: true)
                 .focused($emailFocused).accessibilityIdentifier("create.email")
+                .fieldBox("Email")
             if model.usesSetupCode {
                 SecureField("Setup code", text: $model.setupCode, prompt: Text(verbatim: "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z"))
-                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.setupCode")
+                    .accessibilityIdentifier("create.setupCode")
+                    .fieldBox("Setup code")
             }
             SecureField("Master password", text: $model.password, prompt: Text("At least 10 characters"))
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.password")
+                .accessibilityIdentifier("create.password")
+                .fieldBox("Master password")
             SecureField("Repeat password", text: $model.confirmPassword, prompt: Text("Same password"))
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.confirm")
+                .accessibilityIdentifier("create.confirm")
+                .fieldBox("Repeat password")
             TextField("Device name", text: $model.deviceName)
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("create.device")
+                .accessibilityIdentifier("create.device")
+                .fieldBox("Device name")
         } notes: {
             Text(Self.notes(model.usesSetupCode))
         }
@@ -425,14 +432,18 @@ struct SignInForm: View {
             submit: { Task { await model.signIn() } }, backTitle: "Back", back: { model.go(to: .welcome) }
         ) {
             TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
-                .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
+                .plainTextEntry(email: true)
                 .focused($emailFocused).accessibilityIdentifier("signin.email")
+                .fieldBox("Email")
             SecureField("Secret Key", text: $model.secretKeyText, prompt: Text("UK1-…"))
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("signin.secretKey")
+                .accessibilityIdentifier("signin.secretKey")
+                .fieldBox("Secret Key")
             SecureField("Master password", text: $model.password)
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("signin.password")
+                .accessibilityIdentifier("signin.password")
+                .fieldBox("Master password")
             TextField("Device name", text: $model.deviceName)
-                .textFieldStyle(.roundedBorder).accessibilityIdentifier("signin.device")
+                .accessibilityIdentifier("signin.device")
+                .fieldBox("Device name")
         } notes: {
             Text("You need the email, Secret Key and master password from your Emergency Kit.")
             if !model.secretKeyText.isEmpty {
@@ -499,10 +510,12 @@ struct RecoveryForm: View {
                 submit: { Task { await model.beginRecovery() } }, backTitle: "Back", back: { model.go(to: .welcome) }
             ) {
                 TextField("Email", text: $model.email, prompt: Text(verbatim: "name@example.com"))
-                    .textFieldStyle(.roundedBorder).plainTextEntry(email: true)
+                    .plainTextEntry(email: true)
                     .focused($firstFocused).accessibilityIdentifier("recover.email")
+                    .fieldBox("Email")
                 SecureField("Recovery Key", text: $model.recoveryKeyText, prompt: Text("UKR1-…"))
-                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("recover.key")
+                    .accessibilityIdentifier("recover.key")
+                    .fieldBox("Recovery Key")
             } notes: {
                 Text("Enter your email and the Recovery Key from your Emergency Kit.")
             }
@@ -517,10 +530,11 @@ struct RecoveryForm: View {
                 backTitle: "Cancel recovery", back: { Task { await model.cancelRecovery() } }
             ) {
                 SecureField("New password", text: $model.newPassword, prompt: Text("At least 10 characters"))
-                    .textFieldStyle(.roundedBorder)
                     .focused($firstFocused).accessibilityIdentifier("recover.newPassword")
+                    .fieldBox("New password")
                 SecureField("Repeat password", text: $model.confirmNewPassword, prompt: Text("Same password"))
-                    .textFieldStyle(.roundedBorder).accessibilityIdentifier("recover.confirmNewPassword")
+                    .accessibilityIdentifier("recover.confirmNewPassword")
+                    .fieldBox("Repeat password")
             } notes: {
                 EmptyView()
             }

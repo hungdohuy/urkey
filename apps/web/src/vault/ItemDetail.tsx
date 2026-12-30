@@ -1,10 +1,10 @@
 /** Item detail (ux/screens.md §3.8): field rows with copy/reveal, live TOTP, delete with undo. */
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemBody, TotpCode } from "../core/protocol";
 import { DeleteIcon, EditIcon, FavoriteIcon, HideIcon, MoreIcon, OpenWebsiteIcon, ShowIcon } from "../ui/icons";
-import { Banner, Button, ConfirmDialog, CopyButton, IconButton, PasswordText, TypeTile, css, useTick } from "../ui/kit";
+import { Banner, Button, ConfirmDialog, Copyable, CopyButton, CopyLabel, IconButton, PasswordText, StrengthMeter, TypeTile, copiedText, css, useCopyMark, useTick } from "../ui/kit";
 import { MoveToVault, PERSONAL } from "./Vaults";
 import s from "./vault.module.css";
 
@@ -12,20 +12,52 @@ import s from "./vault.module.css";
 let deleteConfirmed = false;
 
 type Fields = Record<string, unknown>;
+const TOTP = "One-time code";
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-function Row({ label, children, actions }: { label: string; children: React.ReactNode; actions?: React.ReactNode }) {
+const TYPE_NAME: Record<string, string> = { login: "Login", note: "Secure Note", ssh_key: "SSH Key" };
+
+type Copying = ReturnType<typeof useCopyMark>;
+
+/** The label above, the value, the buttons at the end. The row lights up when its value is copied; `mark` names it. */
+function Row({ label, mark = label, copying, children, actions }: { label: string; mark?: string; copying: Copying; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className={s.fieldRow}>
-      <span className={s.fieldLabel}>{label}</span>
-      <span className={s.fieldValue}>{children}</span>
+    <Copyable id={mark} copy={copying} className={s.fieldRow}>
+      <div className={s.fieldText}>
+        <CopyLabel id={mark} copy={copying} className={s.fieldLabel}>
+          {label}
+        </CopyLabel>
+        <div className={s.fieldValue}>{children}</div>
+      </div>
       <span className={s.fieldActions}>{actions}</span>
-    </div>
+    </Copyable>
+  );
+}
+
+/** The host of a web address stands out, as in an address bar: it is what tells a real site from a fake one. */
+function WebAddress({ url }: { url: string }) {
+  const start = /^https?:\/\//i.exec(url)?.[0].length ?? 0;
+  if (start === 0) return url;
+  let host: string;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return url;
+  }
+  const end = start + (/^[^/?#\\]*/.exec(url.slice(start))?.[0].length ?? 0);
+  const at = url.slice(0, end).toLowerCase().lastIndexOf(host);
+  if (host === "" || at < start) return url;
+  return (
+    <>
+      {url.slice(0, at)}
+      <strong className={s.host}>{url.slice(at, at + host.length)}</strong>
+      {url.slice(at + host.length)}
+    </>
   );
 }
 
 /** A concealed value: 8 fixed dots until revealed; re-masks after 30 s, on blur or item change. A private key asks first. */
-function Concealed({ id, field, label, shortcut = false }: { id: string; field: string; label: string; shortcut?: boolean }) {
+function Concealed({ id, field, label, copying, shortcut = false }: { id: string; field: string; label: string; copying: Copying; shortcut?: boolean }) {
   const { call, toast } = useApp();
   const [value, setValue] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -71,6 +103,8 @@ function Concealed({ id, field, label, shortcut = false }: { id: string; field: 
   return (
     <Row
       label={label}
+      mark={field === "password" ? label : field}
+      copying={copying}
       actions={
         <>
           <IconButton label={value === null ? `Reveal ${label.toLowerCase()}` : `Hide ${label.toLowerCase()}`} onClick={() => void toggle()}>
@@ -89,7 +123,14 @@ function Concealed({ id, field, label, shortcut = false }: { id: string; field: 
           {value}
         </pre>
       ) : (
-        <PasswordText value={value} />
+        <>
+          <PasswordText value={value} />
+          {field === "password" && (
+            <div className={s.fieldStrength}>
+              <StrengthMeter password={value} />
+            </div>
+          )}
+        </>
       )}
       <ConfirmDialog
         open={asking}
@@ -104,7 +145,8 @@ function Concealed({ id, field, label, shortcut = false }: { id: string; field: 
   );
 }
 
-function Totp({ id }: { id: string }) {
+/** The code as large tiles on the page itself, one for each digit; only the digits that change roll. */
+function Totp({ id, copying }: { id: string; copying: Copying }) {
   const { call } = useApp();
   const now = useTick();
   const [code, setCode] = useState<TotpCode | null>(null);
@@ -120,23 +162,44 @@ function Totp({ id }: { id: string }) {
   if (code === null) return null;
   const frac = code.seconds_remaining / code.period;
   const warn = code.seconds_remaining <= 5;
+  const digits = Array.from(code.code);
   return (
-    <Row label="One-time code" actions={<CopyButton label="One-time code" getValue={async () => (await call("totp", { id })).code} />}>
-      <span style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
-        <span className={`${s.totp} ${warn ? s.totpWarn : ""}`} data-testid="totp-code">
-          {code.code.slice(0, code.code.length / 2)} {code.code.slice(code.code.length / 2)}
+    <Copyable id={TOTP} copy={copying} className={s.totpBlock}>
+      <CopyLabel id={TOTP} copy={copying} className={s.fieldLabel}>
+        One-time code
+      </CopyLabel>
+      <div className={s.totpLine}>
+        <span className={`${s.totp ?? ""} ${warn ? (s.totpWarn ?? "") : ""}`} data-testid="totp-code">
+          {digits.map((d, i) => (
+            <Fragment key={i}>
+              {i === digits.length / 2 && <span className={s.totpGap}> </span>}
+              <span className={s.totpDigit}>
+                <span key={d} className="roll">
+                  {d}
+                </span>
+              </span>
+            </Fragment>
+          ))}
         </span>
-        <svg className={s.ring} viewBox="0 0 20 20" aria-label={`${String(code.seconds_remaining)} seconds left`}>
-          <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="3" />
-          <circle cx="10" cy="10" r="8" fill="none" stroke={warn ? "var(--warn)" : "var(--accent)"} strokeWidth="3" strokeDasharray={`${String(50.3 * frac)} 50.3`} transform="rotate(-90 10 10)" />
-        </svg>
-      </span>
-    </Row>
+        <span className={s.totpEnd}>
+          <svg className={s.ring} viewBox="0 0 34 34" role="img" aria-label={`${String(code.seconds_remaining)} seconds left`}>
+            <circle cx="17" cy="17" r="14" fill="none" stroke="var(--fill)" strokeWidth="3" />
+            <circle className={s.ringPart} cx="17" cy="17" r="14" fill="none" stroke={warn ? "var(--warn)" : "var(--accent)"} strokeWidth="3" strokeLinecap="round" strokeDasharray={`${String(88 * frac)} 88`} transform="rotate(-90 17 17)" />
+            <text className={s.ringText} x="17" y="20.5" textAnchor="middle" aria-hidden="true">
+              {code.seconds_remaining}
+            </text>
+          </svg>
+          <CopyButton label={TOTP} getValue={async () => (await call("totp", { id })).code} />
+        </span>
+      </div>
+    </Copyable>
   );
 }
 
 export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () => void; onDeleted: () => void; onBack: () => void }) {
   const { call, toast, items, vaults } = useApp();
+  const copying = useCopyMark();
+  const light = copying.show;
   const [item, setItem] = useState<ItemBody | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -161,12 +224,12 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
       try {
         const value = viaTotp ? (await call("totp", { id })).code : await call("reveal", { id, field });
         await navigator.clipboard.writeText(value);
-        toast(`${label} copied`, "ok");
+        light(label, copiedText(label));
       } catch (e) {
         toast(errorText(e), "error");
       }
     },
-    [call, id, toast],
+    [call, id, light, toast],
   );
 
   const toggleFavorite = useCallback(async () => {
@@ -199,7 +262,7 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
       const login = item.type === "login";
       if (e.key === "c" && login) void copy("password", "Password");
       else if (e.key === "u" && login) void copy("username", "Username");
-      else if (e.key === "t" && login && item.fields["totp"] != null) void copy("", "One-time code", true);
+      else if (e.key === "t" && login && item.fields["totp"] != null) void copy("", TOTP, true);
       else if (e.key === "f") void toggleFavorite();
     };
     window.addEventListener("keydown", onKey);
@@ -218,10 +281,16 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
     <article className={s.detail} aria-labelledby="item-title">
       <header className={s.detailHeader}>
         <TypeTile type={item.type} title={item.title} />
-        <h1 id="item-title" className={s.detailTitle}>
-          {item.title}
-        </h1>
-        <IconButton label={item.favorite === true ? "Remove from favorites" : "Add to favorites"} onClick={() => void toggleFavorite()}>
+        <div className={s.detailName}>
+          <h1 id="item-title" className={s.detailTitle}>
+            {item.title}
+          </h1>
+          <span className={s.detailKind}>
+            {TYPE_NAME[item.type] ?? "Item"}
+            {vaults.length > 0 ? ` · ${vaults.find((v) => v.id === summary?.vault_id)?.name ?? PERSONAL}` : ""}
+          </span>
+        </div>
+        <IconButton floating label={item.favorite === true ? "Remove from favorites" : "Add to favorites"} onClick={() => void toggleFavorite()}>
           <FavoriteIcon size={18} fill={item.favorite === true ? "currentColor" : "none"} />
         </IconButton>
         {item.editable === true && (
@@ -231,7 +300,7 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
         )}
         <Menu.Root>
           <Menu.Trigger asChild>
-            <IconButton label="More actions">
+            <IconButton floating label="More actions">
               <MoreIcon size={18} />
             </IconButton>
           </Menu.Trigger>
@@ -249,77 +318,101 @@ export function ItemDetail({ id, onEdit, onDeleted }: { id: string; onEdit: () =
       {item.editable !== true && <Banner tone="info">This item was made by a newer version of UrKey. Update to edit it.</Banner>}
       {summary?.pending === true && <span className={s.meta}>Not synced yet</span>}
 
-      <div className={s.fields}>
-        {item.type === "login" && (
-          <>
-            <Row label="Username" actions={<CopyButton label="Username" getValue={() => call("reveal", { id, field: "username" })} />}>
+      {item.type === "login" && (
+        <>
+          <div className={s.fields}>
+            <Row label="Username" copying={copying} actions={<CopyButton label="Username" getValue={() => call("reveal", { id, field: "username" })} />}>
               {str(f["username"]) || <span className={s.meta}>—</span>}
             </Row>
-            {f["has_password"] === true && <Concealed key={`${id}:password`} id={id} field="password" label="Password" shortcut />}
-            {f["totp"] != null && <Totp id={id} />}
-            {urls.map((u, i) => (
-              <Row
-                key={i}
-                label={u.label ?? "Website"}
-                actions={
-                  /^https?:\/\//i.test(u.url) ? (
-                    <IconButton label="Open website" onClick={() => window.open(u.url, "_blank", "noopener,noreferrer")}>
-                      <OpenWebsiteIcon size={16} />
-                    </IconButton>
-                  ) : undefined
-                }
-              >
-                {u.url}
+            {f["has_password"] === true && <Concealed key={`${id}:password`} id={id} field="password" label="Password" copying={copying} shortcut />}
+          </div>
+          {f["totp"] != null && <Totp id={id} copying={copying} />}
+          {urls.length > 0 && (
+            <div className={s.fields}>
+              {urls.map((u, i) => (
+                <Row
+                  key={i}
+                  label={u.label === undefined || u.label === "website" ? "Website" : u.label}
+                  mark={`url:${String(i)}`}
+                  copying={copying}
+                  actions={
+                    /^https?:\/\//i.test(u.url) ? (
+                      <IconButton label="Open website" onClick={() => window.open(u.url, "_blank", "noopener,noreferrer")}>
+                        <OpenWebsiteIcon size={16} />
+                      </IconButton>
+                    ) : undefined
+                  }
+                >
+                  <WebAddress url={u.url} />
+                </Row>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {item.type === "ssh_key" && (
+        <div className={s.fields}>
+          <Row label="Key type" copying={copying}>
+            {str(f["key_type"])}
+          </Row>
+          <Row label="Fingerprint" copying={copying}>
+            <span className={css.mono}>{str(f["fingerprint"])}</span>
+          </Row>
+          <Row label="Public key" copying={copying} actions={<CopyButton label="Public key" getValue={() => Promise.resolve(str(f["public_key"]))} />}>
+            <span className={css.mono} style={{ fontSize: "var(--text-xs)" }}>
+              {str(f["public_key"])}
+            </span>
+          </Row>
+          <Row label="SSH agent" copying={copying}>
+            {(f["agent"] as { enabled?: boolean } | undefined)?.enabled === false ? "Not offered" : "Offered when unlocked (urk agent)"}
+          </Row>
+          <Concealed key={`${id}:pk`} id={id} field="private_key" label="Private key" copying={copying} />
+        </div>
+      )}
+      {custom.length > 0 && (
+        <div className={s.fields}>
+          {custom.map((c) =>
+            c.kind === "concealed" ? (
+              <Concealed key={`${id}:${c.id}`} id={id} field={`custom:${c.id}`} label={c.label} copying={copying} />
+            ) : (
+              <Row key={c.id} label={c.label} mark={`custom:${c.id}`} copying={copying} actions={<CopyButton label={c.label} getValue={() => Promise.resolve(c.value ?? "")} />}>
+                {c.value}
               </Row>
-            ))}
-          </>
-        )}
-        {item.type === "ssh_key" && (
-          <>
-            <Row label="Type">{str(f["key_type"])}</Row>
-            <Row label="Fingerprint">
-              <span className={css.mono}>{str(f["fingerprint"])}</span>
-            </Row>
-            <Row label="Public key" actions={<CopyButton label="Public key" getValue={() => Promise.resolve(str(f["public_key"]))} />}>
-              <span className={css.mono} style={{ fontSize: "var(--text-xs)" }}>
-                {str(f["public_key"])}
-              </span>
-            </Row>
-            <Row label="SSH agent">{(f["agent"] as { enabled?: boolean } | undefined)?.enabled === false ? "Not offered" : "Offered when unlocked (urk agent)"}</Row>
-            <Concealed key={`${id}:pk`} id={id} field="private_key" label="Private key" />
-          </>
-        )}
-        {custom.map((c) =>
-          c.kind === "concealed" ? (
-            <Concealed key={`${id}:${c.id}`} id={id} field={`custom:${c.id}`} label={c.label} />
-          ) : (
-            <Row key={c.id} label={c.label} actions={<CopyButton label={c.label} getValue={() => Promise.resolve(c.value ?? "")} />}>
-              {c.value}
-            </Row>
-          ),
-        )}
-      </div>
+            ),
+          )}
+        </div>
+      )}
       {str(item.notes) !== "" && (
-        <section className={s.section} aria-label="Notes">
-          <h2 className={s.sectionTitle}>Notes</h2>
+        <section className={s.notesCard} aria-label="Notes">
+          <h2 className={s.fieldLabel}>Notes</h2>
           <div className={s.notes}>{str(item.notes)}</div>
         </section>
       )}
+      {(item.tags ?? []).length > 0 && (
+        <div className={s.tags}>
+          <span className={s.fieldLabel} id="item-tags">
+            Tags
+          </span>
+          <ul aria-labelledby="item-tags">
+            {(item.tags ?? []).map((t) => (
+              <li key={t} className={s.tag}>
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {history.length > 0 && (
-        <details>
+        <details className={s.history}>
           <summary>Password history ({history.length})</summary>
           <div className={s.fields}>
             {history.map((h, i) => (
-              <Concealed key={`${id}:h${String(i)}`} id={id} field={`history:${String(i)}`} label={new Date(h.replaced_at).toLocaleDateString()} />
+              <Concealed key={`${id}:h${String(i)}`} id={id} field={`history:${String(i)}`} label={new Date(h.replaced_at).toLocaleDateString()} copying={copying} />
             ))}
           </div>
         </details>
       )}
-      <span className={s.meta}>
-        Edited {str(item["updated_at"]) === "" ? "—" : new Date(str(item["updated_at"])).toLocaleString()}
-        {vaults.length > 0 ? ` · Vault: ${vaults.find((v) => v.id === summary?.vault_id)?.name ?? PERSONAL}` : ""}
-        {(item.tags ?? []).length > 0 ? ` · Tags: ${(item.tags ?? []).join(", ")}` : ""}
-      </span>
+      <span className={s.meta}>Last edited {str(item["updated_at"]) === "" ? "—" : new Date(str(item["updated_at"])).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}</span>
       <ConfirmDialog
         open={confirmDelete}
         title="Delete this item?"

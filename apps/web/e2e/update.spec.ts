@@ -82,6 +82,11 @@ const addVault = (page: Page) =>
       new Promise<void>((resolve, reject) => {
         const open = indexedDB.open("urkey", 1);
         open.onerror = () => reject(new Error("no database"));
+        // The homepage does not make it: only opening the vault does (core/idb.ts).
+        open.onupgradeneeded = () => {
+          open.result.createObjectStore("kv");
+          open.result.createObjectStore("keys");
+        };
         open.onsuccess = () => {
           const tx = open.result.transaction("kv", "readwrite");
           tx.objectStore("kv").put({ email: "alice@example.test", accountId: "A".repeat(22), deviceId: "A".repeat(22), deviceName: "Test" }, "config");
@@ -141,6 +146,7 @@ test("a browser with a vault asks first, even if a landing page is still open", 
   expect(await running(page)).not.toBe(NEXT);
 
   await page.reload();
+  await page.getByRole("button", { name: "Sign in on this device" }).click();
   await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Update now" })).toBeVisible();
   await page.waitForTimeout(1000);

@@ -48,7 +48,7 @@ test("known secrets never leak to console, URLs, titles, requests, attributes or
   const snapTitle = async (p: Page) => titles.push(await p.title());
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Create a new vault" }).click();
+  await page.getByRole("button", { name: "First time? Use a setup code" }).click();
   await page.getByLabel("Email").fill(`canary-${String(Date.now())}@example.test`);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(MASTER);

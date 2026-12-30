@@ -23,17 +23,17 @@ struct UnlockedTabs: View {
     var body: some View {
         TabView(selection: selection) {
             Tab("Vault", image: AppIcon.login.asset, value: AppTab.vault) {
-                VaultTab(vault: vault, isActive: tab == .vault).toastHost()
+                VaultTab(vault: vault, isActive: tab == .vault)
             }
             .badge(vault.conflicts.count)
             Tab("Generator", image: AppIcon.generate.asset, value: AppTab.generator) {
-                GeneratorTab(vault: vault).toastHost()
+                GeneratorTab(vault: vault)
             }
             Tab("Settings", image: AppIcon.settings.asset, value: AppTab.settings) {
-                SettingsList().toastHost()
+                SettingsList()
             }
             Tab(value: AppTab.search, role: .search) {
-                SearchTab(vault: vault).toastHost()
+                SearchTab(vault: vault)
             }
         }
         .tabViewStyle(.sidebarAdaptable)

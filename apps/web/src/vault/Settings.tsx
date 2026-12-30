@@ -1,11 +1,12 @@
 /** Settings (ux/screens.md §3.13; recovery.md §4; devices.md §4, §6). */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import type { DeviceRecord, SecurityEvent } from "../core/protocol";
 import { KitStep, REMOVE_ACCOUNT_TEXT } from "../screens/Onboarding";
 import { installedRelease } from "../sw/register";
-import { ActivityIcon, AppearanceIcon, BackupIcon, DevicesIcon, InfoIcon, SecurityIcon } from "../ui/icons";
-import { Actions, Banner, Button, ConfirmDialog, Modal, PasswordField, StrengthMeter, TextField, css } from "../ui/kit";
+import { ActivityIcon, AppearanceIcon, BackupIcon, DevicesIcon, InfoIcon, OpensIcon, SecurityIcon } from "../ui/icons";
+import { Actions, Banner, Button, ConfirmDialog, EmptyState, Modal, PasswordField, StrengthMeter, Tabs, TextField, css } from "../ui/kit";
+import noEventsArt from "../landing/img/no-events.webp";
 import s from "./vault.module.css";
 
 const EVENT_TEXT: Record<string, string> = {
@@ -17,6 +18,24 @@ const EVENT_TEXT: Record<string, string> = {
   recovery_key_rotated: "Recovery Key replaced",
   vmk_rotated: "Vault key changed",
 };
+
+/** A row that opens a dialog. Its name is the action alone; the line under it is the description. */
+function OpenRow({ title, hint, onClick }: { title: string; hint: string; onClick: () => void }) {
+  const id = useId();
+  return (
+    <button type="button" className={s.settingRow} aria-labelledby={`${id}t`} aria-describedby={`${id}h`} onClick={onClick}>
+      <span className={s.settingText}>
+        <span id={`${id}t`} className={s.settingTitle}>
+          {title}
+        </span>
+        <span id={`${id}h`} className={s.meta}>
+          {hint}
+        </span>
+      </span>
+      <OpensIcon size={16} aria-hidden="true" />
+    </button>
+  );
+}
 
 type Dialog = null | "password" | "secretKey" | "recoveryKey" | "vaultKey" | "showSecretKey";
 
@@ -91,23 +110,27 @@ function SecurityTab() {
     showSecretKey: "Show Secret Key",
   };
   return (
-    <div className={s.section}>
-      <label className={css.field}>
-        <span className={css.label}>Lock automatically after</span>
-        <select className={css.input} value={settings.autoLockMinutes} onChange={(e) => void saveSettings({ ...settings, autoLockMinutes: Number(e.target.value) })}>
-          {[1, 5, 10, 30, 60].map((m) => (
-            <option key={m} value={m}>
-              {m === 60 ? "1 hour" : `${String(m)} minute${m === 1 ? "" : "s"}`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-        <Button onClick={() => setDialog("showSecretKey")}>Show Secret Key…</Button>
-        <Button onClick={() => setDialog("password")}>Change master password…</Button>
-        <Button onClick={() => setDialog("secretKey")}>Change Secret Key…</Button>
-        <Button onClick={() => setDialog("recoveryKey")}>Replace Recovery Key…</Button>
-        <Button onClick={() => setDialog("vaultKey")}>Change vault key…</Button>
+    <>
+      <h2 className={s.groupTitle}>Unlock</h2>
+      <div className={s.rows}>
+        <label className={s.settingRow}>
+          <span className={`${s.settingText ?? ""} ${s.settingTitle ?? ""}`}>Lock automatically after</span>
+          <select className={s.select} value={settings.autoLockMinutes} onChange={(e) => void saveSettings({ ...settings, autoLockMinutes: Number(e.target.value) })}>
+            {[1, 5, 10, 30, 60].map((m) => (
+              <option key={m} value={m}>
+                {m === 60 ? "1 hour" : `${String(m)} minute${m === 1 ? "" : "s"}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <h2 className={s.groupTitle}>Keys</h2>
+      <div className={s.rows}>
+        <OpenRow title="Show Secret Key…" hint="You need it to sign in on a new device." onClick={() => setDialog("showSecretKey")} />
+        <OpenRow title="Change master password…" hint="The new one opens your vault on every device." onClick={() => setDialog("password")} />
+        <OpenRow title="Change Secret Key…" hint="Makes a new Emergency Kit." onClick={() => setDialog("secretKey")} />
+        <OpenRow title="Replace Recovery Key…" hint="The old one stops working at once." onClick={() => setDialog("recoveryKey")} />
+        <OpenRow title="Change vault key…" hint="Encrypts every item again. Use it after losing a device." onClick={() => setDialog("vaultKey")} />
       </div>
       <Modal open={dialog !== null} onOpenChange={(o) => !o && close()} title={dialog === null ? "" : TITLE[dialog]} description={dialog === null ? "" : DESC[dialog]}>
         {kit !== null ? (
@@ -141,7 +164,7 @@ function SecurityTab() {
           </form>
         )}
       </Modal>
-    </div>
+    </>
   );
 }
 
@@ -164,53 +187,45 @@ function DevicesTab() {
   const [now] = useState(() => Date.now());
   const inactive = (d: DeviceRecord) => now - d.last_seen_at > 180 * 86_400_000;
   return (
-    <div className={s.section}>
-      <table className={s.table}>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Platform</th>
-            <th>Added</th>
-            <th>Last active</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {devices.map((d) => (
-            <tr key={d.device_id}>
-              <td>
+    <>
+      <ul className={s.rows} style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {devices.map((d) => (
+          <li key={d.device_id} className={s.settingRow}>
+            <span className={s.settingText}>
+              <span className={s.settingTitle}>
                 {d.name}
-                {d.device_id === me && <strong> (this device)</strong>}
-                {d.revoked_at !== null && " — removed"}
-                {d.revoked_at === null && inactive(d) && " — inactive"}
-              </td>
-              <td>{d.platform}</td>
-              <td>
-                {new Date(d.created_at).toLocaleDateString()} ({d.enrolled_via === "login" ? "signed in" : d.enrolled_via === "recovery" ? "recovered" : "created"})
-              </td>
-              <td>{new Date(d.last_seen_at).toLocaleString()}</td>
-              <td style={{ whiteSpace: "nowrap" }}>
-                {d.revoked_at === null && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setRename(d);
-                      setName(d.name);
-                    }}
-                  >
-                    Rename…
-                  </Button>
-                )}
-                {d.revoked_at === null && d.device_id !== me && (
+                {d.device_id === me && <span className={`${s.pill ?? ""} ${s.pillOk ?? ""}`}>This device</span>}
+                {d.revoked_at !== null && <span className={s.pill}>Removed</span>}
+                {d.revoked_at === null && inactive(d) && <span className={s.pill}>Inactive</span>}
+              </span>
+              <span className={s.meta}>
+                {d.platform} · Last active {new Date(d.last_seen_at).toLocaleString()}
+              </span>
+              <span className={s.meta}>
+                {d.enrolled_via === "login" ? "Signed in" : d.enrolled_via === "recovery" ? "Recovered" : "Created"} {new Date(d.created_at).toLocaleDateString()}
+              </span>
+            </span>
+            {d.revoked_at === null && (
+              <span className={s.settingActions}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setRename(d);
+                    setName(d.name);
+                  }}
+                >
+                  Rename…
+                </Button>
+                {d.device_id !== me && (
                   <Button variant="ghost" className={css.dangerText} onClick={() => setTarget(d)}>
                     Remove
                   </Button>
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
       <ConfirmDialog
         open={target !== null}
         title={`Remove "${target?.name ?? ""}"?`}
@@ -247,7 +262,7 @@ function DevicesTab() {
           </Button>
         </Actions>
       </Modal>
-    </div>
+    </>
   );
 }
 
@@ -258,7 +273,7 @@ function ActivityTab() {
   const load = useCallback(() => void call("events", undefined).then((e) => setEvents([...e].reverse())), [call]);
   useEffect(load, [load, sync?.unread_events]);
   return (
-    <div className={s.section}>
+    <>
       {sync?.rollback === true && (
         <Banner tone="danger">
           <span>The server returned older data than this device has seen, so syncing is paused. This happens when the server was restored from an older backup.</span>
@@ -277,13 +292,17 @@ function ActivityTab() {
         }}
       />
       {events.length === 0 ? (
-        <p>No security events yet.</p>
+        <div className={s.section}>
+          <EmptyState title="No security events yet" art={noEventsArt} />
+        </div>
       ) : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "var(--space-2)" }}>
+        <ul className={s.rows} style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {events.map((e) => (
-            <li key={e.seq} style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}>
-              <span style={{ fontWeight: e.acknowledged ? 400 : 600 }}>{EVENT_TEXT[e.event.kind] ?? e.event.kind}</span>
-              <span className={s.meta}>{new Date(e.event.created_at).toLocaleString()}</span>
+            <li key={e.seq} className={s.settingRow}>
+              <span className={s.settingText}>
+                <span style={{ fontWeight: e.acknowledged ? 400 : 600 }}>{EVENT_TEXT[e.event.kind] ?? e.event.kind}</span>
+                <span className={s.meta}>{new Date(e.event.created_at).toLocaleString()}</span>
+              </span>
               {!e.acknowledged && (
                 <Button variant="ghost" onClick={() => void call("ackEvent", { seq: e.seq }).then(load)}>
                   Dismiss
@@ -293,18 +312,20 @@ function ActivityTab() {
           ))}
         </ul>
       )}
-      <p className={s.meta}>Don&apos;t recognise a new device? Remove it under Devices, then change your master password and vault key.</p>
-    </div>
+      <p className={s.meta} style={{ margin: 0 }}>
+        Don&apos;t recognise a new device? Remove it under Devices, then change your master password and vault key.
+      </p>
+    </>
   );
 }
 
 function AppearanceTab() {
   const { settings, saveSettings } = useApp();
   return (
-    <div className={s.section}>
-      <label className={css.field}>
-        <span className={css.label}>Theme</span>
-        <select className={css.input} value={settings.theme} onChange={(e) => void saveSettings({ ...settings, theme: e.target.value as "system" | "light" | "dark" })}>
+    <div className={s.rows}>
+      <label className={s.settingRow}>
+        <span className={`${s.settingText ?? ""} ${s.settingTitle ?? ""}`}>Theme</span>
+        <select className={s.select} value={settings.theme} onChange={(e) => void saveSettings({ ...settings, theme: e.target.value as "system" | "light" | "dark" })}>
           <option value="system">System</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
@@ -357,15 +378,18 @@ function BackupTab() {
     })();
   };
   return (
-    <div className={s.section}>
+    <>
+      <h2 className={s.groupTitle}>Export</h2>
+      <div className={s.section}>
       <p style={{ margin: 0 }}>
         An export is an encrypted copy of your items. It opens only with the master password and Secret Key you have when you make it, so keep it with your Emergency Kit.
       </p>
       <div>
         <Button onClick={() => void download()}>Export an encrypted copy</Button>
       </div>
-      <div style={{ display: "grid", gap: "var(--space-2)" }}>
-        <h2 style={{ margin: 0, fontSize: "var(--text-ml)" }}>After a server restore</h2>
+      </div>
+      <h2 className={s.groupTitle}>After a server restore</h2>
+      <div className={s.section}>
         <p className={s.meta} style={{ margin: 0 }}>
           If the server was restored from an older backup, this device can miss changes. Resyncing pulls everything from the server again and sends back anything newer that only this device has.
         </p>
@@ -381,8 +405,8 @@ function BackupTab() {
           </Button>
         </div>
       </div>
-      <form onSubmit={restore} style={{ display: "grid", gap: "var(--space-3)" }} aria-label="Restore from an export">
-        <h2 style={{ margin: 0, fontSize: "var(--text-ml)" }}>Restore from an export</h2>
+      <h2 className={s.groupTitle}>Restore from an export</h2>
+      <form className={s.section} onSubmit={restore} aria-label="Restore from an export">
         <p className={s.meta} style={{ margin: 0 }}>
           Items from the export are added to this vault as new items. Nothing is replaced.
         </p>
@@ -399,7 +423,7 @@ function BackupTab() {
           </Button>
         </Actions>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -442,25 +466,19 @@ function AboutTab() {
 }
 
 const TABS = [
-  { id: "security", label: "Security", Icon: SecurityIcon },
-  { id: "devices", label: "Devices", Icon: DevicesIcon },
-  { id: "activity", label: "Activity", Icon: ActivityIcon },
-  { id: "backup", label: "Backup", Icon: BackupIcon },
-  { id: "appearance", label: "Appearance", Icon: AppearanceIcon },
-  { id: "about", label: "About", Icon: InfoIcon },
-] as const;
+  { id: "security", label: "Security", icon: <SecurityIcon size={16} aria-hidden="true" /> },
+  { id: "devices", label: "Devices", icon: <DevicesIcon size={16} aria-hidden="true" /> },
+  { id: "activity", label: "Activity", icon: <ActivityIcon size={16} aria-hidden="true" /> },
+  { id: "backup", label: "Backup", icon: <BackupIcon size={16} aria-hidden="true" /> },
+  { id: "appearance", label: "Appearance", icon: <AppearanceIcon size={16} aria-hidden="true" /> },
+  { id: "about", label: "About", icon: <InfoIcon size={16} aria-hidden="true" /> },
+];
 
 export function SettingsPage({ tab, onTab }: { tab: string; onTab: (t: string) => void }) {
   return (
     <div className={s.editor}>
       <h1 className={s.detailTitle}>Settings</h1>
-      <div className={s.tabs} role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`${s.tab} ${tab === t.id ? s.tabActive : ""}`} onClick={() => onTab(t.id)}>
-            <t.Icon size={16} aria-hidden="true" /> {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Settings" items={TABS} value={tab} onChange={onTab} />
       {tab === "security" && <SecurityTab />}
       {tab === "devices" && <DevicesTab />}
       {tab === "activity" && <ActivityTab />}

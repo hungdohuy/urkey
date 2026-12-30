@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// `UIPasteboard` for a copied secret (ios-app.md §3, R-IOS-6): local only (no Universal Clipboard,
 /// so it never leaves the device) and with an expiry date, so it is cleared even while the app is
-/// suspended and `ClipboardService`'s timer cannot run. iOS has no concealed type; the toast says
+/// suspended and `ClipboardService`'s timer cannot run. iOS has no concealed type; the copied field says
 /// so. `changeCount` does not read the contents, so there is no paste prompt.
 @MainActor
 public struct UIPasteboardAdapter: SystemPasteboard {

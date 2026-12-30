@@ -8,6 +8,7 @@ Related: [`design-principles.md`](design-principles.md), [`../requirements/v1.md
 
 ```mermaid
 flowchart TD
+  home[Homepage, web] --> start
   start[Welcome] --> create[Create account wizard]
   start --> signin[Sign in on this device]
   start --> recover[Recover with Recovery Key]
@@ -28,7 +29,8 @@ flowchart TD
   vault --> gen[Password generator]
 ```
 
-Routing: hash-free client routes with opaque local ids (`/items/:localId`) — never titles.
+Web addresses (owner request 2026-12-29): `/` is the homepage, `/#vault` is the vault (its lock screen, or the sign-in form). A bookmark or reload of
+`/#vault` skips the homepage. Item ids and titles are never in the address.
 When locked, every route renders the lock screen; the intended route is restored after unlock.
 
 ## 2. Layout
@@ -56,15 +58,17 @@ When locked, every route renders the lock screen; the intended route is restored
 │ ⚙ Settings   │                        │                                      │
 └──────────────┴────────────────────────┴──────────────────────────────────────┘
 ```
-Sidebar 240 px, list 320–400 px (resizable), detail fills the rest (max content width 720 px).
+Sidebar 240 px, list 320–400 px (resizable), detail fills the rest (max content width 720 px). On the web, Settings, the generator and Needs
+attention are one page beside the sidebar, without the list.
 
 ### 2.2 Tablet (768–1199 px)
 Sidebar collapses to a 64 px icon rail (labels in tooltips; a button expands it as an overlay);
 list + detail remain side by side.
 
 ### 2.3 Phone (< 768 px)
-One pane at a time with a back button: categories → list → detail. Search is pinned at the top
-of the list; **+ New** is a floating button. Copy buttons stay at least 44 × 44 px.
+One pane at a time with a back button: list → detail. Search and **+ New** are pinned at the top
+of the list. A bar at the bottom (web, like the tab bar of the iPhone app) has Vault, Generator, Attention (only when > 0), Settings and,
+as a separate round button, Lock; it is hidden while an item is edited. Copy buttons stay at least 44 × 44 px.
 
 ## 3. Screens
 
@@ -76,11 +80,14 @@ Each screen lists its states; every state must exist in the UI and in tests (R-U
 "Create a new vault" (primary), "Sign in on this device", "Use a Recovery Key". One sentence on
 what urkey is and that nothing readable leaves the device. macOS also has "No server? Keep it on this Mac only" (§3.15).
 
-**Web: the landing page** (owner request 2026-12-25, `apps/web/src/landing/`). A browser without an account shows the
-product page with these actions in a panel in its first view; "Sign in" is also in the header and at the end. On a server with
-setup codes the first action is replaced by "First time? Use a setup code" (ADR 0027 §4). The forms
-(§3.2–3.5) open as their own screens and Back returns to the page. A browser that already holds a vault goes straight to the lock
-screen (§3.4), never to the page.
+**Web: the landing page** (owner request 2026-12-25, `apps/web/src/landing/`). The homepage is the
+product page with "Sign in on this device", "First time? Use a setup code" and "Use a Recovery Key" in a panel in its first view; "Sign in" is also in the header and at the end. The forms
+(§3.2–3.5) open as their own screens and Back returns to the page.
+- **Information only** (owner request 2026-12-29). The page is the same for everyone, also in a browser that holds a vault, and shows at once. It does not start the core worker,
+  test the browser, or ask the server anything; `e2e/landing.spec.ts` checks that. All of that happens after a button is pressed: UrKey then opens the lock
+  screen (§3.4) if this browser holds a vault, else the form, and only there says if it can't start and why. The setup form asks the server whether it needs a code (ADR 0027 §4).
+  The one look at storage left is when a new release is waiting: the page must not take it by itself if there is a vault here (R-SEC-12).
+- Going back to the homepage ends the worker and every key in it. The browser's Back does that from the forms and the lock screen, but never from an open vault or an Emergency Kit.
 - Sections: zero knowledge (what the server never gets and what it can see), harvest now / decrypt later, the vault, one-time codes, where it runs, four places for the vault (hosted by UrKey, own Cloudflare, Docker, this device), the SSH agent, facts, recovery,
   a list of every feature by area, the source and release (GitHub links, version, running release hash), three steps to start. A shipped feature is added to that list in the same change. The section rhythm was planned with the owner's reference (a hosting company's home page); its art, text,
   fonts, logos and code are not used (R-UX-4).
@@ -141,7 +148,7 @@ add this device").
 
 ### 3.4 Lock screen (R-ACC-3, R-ACC-4)
 Email shown, master password field, **Unlock**, link "Forgot your password? Use your Recovery Key"
-(asks first: it removes the account from this device).
+(asks first: it removes the account from this device), link "Back to the homepage" (web).
 Shows sync state (e.g. "Offline — your saved vault is available"). Unlock progress text.
 States: wrong password (generic), "Your password was changed on another device — use the new
 one", "Enter your new Secret Key" (after rotation elsewhere), revoked device (sync.md §8.3).
@@ -160,12 +167,15 @@ attention (only when > 0, with count), Tools: Generator (Mac, §3.11). Footer: s
 (no mark). Settings is not a sidebar button: it is in the app menu (⌘,) on the Mac and the Settings tab on
 iOS. **Lock** is a toolbar button and ⌘L. Native apps: the window or navigation title is the fixed
 category name ("Tagged" for any tag) and the subtitle the sync state, never decrypted text
-([`native-ui-refresh.md`](native-ui-refresh.md) §3.8). On iPhone and iPad the categories live in the
-title menu of the Vault tab, not a sidebar.
+([`native-ui-refresh.md`](native-ui-refresh.md) §3.8). While no item is open, the right side of the Mac window is an **overview**: the
+number of items in the chosen vault, one card per type (a click shows that category), Needs attention, the four last edited items, New
+login and Generator. It uses only what the list shows. On iPhone and iPad the categories live in the
+title menu of the Vault tab, not a sidebar; above the items the three types stand as cards with their number (a tap shows that type, a
+second tap all items). The web app has the Mac's overview.
 
 ### 3.7 Vault — item list (R-ITEM-3)
 - Search filters as you type across title, username, URLs, tags (in-memory, local).
-- Sort: Title (A–Z, with letter group headers) or Recently edited.
+- Sort: Title (A–Z, with letter group headers) or Recently edited. On the Mac it is in the list's own header, beside the number of items.
 - Row: type tile, title, subtitle (design-principles §3.3), "not synced yet" and "needs attention" icons.
 - Empty states: new vault ("New login" + "Import an SSH key"), empty category
   ("No secure notes yet — + New note"), no search results ("No items match 'xyz'"). The native apps show an illustration above the new-vault and
@@ -174,9 +184,9 @@ title menu of the Vault tab, not a sidebar.
 ### 3.8 Vault — item detail (R-ITEM-4, R-ITEM-5)
 - **Mac layout (native, 2026-11-29, native-ui-refresh.md "Item view and editor on the Mac"):** 60 pt tile and a large title with the type
   under it, Edit and More at the trailing end; one rounded field card (accent label above each value) for username, password (icon
-  buttons for Reveal/Hide and Copy, an estimated strength word and ring once revealed) and the one-time code; websites below with the host
-  emphasised; notes in a soft card; tags as chips; footer "Last edited <date>" expanding to "Added <date>". iPhone and iPad keep the
-  grouped form.
+  buttons for Reveal/Hide and Copy, an estimated strength word and ring once revealed), the one-time code and the websites with the host
+  emphasised; notes in a card of their own; tags as chips; footer "Last edited <date>" expanding to "Added <date>". iPhone and iPad have the
+  same rows in one group of the system's grouped form.
 - Header: tile, title, favourite star, overflow menu (Duplicate, Delete). The tile shows the item's
   icon (ADR 0026) when it has one, else (logins) a letter tile, else the type glyph; list rows, search results and the menu bar
   popover do the same.
@@ -244,7 +254,8 @@ Popover (from a password field) or standalone page. Tabs: **Random** (length sli
 toggles: digits, symbols, avoid look-alike characters) and **Passphrase** (words 4–10, separator,
 capitalize). Live preview in mono, **Make another**, **Copy**, **Use this password** (when opened from a field).
 Shows an estimated strength in bits.
-The Mac has one small panel for all its places (value, strength, Copy, one line for the length, one for the switches), without a picture; the iPhone a form.
+The Mac has one small panel in the menu bar and the popover (value, strength, Copy, one line for the length, one for the switches), and a
+page with the same parts, larger; the iPhone a form.
 On its own: the Generator tab (iPhone), the sidebar's Generator page (Mac; an open item, a draft and the search are still there afterwards) and the
 menu bar panel ([`menu-bar-quick-access.md`](menu-bar-quick-access.md)). The value is dropped on leaving it and on a lock.
 

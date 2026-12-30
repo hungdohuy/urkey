@@ -26,7 +26,7 @@ test("production build: CSP clean, release pinned, works offline", async ({ brow
   expect(csp).toContain("require-trusted-types-for 'script'");
 
   // Create an account and an item under the production CSP.
-  await page.getByRole("button", { name: "Create a new vault" }).click();
+  await page.getByRole("button", { name: "First time? Use a setup code" }).click();
   await page.getByLabel("Email").fill(`prod-${String(Date.now())}@example.test`);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);
@@ -61,7 +61,7 @@ test("production build: CSP clean, release pinned, works offline", async ({ brow
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Unlock" }).click();
   await page.getByRole("option", { name: /Offline note/ }).click();
-  await expect(page.getByText("readable offline")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notes" }).getByText("readable offline")).toBeVisible();
   await context.setOffline(false);
 
   const violations = await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);

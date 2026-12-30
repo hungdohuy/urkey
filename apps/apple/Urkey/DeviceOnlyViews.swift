@@ -32,14 +32,17 @@ struct DeviceRecoveryView: View {
                     switch model.step {
                     case .recoveryKey:
                         SecureField("Recovery Key", text: $model.recoveryKeyText, prompt: Text("UKR1-…"))
-                            .textFieldStyle(.roundedBorder).focused($focus, equals: .key)
+                            .focused($focus, equals: .key)
                             .accessibilityIdentifier("device.recovery.key")
+                            .fieldBox("Recovery Key")
                     case .newPassword:
                         SecureField("New password", text: $model.newPassword, prompt: Text("At least 10 characters"))
-                            .textFieldStyle(.roundedBorder).focused($focus, equals: .password)
+                            .focused($focus, equals: .password)
                             .accessibilityIdentifier("device.recovery.newPassword")
+                            .fieldBox("New password")
                         SecureField("Repeat password", text: $model.confirmNewPassword, prompt: Text("Same password"))
-                            .textFieldStyle(.roundedBorder).accessibilityIdentifier("device.recovery.confirm")
+                            .accessibilityIdentifier("device.recovery.confirm")
+                            .fieldBox("Repeat password")
                     }
                 }
                 .formStyle(.columns)
@@ -90,25 +93,26 @@ struct DeleteVaultSheet: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Form {
                 TextField("Type \(VaultDeletion.word)", text: $typed)
-                    .textFieldStyle(.roundedBorder).plainTextEntry()
+                    .plainTextEntry()
                     .accessibilityIdentifier("delete.word")
+                    .fieldBox("Type \(VaultDeletion.word)")
             }
             .formStyle(.columns)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("delete.cancel")
+                Button("Cancel") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction).accessibilityIdentifier("delete.cancel")
                 Button("Delete vault", role: .destructive) {
                     Task {
                         await delete(typed)
                         dismiss()
                     }
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.danger)
+                .dialogAction(destructive: true)
                 .disabled(!VaultDeletion.matches(typed))
                 .accessibilityIdentifier("delete.confirm")
             }
         }
-        .padding(Theme.space6).dialogWidth(460)
+        .padding(Theme.space6).dialogWidth(460).dialogPage()
     }
 }
 
@@ -137,8 +141,8 @@ struct BackupReminder: View {
             }
             .padding(Theme.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radiusS))
-            .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space2)
+            .background(Theme.warnBackground, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
+            .padding([.horizontal, .top], 6)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("backup.reminder")
             // Unlocked with Touch ID: the export asks for the master password first.

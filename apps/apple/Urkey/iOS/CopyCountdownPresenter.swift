@@ -5,7 +5,7 @@ import UrkeyAppModel
 
 /// Shows the copy countdown as a Live Activity (docs/ux/live-activity.md). It is told only the kind
 /// of copy and the delay; it never sees a value, a title or a site name. Every failure is silent:
-/// the toast is the baseline feedback.
+/// the lit field is the baseline feedback.
 @MainActor
 final class IOSCopyCountdown: CopyCountdownPresenting {
     private var activity: Activity<CopyCountdownAttributes>?

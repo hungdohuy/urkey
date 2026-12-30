@@ -11,7 +11,7 @@ public enum CopiedKind: Sendable, Equatable {
 /// Shows "copied, clears in N s" outside the app (the iOS Live Activity). The model tells it when a
 /// secret was copied and when the clipboard is done; what it draws is the app's business. It must
 /// never be given a value, a title or a site name, and a failure to show anything is silent: the
-/// toast stays the baseline feedback.
+/// field that was copied stays the baseline feedback.
 @MainActor
 public protocol CopyCountdownPresenting: AnyObject {
     /// A secret of `kind` was copied; it clears after `clearsIn`. A second call replaces the first.

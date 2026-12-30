@@ -1,18 +1,21 @@
 /** The vault: sidebar, list and detail panes (ux/screens.md §2, §3.6–3.8), shortcuts, auto-lock. */
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { errorText, useApp } from "../app/context";
 import type { ItemSummary } from "../core/protocol";
 import {
   AddIcon, AllItemsIcon, BackIcon, FavoriteIcon, GenerateIcon, LockIcon, LoginIcon, NoteIcon, NotSyncedIcon, RefreshIcon, SettingsIcon, SshIcon, SyncErrorIcon, SyncedIcon, TagIcon, WarningIcon,
 } from "../ui/icons";
-import { Actions, Banner, BrandMark, Button, EmptyState, IconButton, Modal, TypeTile, Wordmark, css } from "../ui/kit";
+import { Actions, Banner, BrandMark, Button, EmptyState, IconButton, Modal, TypeTile, Wordmark, css, useTick } from "../ui/kit";
+import { Glide } from "../ui/Glide";
+import emptyArt from "../landing/img/welcome.webp";
 import { Attention } from "./Attention";
 import { GeneratorPage } from "./Generator";
+import { Overview, TypeCards } from "./Overview";
 import { ItemDetail } from "./ItemDetail";
 import { ItemEditor } from "./ItemEditor";
 import { SettingsPage } from "./Settings";
-import { inVault, VaultSwitcher, type VaultScope } from "./Vaults";
+import { inVault, PERSONAL, VaultSwitcher, type VaultScope } from "./Vaults";
 import s from "./vault.module.css";
 
 export type Category = "all" | "favorites" | "login" | "note" | "ssh_key" | "attention" | "settings" | "generator" | `tag:${string}`;
@@ -33,10 +36,27 @@ function inCategory(i: ItemSummary, c: Category): boolean {
   return i.type === c;
 }
 
+/** Many tags would push everything else away: the rest is behind "Show all". */
+const FEW_TAGS = 5;
+
 const typing = (e: KeyboardEvent) => {
   const t = e.target as HTMLElement | null;
   return t !== null && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 };
+
+/** The width at which the sidebar gives way to the bar at the thumb; the same as in vault.module.css. */
+const PHONE = "(max-width: 767px)";
+function usePhone(): boolean {
+  const query = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
+  return useSyncExternalStore(
+    (changed) => {
+      const q = query();
+      q?.addEventListener("change", changed);
+      return () => q?.removeEventListener("change", changed);
+    },
+    () => query()?.matches ?? false,
+  );
+}
 
 function SyncIndicator() {
   const { sync, call } = useApp();
@@ -145,6 +165,9 @@ export function Vault() {
   }, [call, settings.autoLockMinutes]);
 
   const tags = useMemo(() => [...new Set(items.flatMap((i) => i.tags))].sort(), [items]);
+  const [allTags, setAllTags] = useState(false);
+  // The chosen tag is always among the few.
+  const shownTags = allTags || tags.length <= FEW_TAGS ? tags : tags.filter((t, i) => i < FEW_TAGS || category === `tag:${t}`);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = items.filter(
@@ -193,6 +216,8 @@ export function Vault() {
     };
   }, [call, mode.kind, query, selected, visible, listView, select]);
 
+  const phone = usePhone();
+  const now = useTick(60_000);
   const attentionCount = (sync?.conflicts ?? 0) + (sync?.failed ?? 0);
   const count = (c: Category) => items.filter((i) => inCategory(i, c)).length;
   const navButton = (id: Category, label: string, icon: React.ReactNode, extra?: React.ReactNode) => (
@@ -201,6 +226,7 @@ export function Vault() {
         type="button"
         className={`${s.navItem} ${category === id ? s.navActive : ""}`}
         aria-current={category === id ? "page" : undefined}
+        data-glide={category === id ? "" : undefined}
         onClick={() => {
           setCategory(id);
           setMode({ kind: "view" });
@@ -214,6 +240,23 @@ export function Vault() {
     </li>
   );
 
+  const barButton = (id: Category, label: string, icon: React.ReactNode, active = category === id) => (
+    <button
+      type="button"
+      className={s.barItem}
+      aria-current={active ? "page" : undefined}
+      data-glide={active ? "" : undefined}
+      onClick={() => {
+        setCategory(id);
+        setMode({ kind: "view" });
+        setSelected(null);
+      }}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
   let main: React.ReactNode;
   if (category === "settings") main = <SettingsPage tab={settingsTab} onTab={setSettingsTab} />;
   else if (category === "attention") main = <Attention />;
@@ -222,30 +265,36 @@ export function Vault() {
   else if (mode.kind === "edit") main = <ItemEditor type={null} id={mode.id} vaultId={null} onDone={() => setMode({ kind: "view" })} />;
   else if (selected !== null && allItems.some((i) => i.id === selected))
     main = <ItemDetail key={selected} id={selected} onEdit={() => setMode({ kind: "edit", id: selected })} onDeleted={() => setSelected(null)} onBack={() => setSelected(null)} />;
+  else if (allItems.length === 0)
+    main = (
+      <EmptyState title="Your vault is empty" art={emptyArt}>
+        <p>Add your first login, or import an SSH key.</p>
+        <div style={{ display: "flex", gap: "var(--space-2)" }}>
+          <Button variant="primary" onClick={() => setMode({ kind: "new", type: "login" })}>
+            New login
+          </Button>
+          <Button onClick={() => setMode({ kind: "new", type: "ssh_key" })}>Import an SSH key</Button>
+        </div>
+      </EmptyState>
+    );
   else
     main = (
-      <EmptyState title={allItems.length === 0 ? "Your vault is empty" : "Select an item"}>
-        {allItems.length === 0 ? (
-          <>
-            <p>Add your first login, or import an SSH key.</p>
-            <div style={{ display: "flex", gap: "var(--space-2)" }}>
-              <Button variant="primary" onClick={() => setMode({ kind: "new", type: "login" })}>
-                New login
-              </Button>
-              <Button onClick={() => setMode({ kind: "new", type: "ssh_key" })}>Import an SSH key</Button>
-            </div>
-          </>
-        ) : (
-          <p>
-            Press <kbd className={css.kbd}>?</kbd> for keyboard shortcuts.
-          </p>
-        )}
-      </EmptyState>
+      <Overview
+        items={items}
+        scope={vault === "all" ? "All vaults" : (vaults.find((v) => v.id === vault)?.name ?? PERSONAL)}
+        now={now}
+        attention={attentionCount}
+        onKind={setCategory}
+        onAttention={() => setCategory("attention")}
+        onOpen={select}
+        onNew={() => setMode({ kind: "new", type: "login" })}
+        onGenerator={() => setCategory("generator")}
+      />
     );
 
   const showDetail = mode.kind !== "view" || selected !== null || !listView;
   return (
-    <div className={s.shell} data-view={showDetail ? "detail" : "list"}>
+    <div className={s.shell} data-view={showDetail ? "detail" : "list"} data-page={listView ? undefined : ""}>
       <nav className={s.sidebar} aria-label="Vault">
         <div className={s.sideHeader}>
           <span className={s.brand}>
@@ -257,17 +306,25 @@ export function Vault() {
         </div>
         <VaultSwitcher vault={vault} onChange={setVault} />
         <ul className={s.nav}>
+          <Glide as="li" />
           {NAV.map((n) => navButton(n.id, n.label, n.icon, <span className={s.navCount}>{count(n.id)}</span>))}
-          {tags.length > 0 && <li className={s.navSection}>Tags</li>}
-          {tags.map((t) => navButton(`tag:${t}`, t, <TagIcon size={16} />, <span className={s.navCount}>{count(`tag:${t}`)}</span>))}
+          {attentionCount > 0 && navButton("attention", "Needs attention", <WarningIcon size={16} className={s.attention} />, <span className={s.navCount}>{attentionCount}</span>)}
           <li className={s.navSection}>Tools</li>
           {navButton("generator", "Password generator", <GenerateIcon size={16} />)}
-          {attentionCount > 0 &&
-            navButton("attention", "Needs attention", <WarningIcon size={16} className={s.attention} />, <span className={s.navCount}>{attentionCount}</span>)}
+          {tags.length > 0 && <li className={s.navSection}>Tags</li>}
+          {shownTags.map((t) => navButton(`tag:${t}`, t, <TagIcon size={16} />, <span className={s.navCount}>{count(`tag:${t}`)}</span>))}
+          {tags.length > FEW_TAGS && (
+            <li>
+              <button type="button" className={`${s.navItem ?? ""} ${s.moreTags ?? ""}`} aria-expanded={allTags} onClick={() => setAllTags((v) => !v)}>
+                {allTags ? "Show fewer" : `Show all ${String(tags.length)} tags`}
+              </button>
+            </li>
+          )}
         </ul>
         <div className={s.sideFooter}>
           <SyncIndicator />
           <ul className={s.nav} style={{ padding: 0 }}>
+            <Glide as="li" />
             {navButton("settings", "Settings", <SettingsIcon size={16} />)}
           </ul>
         </div>
@@ -277,9 +334,9 @@ export function Vault() {
           <div className={s.searchRow}>
             <input
               ref={searchRef}
-              className={css.input}
+              className={`${css.input ?? ""} ${s.search ?? ""}`}
               type="search"
-              placeholder="Search vault ( / )"
+              placeholder={phone ? "Search vault" : "Search vault ( / )"}
               aria-label="Search vault"
               value={query}
               onChange={(e) => {
@@ -308,7 +365,8 @@ export function Vault() {
               </Menu.Portal>
             </Menu.Root>
           </div>
-          <div className={s.listTools}>
+          {phone && query === "" && allItems.length > 0 && <TypeCards items={items} chosen={category} onChoose={(k) => setCategory((c) => (c === k ? "all" : k))} />}
+          <div className={s.strip}>
             <span>
               {visible.length} item{visible.length === 1 ? "" : "s"}
             </span>
@@ -328,16 +386,14 @@ export function Vault() {
           <EmptyState title={query !== "" ? `No items match "${query}"` : allItems.length === 0 ? "Nothing here yet" : "No items in this category"} />
         ) : (
           <ul className={s.list} role="listbox" aria-label="Items">
-            {visible.map((i, idx) => {
-              const letter = sort === "title" ? (i.title.charAt(0).toUpperCase() || "#") : null;
-              const prev = idx > 0 ? (visible[idx - 1]?.title.charAt(0).toUpperCase() ?? "") : null;
-              return (
+            <Glide as="li" />
+            {visible.map((i, idx) => (
                 <li key={i.id} role="presentation">
-                  {letter !== null && letter !== prev && <div className={s.group}>{letter}</div>}
                   <div
                     id={`row-${i.id}`}
                     role="option"
                     aria-selected={selected === i.id}
+                    data-glide={selected === i.id ? "" : undefined}
                     tabIndex={selected === i.id || (selected === null && idx === 0) ? 0 : -1}
                     className={`${s.row} ${selected === i.id ? s.rowSelected : ""}`}
                     onClick={() => select(i.id)}
@@ -357,20 +413,18 @@ export function Vault() {
                     </span>
                   </div>
                 </li>
-              );
-            })}
+            ))}
           </ul>
         )}
       </section>
       <main className={s.detailPane} aria-label="Item details">
-        {showDetail && (
+        {showDetail && listView && mode.kind === "view" && (
           <div className={s.mobileOnly} style={{ padding: "var(--space-2)" }}>
             <Button
               variant="ghost"
               onClick={() => {
                 setSelected(null);
                 setMode({ kind: "view" });
-                if (!listView) setCategory("all");
               }}
             >
               <BackIcon size={16} aria-hidden="true" /> Back
@@ -379,6 +433,20 @@ export function Vault() {
         )}
         {main}
       </main>
+      {phone && mode.kind === "view" && (
+        <nav className={s.bar} aria-label="Vault">
+          <div className={s.barItems}>
+            <Glide className={s.barThumb} />
+            {barButton("all", "Vault", <LoginIcon size={20} aria-hidden="true" />, listView)}
+            {barButton("generator", "Generator", <GenerateIcon size={20} aria-hidden="true" />)}
+            {attentionCount > 0 && barButton("attention", "Attention", <WarningIcon size={20} aria-hidden="true" className={s.attention} />)}
+            {barButton("settings", "Settings", <SettingsIcon size={20} aria-hidden="true" />)}
+          </div>
+          <button type="button" className={s.barLock} aria-label="Lock now" title="Lock now" onClick={() => void call("lock", { reason: "manual" })}>
+            <LockIcon size={20} aria-hidden="true" />
+          </button>
+        </nav>
+      )}
       <Modal open={help} onOpenChange={setHelp} title="Keyboard shortcuts">
         <table className={s.table}>
           <tbody>

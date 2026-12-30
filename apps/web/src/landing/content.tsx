@@ -16,8 +16,9 @@ import waitArt from "./img/wait.webp";
 import s from "./landing.module.css";
 import { BitKey, ClipboardArt, MemoryArt, NoExchange, NoTrackersArt } from "./scenes";
 
-export type StartMode = "create" | "setup" | "signin" | "recover";
-export type Props = { creation: "setup_code" | "open" | null; onStart: (mode: StartMode) => void };
+/** What a button on the page opens. The page itself starts nothing: no worker, no request to the server. */
+export type StartMode = "setup" | "signin" | "recover";
+export type Props = { onStart: (mode: StartMode) => void };
 
 /** The only links that leave this origin. Plain links: nothing is loaded from GitHub (R-SEC-11). */
 export const REPO = "https://github.com/hungdohuy/urkey";

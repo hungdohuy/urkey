@@ -23,9 +23,9 @@ struct RevokedView: View {
                 #if os(macOS)
                 Banner(kind: .warning, text: "\(pending) change\(pending == 1 ? " was" : "s were") never synced from this \(DeviceWord.name). Save them in an encrypted file before you remove the account from this \(DeviceWord.name).")
                 SecureField("Master password", text: $password)
-                    .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("revoked.password")
-                Button("Export unsynced changes…") { Task { await export() } }
+                    .fieldBox()
+                Button("Export unsynced changes…") { Task { await export() } }.dialogButton()
                     .accessibilityIdentifier("revoked.export")
                 if exported { Label("Saved", icon: .success).font(.callout).foregroundStyle(Theme.ok) }
                 #else

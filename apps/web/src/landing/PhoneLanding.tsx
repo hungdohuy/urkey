@@ -359,10 +359,10 @@ function SheetContent({ id, onSetup }: { id: SheetId; onSetup: () => void }) {
   );
 }
 
-export function PhoneLanding({ creation, onStart }: Props) {
+export function PhoneLanding({ onStart }: Props) {
   const [paused, setPaused] = useState(false);
   const { sheet, show, close } = useSheet();
-  const setup = () => onStart(creation === "open" ? "create" : "setup");
+  const setup = () => onStart("setup");
   const title = sheet.id in TITLES ? TITLES[sheet.id as keyof typeof TITLES] : guideTitle(sheet.id as HomeKind);
   return (
     <div className={`${s.page} ${p.phone}`} id="top" data-paused={paused || undefined}>
@@ -387,16 +387,9 @@ export function PhoneLanding({ creation, onStart }: Props) {
             <button type="button" className={p.main} onClick={() => onStart("signin")}>
               Sign in on this device
             </button>
-            {creation === "open" && (
-              <button type="button" className={p.second} onClick={() => onStart("create")}>
-                Create a new vault
-              </button>
-            )}
-            {creation === "setup_code" && (
-              <button type="button" className={p.second} onClick={() => onStart("setup")}>
-                First time? Use a setup code
-              </button>
-            )}
+            <button type="button" className={p.second} onClick={setup}>
+              First time? Use a setup code
+            </button>
             <div className={p.more}>
               <button type="button" className={p.third} onClick={() => onStart("recover")}>
                 Use a Recovery Key
@@ -490,7 +483,7 @@ export function PhoneLanding({ creation, onStart }: Props) {
 
       <Bar paused={paused} onPause={() => setPaused(!paused)} onSignIn={() => onStart("signin")} />
       <Sheet open={sheet.open} title={title} onClose={() => close()}>
-        <SheetContent id={sheet.id} onSetup={() => close(() => onStart("setup"))} />
+        <SheetContent id={sheet.id} onSetup={() => close(setup)} />
       </Sheet>
     </div>
   );

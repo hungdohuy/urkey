@@ -54,11 +54,10 @@ struct AutoFillView: View {
         case .checking, .done:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .needsApp(let refusal):
-            Form {
+            CardForm {
                 Section { Banner(kind: .warning, text: refusal.message).accessibilityIdentifier("autofill.needsApp") }
                     .listRowBackground(Color.clear)
             }
-            .formStyle(.grouped)
         case .locked, .unlocking:
             unlockForm
         case .choosing(let list, let showAll):
@@ -67,7 +66,7 @@ struct AutoFillView: View {
     }
 
     private var unlockForm: some View {
-        Form {
+        CardForm {
             Section {
                 let biometric = model.biometricKind
                 if let kind = biometric {
@@ -113,7 +112,6 @@ struct AutoFillView: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .formStyle(.grouped)
         // With a biometric on offer the keyboard would cover its prompt: focus the field only without one.
         .onAppear { passwordFocused = model.biometricKind == nil }
     }
@@ -153,7 +151,7 @@ struct AutoFillView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.insetGrouped).dialogPage()
         .modifier(AutoFillSearch(enabled: showAll, model: model))
     }
 
@@ -179,7 +177,7 @@ private struct UnlockStyle: ViewModifier {
         if prominent {
             content.primaryAction()
         } else {
-            content.buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+            content.secondaryAction()
         }
     }
 }

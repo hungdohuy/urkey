@@ -52,7 +52,8 @@ enum AppBootstrap {
         // DEBUG-only launch arguments for the UI tests (design §6.4): in-memory secrets and files,
         // the local API, a short auto-lock. Compiled out of release builds.
         #if DEBUG
-        let testMode = defaults.bool(forKey: "UrkeyTestMode")
+        // The app that hosts the unit tests is in test mode too: a team-signed one would open the real vault.
+        let testMode = defaults.bool(forKey: "UrkeyTestMode") || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         let originOverride = defaults.string(forKey: "UrkeyAPI")
         let autoLockSeconds = defaults.integer(forKey: "UrkeyAutoLockSeconds")
         // `-UrkeyFakeBiometric YES` (test mode only): a scripted fake instead of Touch ID / Face ID, so
@@ -113,8 +114,19 @@ enum AppBootstrap {
             #else
             let fallback = false  // a release build never falls back
             #endif
-            secrets = KeychainSecretStore(accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
-            let directory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
+            // The app for hand testing (`scripts/apple.sh app`) has its own Keychain items as well as its own sandbox.
+            let isDevApp = info.bundleIdentifier == "dev.urkey.app.dev"
+            let keychain = KeychainSecretStore(
+                service: isDevApp ? "dev.urkey.app.dev" : KeychainSecretStore.defaultService,
+                accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
+            let standardDirectory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
+            #if URKEY_DEV_APP && os(macOS)
+            let directory = DemoAccount.isRequested ? standardDirectory.deletingLastPathComponent().appendingPathComponent("urkey-demo") : standardDirectory
+            secrets = DemoAccount.isRequested ? DemoSecretStore(directory: directory) : keychain
+            #else
+            let directory = standardDirectory
+            secrets = keychain
+            #endif
             vault = FileVaultStore(directory: directory)
             throttleStore = FileThrottleStore(directory: directory)   // ADR 0025
             // Biometric unlock (R-MAC-3, R-IOS-5): the biometric Keychain item needs the data protection

@@ -51,13 +51,14 @@ struct EmergencyKitView: View {
                         value: model.recoveryKeyText, identifier: "kit.recoveryKey")
                 }
                 HStack {
-                    Button("Save as a text file…") { saveAsText() }.accessibilityIdentifier("kit.save")
+                    Button("Save as a text file…") { saveAsText() }.dialogButton().accessibilityIdentifier("kit.save")
                     if saved { Label("Saved", icon: .success).foregroundStyle(Theme.ok) }
                 }
                 Form {
                     TextField("Confirm", text: $model.confirmationInput, prompt: Text("Last 4 characters"))
-                        .textFieldStyle(.roundedBorder).plainTextEntry()
+                        .plainTextEntry()
                         .accessibilityIdentifier("kit.confirmation")
+                        .fieldBox("Confirm")
                 }
                 .formStyle(.columns)
                 Text("Type the last 4 characters of your \(model.confirmsRecoveryKey ? "Recovery" : "Secret") Key to continue.")
@@ -81,7 +82,7 @@ struct EmergencyKitView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.space3)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radiusS))
+                .raised(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
                 .accessibilityLabel(title)
                 .accessibilityValue(value)
                 .accessibilityIdentifier(identifier)
@@ -92,7 +93,7 @@ struct EmergencyKitView: View {
 
     #if os(iOS)
     private var iosBody: some View {
-        Form {
+        CardForm {
             Section {
                 VStack(spacing: Theme.space2) {
                     Illustration(.kit, size: 80)
@@ -156,7 +157,6 @@ struct EmergencyKitView: View {
             }
             .listRowBackground(Color.clear)
         }
-        .formStyle(.grouped)
         .scrollDismissesKeyboard(.interactively)
         .fileExporter(
             isPresented: $exportingFile, document: KitTextFile(text: kitText), contentType: .plainText,

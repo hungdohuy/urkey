@@ -63,7 +63,7 @@ public final class VaultModel {
     }
 
     /// The items of the chosen vault.
-    private var scopedItems: [ItemSummary] {
+    public var scopedItems: [ItemSummary] {
         switch scope {
         case .all: items
         case .personal: items.filter { $0.vaultId == nil }
@@ -391,7 +391,9 @@ public final class ItemDetailModel {
     @discardableResult
     public func copy(_ field: ConcealedField) async -> CopyReceipt? {
         do {
-            return app.copySecret(try await data.reveal(id, field), kind: field.copiedKind)
+            let receipt = app.copySecret(try await data.reveal(id, field), kind: field.copiedKind)
+            app.used(id)
+            return receipt
         } catch let failure as UrkeyError {
             error = failure
             return nil
@@ -407,7 +409,11 @@ public final class ItemDetailModel {
     }
 
     @discardableResult
-    public func copyTotp() -> CopyReceipt? { totp.map { app.copySecret($0.code, kind: .oneTimeCode) } }
+    public func copyTotp() -> CopyReceipt? {
+        guard let totp else { return nil }
+        app.used(id)
+        return app.copySecret(totp.code, kind: .oneTimeCode)
+    }
 
     func discard() {
         hide()

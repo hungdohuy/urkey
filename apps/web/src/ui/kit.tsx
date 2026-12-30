@@ -1,9 +1,11 @@
 /** urkey UI building blocks (design-principles §3; Radix primitives with our own styling, D-16). */
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { useApp } from "../app/context";
+import { Glide } from "./Glide";
 import { CopyIcon, DoneIcon, ErrorIcon, HideIcon, InfoIcon, LoginIcon, NoteIcon, ShowIcon, SshIcon, SuccessIcon, WarningIcon } from "./icons";
+import { letterTint, tileLetter } from "./letter";
 import s from "./ui.module.css";
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "danger" | "ghost" | "default" };
@@ -27,9 +29,9 @@ export function Wordmark() {
   );
 }
 
-export function IconButton({ label, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+export function IconButton({ label, floating = false, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; /** It stands on the page, not in a card. */ floating?: boolean }) {
   return (
-    <button type="button" className={s.iconButton} aria-label={label} title={label} {...rest}>
+    <button type="button" className={floating ? `${s.iconButton ?? ""} ${s.floating ?? ""}` : s.iconButton} aria-label={label} title={label} {...rest}>
       {children}
     </button>
   );
@@ -117,31 +119,94 @@ export function typeColor(type: string): string {
 }
 
 export function TypeTile({ type, title }: { type: string; title: string }) {
-  const icon =
-    type === "note" ? <NoteIcon size={16} /> : type === "ssh_key" ? <SshIcon size={16} /> : type === "login" ? (title.trim().charAt(0).toUpperCase() || <LoginIcon size={16} />) : <ErrorIcon size={16} />;
+  const letter = type === "login" ? tileLetter(title) : null;
+  const icon = type === "note" ? <NoteIcon size={18} /> : type === "ssh_key" ? <SshIcon size={18} /> : type === "login" ? (letter ?? <LoginIcon size={18} />) : <ErrorIcon size={18} />;
   return (
-    <span className={s.tile} style={{ background: typeColor(type) }} aria-hidden="true">
+    <span className={s.tile} style={{ background: letter === null ? typeColor(type) : letterTint(title) }} aria-hidden="true">
       {icon}
     </span>
   );
 }
 
 /** Revealed passwords: digits and symbols coloured differently from letters (§3.4). */
-export function PasswordText({ value }: { value: string }) {
+export function PasswordText({ value, roll = false }: { value: string; /** New characters come up from below: the generator. */ roll?: boolean }) {
+  const chars = Array.from(value).map((c, i) => (
+    <span key={roll ? `${String(i)}${c}` : i} className={[roll ? "roll" : "", /[0-9]/.test(c) ? s.digit : /[A-Za-z]/.test(c) ? "" : s.symbol].filter(Boolean).join(" ") || undefined}>
+      {c}
+    </span>
+  ));
+  return <span className={s.mono}>{chars}</span>;
+}
+
+/** A passphrase: a line ends between two words, never inside one. */
+export function PassphraseText({ value }: { value: string }) {
   return (
     <span className={s.mono}>
-      {Array.from(value).map((c, i) => (
-        <span key={i} className={/[0-9]/.test(c) ? s.digit : /[A-Za-z]/.test(c) ? undefined : s.symbol}>
-          {c}
+      {(value.match(/[A-Za-z]+[^A-Za-z]*|[^A-Za-z]+/g) ?? []).map((word, n) => (
+        <span key={n} style={{ display: "inline-block" }}>
+          {Array.from(word).map((c, i) => (
+            <span key={`${String(i)}${c}`} className={["roll", /[A-Za-z]/.test(c) ? "" : s.symbol].filter(Boolean).join(" ")}>
+              {c}
+            </span>
+          ))}
         </span>
       ))}
     </span>
   );
 }
 
+/** What to say after a copy. The limit of browsers is told once per session. */
+export function copiedText(label: string): string {
+  const noted = sessionStorage.getItem("urkey-clipboard-note") === "1";
+  sessionStorage.setItem("urkey-clipboard-note", "1");
+  return noted ? `${label} copied` : `${label} copied. Your browser can't clear the clipboard automatically.`;
+}
+
+type CopyMark = { /** The field that is lit, and its words; they stay while they fade. */ key: string; text: string; on: boolean };
+
+/** One lit field of a page: it never holds the value. `show` lights a field, which fades by itself. */
+export function useCopyMark(): { mark: CopyMark | null; show: (key: string, text: string) => void; clear: () => void } {
+  const [mark, setMark] = useState<CopyMark | null>(null);
+  useEffect(() => {
+    if (mark?.on !== true) return;
+    const t = setTimeout(() => setMark({ ...mark, on: false }), mark.text.length > 40 ? 4000 : 1800);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [mark]);
+  const show = useCallback((key: string, text: string) => setMark({ key, text, on: true }), []);
+  const clear = useCallback(() => setMark(null), []);
+  return { mark, show, clear };
+}
+
+const LightUp = createContext<((text: string) => void) | null>(null);
+
+/** A field whose copy button lights it up instead of showing a message (design-principles §3.5). */
+export function Copyable({ id, copy, className, plain = false, children }: { id: string; copy: ReturnType<typeof useCopyMark>; className?: string | undefined; /** A part of it lights up instead (the generator). */ plain?: boolean; children: ReactNode }) {
+  const { mark, show } = copy;
+  const light = useCallback((text: string) => show(id, text), [id, show]);
+  return (
+    <div className={[plain ? "" : s.lit, !plain && mark?.key === id && mark.on ? s.litOn : "", className].filter(Boolean).join(" ")}>
+      <LightUp.Provider value={light}>{children}</LightUp.Provider>
+    </div>
+  );
+}
+
+/** The label of a `Copyable`. Screen readers hear the words when they come. */
+export function CopyLabel({ id, copy, children, className }: { id: string; copy: ReturnType<typeof useCopyMark>; children: ReactNode; className?: string | undefined }) {
+  const mine = copy.mark?.key === id ? copy.mark : null;
+  return (
+    <span className={[s.copyLabel, mine?.on === true ? s.copied : "", className].filter(Boolean).join(" ")}>
+      <span>{children}</span>
+      <span role="status">{mine?.text ?? ""}</span>
+    </span>
+  );
+}
+
 /** Copy with feedback (design-principles §3.5). The value is fetched only when copying. */
-export function CopyButton({ label, getValue }: { label: string; getValue: () => Promise<string> }) {
+export function CopyButton({ label, getValue, text }: { label: string; getValue: () => Promise<string>; /** The main button of its panel, with this word. */ text?: string }) {
   const { toast } = useApp();
+  const light = useContext(LightUp);
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
@@ -149,24 +214,36 @@ export function CopyButton({ label, getValue }: { label: string; getValue: () =>
       setDone(true);
       setTimeout(() => {
         setDone(false);
-      }, 1500);
-      const noted = sessionStorage.getItem("urkey-clipboard-note") === "1";
-      toast(noted ? `${label} copied` : `${label} copied. Your browser can't clear the clipboard automatically.`, "ok");
-      sessionStorage.setItem("urkey-clipboard-note", "1");
+      }, 1800);
+      const said = copiedText(label);
+      if (light === null) toast(said, "ok");
+      else light(said);
     } catch {
       toast("Couldn't copy to the clipboard.", "error");
     }
   };
+  const icon = (
+    <span key={String(done)} className={`${s.swap ?? ""} ${done && text === undefined ? (s.swapOk ?? "") : ""}`} aria-hidden="true">
+      {done ? <DoneIcon size={16} /> : <CopyIcon size={16} />}
+    </span>
+  );
+  if (text !== undefined)
+    return (
+      <Button variant="primary" className={s.wide} onClick={() => void copy()}>
+        {icon} {text}
+      </Button>
+    );
   return (
     <IconButton label={`Copy ${label.toLowerCase()}`} onClick={() => void copy()}>
-      {done ? <DoneIcon size={16} /> : <CopyIcon size={16} />}
+      {icon}
     </IconButton>
   );
 }
 
-export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
+export function EmptyState({ title, art, children }: { title: string; /** One of our pictures (brand.md §5): decoration. */ art?: string; children?: ReactNode }) {
   return (
     <div className={s.empty}>
+      {art !== undefined && <img className={s.emptyArt} src={art} alt="" width={168} height={168} draggable={false} />}
       <h2 className={s.emptyTitle}>{title}</h2>
       {children}
     </div>
@@ -262,12 +339,69 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
+/** An option on a pill of its own. */
+export function CheckPill({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className={s.check}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+/** One of a few views (a segmented control). The thumb slides to the chosen one; the arrow keys move between them. */
+export function Tabs<T extends string>({ items, value, onChange, label }: { items: readonly { id: T; label: string; icon?: ReactNode }[]; value: T; onChange: (id: T) => void; label: string }) {
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const i = (items.findIndex((t) => t.id === value) + step + items.length) % items.length;
+    const next = items[i];
+    if (next === undefined) return;
+    onChange(next.id);
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[i]?.focus();
+  };
+  return (
+    <div className={s.tabs} role="tablist" aria-label={label} onKeyDown={move}>
+      <Glide className={s.tabThumb} />
+      {items.map((t) => (
+        <button key={t.id} type="button" role="tab" aria-selected={value === t.id} data-glide={value === t.id ? "" : undefined} tabIndex={value === t.id ? 0 : -1} className={s.tab} onClick={() => onChange(t.id)}>
+          {t.icon}
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The steps of a setup, with the current one named for screen readers. `current` counts from 0. */
+export function Steps({ labels, current }: { labels: readonly string[]; current: number }) {
+  return (
+    <ol className={s.steps} aria-label={`Step ${String(current + 1)} of ${String(labels.length)}`}>
+      {labels.map((l, i) => (
+        <li key={l} aria-current={i === current ? "step" : undefined} className={i < current ? s.stepDone : undefined}>
+          <span className={s.stepDot} aria-hidden="true">
+            {i < current ? <DoneIcon size={14} /> : i + 1}
+          </span>
+          {l}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Slider({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  const filled = { "--p": `${String(((value - min) / (max - min)) * 100)}%` } as CSSProperties;
+  return <input className={s.slider} style={filled} type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} />;
+}
+
 export function Toasts() {
   const { toasts, dismiss } = useApp();
   return (
     <div className={s.toasts} aria-live="polite" role="status">
       {toasts.map((t) => (
         <div key={t.id} className={`${s.toast} ${t.tone === "error" ? s.toastError : ""}`}>
+          {t.tone === "ok" ? <SuccessIcon size={18} aria-hidden="true" /> : t.tone === "error" ? <ErrorIcon size={18} aria-hidden="true" /> : null}
           <span>{t.text}</span>
           {t.action !== undefined && (
             <button

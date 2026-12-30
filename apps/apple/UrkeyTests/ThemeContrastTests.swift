@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Urkey
 
@@ -51,6 +52,18 @@ let contrastPairs: [Pair] = [
     Pair(name: "accent on surface 0", foreground: ThemeHex.accent, background: ThemeHex.surface0, minimum: text),
     Pair(name: "accent on surface 1", foreground: ThemeHex.accent, background: ThemeHex.surface1, minimum: text),
     Pair(name: "text on accent", foreground: ThemeHex.accentText, background: ThemeHex.accent, minimum: text),
+    Pair(name: "text on the top of an accent button", foreground: ThemeHex.accentText, background: ThemeHex.accentTop, minimum: text),
+    // A chosen row, and the soft track of segments and table headers.
+    Pair(name: "label of a deleting button", foreground: ThemeHex.accentText, background: ThemeHex.danger, minimum: text),
+    Pair(name: "accent on a chosen row", foreground: ThemeHex.accent, background: ThemeHex.accentTint, minimum: text),
+    Pair(name: "text 1 on a chosen row", foreground: ThemeHex.text1, background: ThemeHex.accentTint, minimum: text),
+    Pair(name: "text 2 on a chosen row", foreground: ThemeHex.text2, background: ThemeHex.accentTint, minimum: text),
+    Pair(name: "text 1 on a track", foreground: ThemeHex.text1, background: ThemeHex.track, minimum: text),
+    Pair(name: "text 2 on a track", foreground: ThemeHex.text2, background: ThemeHex.track, minimum: text),
+    Pair(name: "warning on surface 1", foreground: ThemeHex.warn, background: ThemeHex.surface1, minimum: text),
+    // The symbols of a revealed password (its digits have the accent), on a card and in the generator's well.
+    Pair(name: "password symbol on surface 0", foreground: ThemeHex.typeSSH, background: ThemeHex.surface0, minimum: text),
+    Pair(name: "password symbol on surface 1", foreground: ThemeHex.typeSSH, background: ThemeHex.surface1, minimum: text),
     // Banners: state colour on its tinted fill.
     Pair(name: "ok on its fill", foreground: ThemeHex.ok, background: ThemeHex.okBackground, minimum: text),
     Pair(name: "warning on its fill", foreground: ThemeHex.warn, background: ThemeHex.warnBackground, minimum: text),
@@ -67,4 +80,13 @@ let contrastPairs: [Pair] = [
 @Test func theGlyphIsNavyOnTheDarkTintsAndWhiteOnTheLightOnes() {
     #expect(ThemeHex.typeGlyph.dark == 0x03122E)
     #expect(ThemeHex.typeGlyph.light == 0xFFFFFF)
+}
+
+@Test func colouringAPasswordKeepsEveryCharacter() {
+    for value in ["", "aB3$ x-1", "é٣👩‍👩‍👧 \u{0301}z", "correct-horse-7"] {
+        #expect(String(AttributedString(secret: value).characters) == value)
+    }
+    let runs = AttributedString(secret: "ab12!").runs.map(\.foregroundColor)
+    // Two adaptive colours made apart are never equal, so the symbol's is only told from the others.
+    #expect(runs.count == 3 && runs[0] == nil && runs[1] == Theme.accent && runs[2] != nil && runs[2] != Theme.accent)
 }

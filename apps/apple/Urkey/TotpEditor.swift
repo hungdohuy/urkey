@@ -12,43 +12,22 @@ import UrkeyKit
 /// The one-time password part of the login editor (screens.md §3.9, R-ITEM-5): an "Add" row when there
 /// is none, and the live code with Advanced settings and Remove when there is. The code is computed
 /// from the settings being edited, so it can be compared with the service's before saving. The add
-/// sheet belongs to the form (`ItemEditorView`): the Add button goes away once a code is set.
-struct TotpEditorSection: View {
-    @Bindable var editor: ItemEditorModel
-    @Binding var adding: Bool
-
-    var body: some View {
-        Section {
-            if editor.hasTotp {
-                TotpEditRow(editor: editor)
-            } else {
-                Button { adding = true } label: {
-                    Label("Add one-time password", icon: .add)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("editor.totp.add")
-            }
-        } header: {
-            Text("One-time password")
-        }
-    }
-}
-
-#if os(macOS)
-/// The one-time password block inside the Mac editor's "Add more" card: the add button, or the live
-/// code with Advanced settings and Remove.
+/// sheet belongs to the editor (`ItemEditorView`): the Add button goes away once a code is set.
 struct TotpEditorBlock: View {
     @Bindable var editor: ItemEditorModel
     @Binding var adding: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
-            FieldLabel("one-time password")
+            FieldLabel("One-time password")
             if editor.hasTotp {
                 TotpEditRow(editor: editor)
             } else {
                 Button { adding = true } label: {
                     Label("Add one-time password", icon: .add).font(.body.weight(.medium))
+                        #if os(iOS)
+                        .touchTarget()
+                        #endif
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
@@ -57,7 +36,6 @@ struct TotpEditorBlock: View {
         }
     }
 }
-#endif
 
 /// The code of the settings being edited, with its Advanced settings and a Remove button.
 struct TotpEditRow: View {
@@ -73,20 +51,28 @@ struct TotpEditRow: View {
             .task(id: Int(context.date.timeIntervalSince1970)) { editor.refreshTotpPreview(at: context.date) }
         }
         DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
-            Picker("Algorithm", selection: $editor.totpAlgorithm) {
-                ForEach(ItemEditorModel.totpAlgorithms, id: \.self) { Text($0).tag($0) }
-            }
-            .accessibilityIdentifier("editor.totp.algorithm")
+            #if os(macOS)
+            algorithm
+            #else
+            LabeledContent("Algorithm") { algorithm.labelsHidden() }   // outside a form a menu does not show its name
+            #endif
             Stepper("Digits: \(editor.totpDigits)", value: $editor.totpDigits, in: 6...8)
                 .accessibilityIdentifier("editor.totp.digits")
             Stepper("Period: \(editor.totpPeriod) s", value: $editor.totpPeriod, in: 15...120, step: 5)
                 .accessibilityIdentifier("editor.totp.period")
             TextField("Issuer", text: $editor.totpIssuer).plainTextEntry()
-                .accessibilityIdentifier("editor.totp.issuer")
+                .fieldBox().accessibilityIdentifier("editor.totp.issuer")
             TextField("Account", text: $editor.totpAccount).plainTextEntry(email: true)
-                .accessibilityIdentifier("editor.totp.account")
+                .fieldBox().accessibilityIdentifier("editor.totp.account")
         }
         .accessibilityIdentifier("editor.totp.advanced")
+    }
+
+    private var algorithm: some View {
+        Picker("Algorithm", selection: $editor.totpAlgorithm) {
+            ForEach(ItemEditorModel.totpAlgorithms, id: \.self) { Text($0).tag($0) }
+        }
+        .accessibilityIdentifier("editor.totp.algorithm")
     }
 
     @ViewBuilder private var summary: some View {
@@ -112,9 +98,7 @@ struct TotpEditRow: View {
         Spacer(minLength: 0)
         Button("Remove", role: .destructive) { editor.removeTotp() }
             .buttonStyle(.borderless)
-            #if os(macOS)
             .foregroundStyle(Theme.danger)
-            #endif
             .accessibilityIdentifier("editor.totp.remove")
     }
 
@@ -145,7 +129,7 @@ struct TotpAddSheet: View {
     private static let noCodeMessage = "No QR code was found in that image."
 
     var body: some View {
-        Form {
+        CardForm {
             #if os(iOS)
             if scanning { scannerSection }
             #endif
@@ -178,17 +162,16 @@ struct TotpAddSheet: View {
                     Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("editor.totp.cancel")
                     Button("Add") { submit() }
-                        .buttonStyle(.borderedProminent)
+                        .dialogAction()
                         .keyboardShortcut(.defaultAction)
                         .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("editor.totp.submit")
                 }
-                .buttonStyle(.borderless)
+                .dialogButton().buttonStyle(.borderless)
             }
             .listRowBackground(Color.clear)
         }
-        .formStyle(.grouped)
-        .dialogWidth(480)
+        .dialogWidth(480).dialogPage()
         .accessibilityIdentifier("editor.totp.sheet")
         .onAppear { fieldFocused = true }
         .onDisappear { input = "" }

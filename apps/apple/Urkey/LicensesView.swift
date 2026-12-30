@@ -19,15 +19,19 @@ struct LicensesView: View {
                 }
                 .padding(Theme.space3)
             }
+            #if os(macOS)
+            .clipShape(.rect(cornerRadius: Theme.radiusL)).cardSurface()
+            #else
             .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radiusS))
+            #endif
             HStack {
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("licenses.close")
+                Button("Close") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction).accessibilityIdentifier("licenses.close")
             }
         }
         .padding(Theme.space6)
         #if os(macOS)
-        .frame(width: 520, height: 480)
+        .frame(width: 520, height: 480).dialogPage()
         #endif
         .task { paragraphs = await Task.detached { Self.load() }.value }
     }

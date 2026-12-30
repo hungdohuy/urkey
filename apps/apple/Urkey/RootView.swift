@@ -12,7 +12,6 @@ struct RootView: View {
     let app: AppModel
     @State private var onboarding: OnboardingModel
     @State private var lockModel: LockModel
-    @State private var toast = ToastCenter()
 
     init(app: AppModel) {
         self.app = app
@@ -37,21 +36,22 @@ struct RootView: View {
                 RevokedView(pending: pending)
             }
         }
-        #if os(macOS)
-        .toastHost()
-        #endif
-        .environment(toast)
+        // One soft page behind every screen, so that the white panels and pills stand out (design-principles.md §3.8).
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Theme.surface0.ignoresSafeArea() }
         .tint(Theme.accent)
-        .task { await app.launch() }
+        .task {
+            await app.launch()
+            #if URKEY_DEV_APP && os(macOS)
+            await DemoAccount.takeFromLaunchArguments()?.open(in: app)
+            #endif
+        }
         // Quitting locks: the models go and the clipboard is cleared if it still holds our copy.
         .onReceive(NotificationCenter.default.publisher(for: Self.willTerminate)) { _ in
             app.lock()
         }
     }
 
-    // The system draws the window and bar backgrounds; nothing here paints a full-screen fill
-    // (native-ui-refresh.md §3.2). On iOS the unlocked app is the tab view, which hosts the toast in
-    // each tab so it sits above the tab bar.
     @ViewBuilder private func unlocked(_ vault: VaultModel) -> some View {
         #if os(macOS)
         VaultView(vault: vault)
