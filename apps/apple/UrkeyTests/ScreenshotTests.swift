@@ -316,11 +316,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     forwardedRequest.forwarded = true
     forwardedRequest.offersApproval = false
     var touchRequest = sshRequest
-    touchRequest.offersApproval = false
     touchRequest.requiresTouchID = true
     func promptView(_ request: SSHRequest) -> SSHPromptView {
         SSHPromptView(model: SSHPromptModel(request: request, presence: WaitingSensor()) { _ in })
     }
+    let alwaysModel = SSHPromptModel(request: touchRequest, presence: WaitingSensor()) { _ in }
+    alwaysModel.allowsAlways = true
     let big = NSSize(width: 1000, height: 640)
     let vault = try #require(vaultApp.vault)
     // The menu bar popover (docs/ux/menu-bar-quick-access.md), unlocked with a feedback line.
@@ -409,7 +410,8 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(SSHTab(model: sshModel).environment(vaultApp), named: "34-settings-ssh", appearance: appearance, size: NSSize(width: 560, height: 860), into: directory)
         try render(promptView(sshRequest), named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 440, height: 430), into: directory)
         try render(promptView(forwardedRequest), named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 440, height: 450), into: directory)
-        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 440, height: 420), into: directory)
+        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 440, height: 470), into: directory)
+        try render(SSHPromptView(model: alwaysModel), named: "36b-ssh-prompt-touch-id-always", appearance: appearance, size: NSSize(width: 440, height: 520), into: directory)
     }
     // The same popover locked: no search, no rows.
     vaultApp.lock()
@@ -517,6 +519,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 20 + 36 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 20 + 36 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6 + 2)
 }
 #endif

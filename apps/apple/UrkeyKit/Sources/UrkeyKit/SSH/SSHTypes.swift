@@ -11,8 +11,8 @@ public struct SSHRequest: Sendable, Equatable {
     public var program: String?
     /// The application the requester was started from, with its signature checked (ADR 0028).
     public var application: SSHApplication?
-    /// Whether the prompt offers to pre-approve the application. Only the policy turns it on: not for a
-    /// forwarded request, nor for a key that requires Touch ID.
+    /// Whether the prompt offers to pre-approve the application. Only the policy turns it on: never for a
+    /// forwarded request.
     public var offersApproval = false
     /// The key has "Also require Touch ID" on: the prompt itself must ask for the finger. Set by the policy.
     public var requiresTouchID = false

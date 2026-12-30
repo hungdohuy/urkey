@@ -378,6 +378,9 @@ public final class SSHAgentSettingsModel {
     public func setRequireTouchID(_ on: Bool, for key: SSHKeyInfo) {
         var settings = key.settings
         settings.requireTouchID = on && settings.confirmEachUse
+        // Turning it on means every application asks for the finger, also one that was always allowed before.
+        if settings.requireTouchID, !key.settings.requireTouchID,
+            !change({ $0.requireTouchIDAgain(for: key.fingerprint) }) { return }
         save(settings, for: key)
     }
 
@@ -416,7 +419,7 @@ public final class SSHAgentSettingsModel {
     public func setKeys(_ keys: [String]?, for application: SSHApprovedApplication) {
         change { list in
             guard let index = list.firstIndex(where: { $0.id == application.id }) else { return }
-            list[index].keys = keys
+            list[index].setKeys(keys)
         }
     }
 
@@ -440,14 +443,23 @@ public final class SSHAgentSettingsModel {
         return titles.isEmpty ? "No key in this vault" : titles.joined(separator: ", ")
     }
 
-    private func change(_ edit: (inout [SSHApprovedApplication]) -> Void) {
+    /// The titles of the keys that require Touch ID and that the application still uses without it.
+    public func withoutTouchIDLabel(for application: SSHApprovedApplication) -> String? {
+        let titles = keys.filter { $0.settings.requireTouchID && application.approves($0.fingerprint, requiresTouchID: true) }.map(\.title)
+        return titles.isEmpty ? nil : titles.joined(separator: ", ")
+    }
+
+    @discardableResult
+    private func change(_ edit: (inout [SSHApprovedApplication]) -> Void) -> Bool {
+        defer { applications = app.sshAgent?.approvedApplications() ?? applications }
         do {
             try app.sshAgent?.updateApprovedApplications(edit)
             applicationError = nil
+            return true
         } catch {
             applicationError = "The setting could not be saved."
+            return false
         }
-        applications = app.sshAgent?.approvedApplications() ?? applications
     }
 }
 

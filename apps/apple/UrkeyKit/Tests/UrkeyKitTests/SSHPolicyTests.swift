@@ -267,14 +267,37 @@ private func appRequest(
     #expect(fresh.settings.approvedApplications().isEmpty, "a forwarded request can never create an approval")
 }
 
-@Test func aKeyThatRequiresTouchIDIsNeverPreApproved() async throws {
-    let rig = Rig([.alwaysAllowApplication, .deny], touchID: true)
+@Test func aKeyThatRequiresTouchIDIsAlwaysAllowedOnlyWithTheFinger() async throws {
+    let rig = Rig([.alwaysAllowApplication, .deny, .deny, .deny], touchID: true)
     try requireTouchID(rig)
-    #expect(await rig.policy.decide(appRequest()))
-    #expect(rig.settings.approvedApplications().isEmpty)
     try rig.settings.updateApprovedApplications { $0 = [SSHApprovedApplication(application: terminal, keys: nil)] }
-    #expect(await rig.policy.decide(appRequest()) == false, "still asks")
-    #expect(rig.prompter.asked.allSatisfy { !$0.offersApproval })
+    #expect(await rig.policy.decide(appRequest()), "an approval from Settings still asks for the finger")
+    #expect(rig.prompter.asked.count == 1 && rig.prompter.asked[0].offersApproval && rig.prompter.asked[0].requiresTouchID)
+    #expect(rig.settings.approvedApplications() == [
+        SSHApprovedApplication(application: terminal, keys: nil, keysWithoutTouchID: ["SHA256:aaa"]),
+    ])
+    #expect(await rig.policy.decide(appRequest()), "no second prompt")
+    #expect(rig.prompter.asked.count == 1)
+
+    #expect(await rig.policy.decide(appRequest(editor)) == false, "another application asks")
+    #expect(await rig.policy.decide(appRequest(forwarded: true)) == false, "another machine asks")
+    try rig.settings.set(SSHKeySettings(requireTouchID: true), for: "SHA256:bbb")
+    #expect(await rig.policy.decide(appRequest(key: "SHA256:bbb")) == false, "another key asks")
+    #expect(rig.prompter.asked.count == 4)
+}
+
+@Test func alwaysAllowWithoutTheFingerApprovesNothing() async throws {
+    let rig = Rig([.alwaysAllowApplication], touchID: false)
+    try requireTouchID(rig)
+    #expect(await rig.policy.decide(appRequest()) == false)
+    #expect(rig.settings.approvedApplications().isEmpty)
+}
+
+@Test func anApprovalFromBeforeTouchIDWasRequiredAsksForTheFinger() async throws {
+    let rig = Rig([.alwaysAllowApplication, .deny], touchID: true)
+    #expect(await rig.policy.decide(appRequest()))
+    try requireTouchID(rig)
+    #expect(await rig.policy.decide(appRequest()) == false)
 }
 
 @Test func removingAnApprovalAsksAgain() async throws {
@@ -293,6 +316,20 @@ private func appRequest(
     list[0].keys = nil
     list.approve(terminal, fingerprint: "c")
     #expect(list[0].keys == nil, "every key stays every key")
+}
+
+@Test func aKeyTakenAwayLosesItsApprovalWithoutTouchID() {
+    var list: [SSHApprovedApplication] = []
+    list.approve(terminal, fingerprint: "a", withTouchID: true)
+    list.approve(terminal, fingerprint: "a", withTouchID: true)
+    list.approve(terminal, fingerprint: "b", withTouchID: true)
+    #expect(list == [SSHApprovedApplication(application: terminal, keys: ["a", "b"], keysWithoutTouchID: ["a", "b"])])
+    list[0].setKeys(["b"])
+    list[0].setKeys(nil)
+    #expect(!list[0].approves("a", requiresTouchID: true) && list[0].approves("a", requiresTouchID: false))
+    #expect(list[0].approves("b", requiresTouchID: true))
+    list.requireTouchIDAgain(for: "b")
+    #expect(!list[0].approves("b", requiresTouchID: true) && list[0].covers("b"))
 }
 
 #if os(macOS)
@@ -396,7 +433,10 @@ private func temporaryDirectory() throws -> URL {
     let store = FileSSHSettingsStore(directory: dir)
     #expect(store.settings(for: "SHA256:aaa").requireTouchID, "a version 1 file keeps its key choices")
     #expect(store.approvedApplications().isEmpty)
-    let list = [SSHApprovedApplication(application: terminal, keys: ["SHA256:aaa"]), SSHApprovedApplication(application: editor, keys: nil)]
+    let list = [
+        SSHApprovedApplication(application: terminal, keys: ["SHA256:aaa"], keysWithoutTouchID: ["SHA256:aaa"]),
+        SSHApprovedApplication(application: editor, keys: nil),
+    ]
     try store.updateApprovedApplications { $0 = list }
 
     let reopened = FileSSHSettingsStore(directory: dir)
@@ -408,6 +448,11 @@ private func temporaryDirectory() throws -> URL {
     #expect(reopened.approvedApplications().isEmpty && reopened.settings(for: "SHA256:aaa") == .default)
     #expect(!FileManager.default.fileExists(atPath: file.path))
     try reopened.removeAll()
+
+    // Written before approvals could cover Touch ID: still read, and the finger is still asked.
+    try Data(#"{"version":2,"keys":{},"applications":[{"application":{"name":"x","path":"/x","identity":{"identifier":"x","signer":"apple"}}}]}"#.utf8).write(to: file)
+    let old = try #require(FileSSHSettingsStore(directory: dir).approvedApplications().first)
+    #expect(old.approves("SHA256:aaa", requiresTouchID: false) && !old.approves("SHA256:aaa", requiresTouchID: true))
 
     try Data(#"{"version":2,"keys":{},"applications":[{"application":{"name":"x"}}]}"#.utf8).write(to: file)
     #expect(FileSSHSettingsStore(directory: dir).approvedApplications().isEmpty, "a damaged list approves nothing")

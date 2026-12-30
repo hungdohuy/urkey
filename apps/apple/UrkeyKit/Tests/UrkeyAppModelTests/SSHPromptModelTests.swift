@@ -28,9 +28,10 @@ private final class Rig {
     private(set) var replies: [SSHReply] = []
     private(set) var model: SSHPromptModel!
 
-    init(touchID: Bool, program: String? = "/usr/bin/ssh") {
-        var request = SSHRequest(title: "deploy", fingerprint: "SHA256:aaa", pid: 100, program: program)
+    init(touchID: Bool, program: String? = "/usr/bin/ssh", application: SSHApplication? = nil, offersApproval: Bool = false) {
+        var request = SSHRequest(title: "deploy", fingerprint: "SHA256:aaa", pid: 100, program: program, application: application)
         request.requiresTouchID = touchID
+        request.offersApproval = offersApproval
         model = SSHPromptModel(request: request, presence: sensor) { [weak self] in self?.replies.append($0) }
     }
 
@@ -70,6 +71,35 @@ private final class Rig {
         await asking.value
         #expect(rig.replies == [SSHReply(answer, touchIDPassed: true)])
     }
+}
+
+@Test @MainActor func alwaysAllowIsChosenBeforeTouchingAndOnlyWhenOffered() async {
+    let editor = SSHApplication(name: "Editor", path: "/Applications/Editor.app", identity: .apple("com.example.editor"))
+    for (application, offered, answer) in [
+        (editor, true, SSHAnswer.alwaysAllowApplication), (editor, false, .allow), (nil, true, .allow),
+    ] {
+        let rig = Rig(touchID: true, application: application, offersApproval: offered)
+        let asking = await rig.ask()
+        rig.model.allowsAlways = true
+        #expect(rig.model.allowsAlways == rig.model.canAlwaysAllow)
+        rig.sensor.answer(.passed)
+        await asking.value
+        #expect(rig.replies == [SSHReply(answer, touchIDPassed: true)])
+    }
+}
+
+@Test @MainActor func onlyOneOfTheTwoLongerChoicesIsOn() {
+    let editor = SSHApplication(name: "Editor", path: "/Applications/Editor.app", identity: .apple("com.example.editor"))
+    let model = Rig(touchID: true, application: editor, offersApproval: true).model!
+    model.allowsFiveMinutes = true
+    model.allowsAlways = true
+    #expect(model.allowsAlways && !model.allowsFiveMinutes)
+    model.allowsFiveMinutes = false
+    #expect(model.allowsAlways, "turning the other one off changes nothing")
+    model.allowsFiveMinutes = true
+    #expect(!model.allowsAlways && model.allowsFiveMinutes)
+    model.allowsFiveMinutes = false
+    #expect(!model.allowsAlways && !model.allowsFiveMinutes)
 }
 
 @Test @MainActor func aFingerThatIsNotRecognisedCanTryAgainInTheSameDialog() async {

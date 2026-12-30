@@ -2,7 +2,7 @@
 
 - Status: **Proposed** (built at the owner's request of 2026-12-25; the defaults below are the owner's to
   accept or change, O-29). Amends ADR 0023, which stays in force for everything else. ADR 0030 (accepted) changes one detail: while
-  locked the agent has no keys, but its socket stays.
+  locked the agent has no keys, but its socket stays. Changed 2026-12-30 at the owner's request: an approval can cover a key that requires Touch ID (below).
 - Date: 2026-12-25
 - Requirements: R-SSH-8 (new), R-SSH-5, R-SSH-7. Related: threat model T-13, T-19, T-32.
 
@@ -27,7 +27,9 @@ request was started from: Terminal in `Terminal → zsh → git → ssh`.
   - the connection is **forwarded** from another machine. The flag comes from the local `ssh`'s first
     `session-bind`; it is now sticky, because later binds on a forwarded connection come from the remote
     side and could otherwise clear it. An `ssh` that announces nothing is treated the same way;
-  - the key has **"Also require Touch ID"** on;
+  - the key has **"Also require Touch ID"** on, unless the approval was given with the finger: "Always allow from …" is a checkbox
+    in the Touch ID dialog, chosen before touching. It covers that one application and key. An approval from Settings, or one given
+    before the key required Touch ID, still asks for the finger;
   - the signature cannot be checked, or the application is one of Apple's command line tools (`zsh`, `python3`):
     approving an interpreter would approve anything that runs through it.
 - **Lifetime.** Approvals are stored in `ssh-agent.json` (format version 2, mode 0600, per device, not synced)
@@ -35,6 +37,16 @@ request was started from: Terminal in `Terminal → zsh → git → ssh`.
   unlocked: locked, the agent has no keys and no socket. Removing the application applies to the next
   request. Signing out or removing the account deletes the file. A damaged or newer file approves nothing.
 - The CLI agent (`urk agent`) is unchanged: it never asks (V1 behaviour).
+
+## Change of 2026-12-30: keys that require Touch ID
+Until then such a key could never be pre-approved. The owner uses one and asked for "always approve" in its dialog.
+- Stored as `keysWithoutTouchID` in the application's entry of `ssh-agent.json`. The format version stays 2: an older build ignores the
+  field and asks for the finger.
+- Settings › SSH shows it as "Without Touch ID: <keys>". Removing the application or taking the key away from it ends it. Turning "Also
+  require Touch ID" off and on again ends it for every application.
+- **What it gives up:** for that application the finger no longer proves that the owner is there. Anything running inside it can sign with
+  the key while UrKey is unlocked, so also a coding agent in an approved Claude or a script in an approved terminal. "Allow for 5 minutes" stays
+  the narrower choice. The dialog says so as soon as the checkbox is on.
 
 ## Alternatives considered
 - **Approve the connecting program** (`/usr/bin/ssh`): the same as turning confirmation off.

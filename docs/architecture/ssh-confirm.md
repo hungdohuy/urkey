@@ -104,8 +104,8 @@ with `AlwaysAllow`.
 Policy, for each sign request, in order:
 1. Key has "Confirm each use" **off** → allow, no prompt.
 2. A live grant for (fingerprint, executable path) → allow, no prompt.
-3. The application the request was started from is pre-approved for the key, the request is not forwarded and
-   the key does not require Touch ID → allow, no prompt (R-SSH-8, ADR 0028; `SSHApplications.swift`,
+3. The application the request was started from is pre-approved for the key and the request is not forwarded
+   → allow, no prompt. For a key that requires Touch ID only an approval that was given with the finger counts (`keysWithoutTouchID`) (R-SSH-8, ADR 0028; `SSHApplications.swift`,
    `MacApplicationIdentifier.swift`).
 4. The vault was unlocked for this very request and it is not forwarded → allow, no prompt (ADR 0030). For a key that
    requires Touch ID only when it was unlocked with Touch ID.
@@ -118,7 +118,9 @@ Policy, for each sign request, in order:
 Prompt panel (original design, `docs/ux/design-principles.md`): a floating, non-activating
 panel that does not steal typing focus from the terminal until clicked; it shows the key title
 and fingerprint, "requested by <program> (pid)", "forwarded" when flagged, and the destination
-fingerprint when sent. Buttons: **Deny** (default, Esc), **Allow**, **Allow for 5 minutes**.
+fingerprint when sent. Buttons: **Deny** (red, the default), **Allow**, **Allow for 5 minutes**,
+**Always allow from <application>**; with Touch ID the last two are checkboxes, at most one on. The panel opens in the middle of the screen
+that has the mouse pointer.
 Text says "requested by", not "verified" (ADR 0023). All strings say "UrKey".
 
 **While locked** (ADR 0030): the Rust agent calls `Confirm::keys_needed` before it answers a list request, and before it refuses a

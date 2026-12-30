@@ -24,8 +24,8 @@ public final class SSHPromptModel {
 
     public let request: SSHRequest
     public private(set) var touchID: TouchID
-    /// With Touch ID: the finger allows for five minutes. The choice is made before touching.
-    public var allowsFiveMinutes = false
+    /// With Touch ID: what the finger allows. The choice is made before touching.
+    private var fingerAnswer = SSHAnswer.allow
     /// Where the finger is asked for; a new one for each try.
     public private(set) var surface = BiometricSurface()
 
@@ -41,6 +41,21 @@ public final class SSHPromptModel {
 
     /// Five minutes are for one key and one program, so the program must be known.
     public var canAllowFiveMinutes: Bool { request.program != nil }
+    public var canAlwaysAllow: Bool { request.offersApproval && request.application != nil }
+
+    /// The two checkboxes of the Touch ID dialog. At most one is on.
+    public var allowsFiveMinutes: Bool {
+        get { fingerAnswer == .allowForFiveMinutes }
+        set { choose(.allowForFiveMinutes, on: newValue && canAllowFiveMinutes) }
+    }
+    public var allowsAlways: Bool {
+        get { fingerAnswer == .alwaysAllowApplication }
+        set { choose(.alwaysAllowApplication, on: newValue && canAlwaysAllow) }
+    }
+
+    private func choose(_ choice: SSHAnswer, on: Bool) {
+        if on { fingerAnswer = choice } else if fingerAnswer == choice { fingerAnswer = .allow }
+    }
 
     /// A button. While the key requires Touch ID only a deny counts: the finger is the allow.
     public func choose(_ choice: SSHAnswer) {
@@ -58,7 +73,7 @@ public final class SSHPromptModel {
         guard answer != nil, asked === surface else { return }
         switch result {
         case .passed:
-            finish(SSHReply(allowsFiveMinutes && canAllowFiveMinutes ? .allowForFiveMinutes : .allow, touchIDPassed: true))
+            finish(SSHReply(fingerAnswer, touchIDPassed: true))
         case .notPassed: touchID = .stopped
         case .unavailable: touchID = .unavailable
         }

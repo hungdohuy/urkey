@@ -114,7 +114,8 @@ the vault of an installed UrKey. Do not use the app in `DerivedData-Urkey` or on
       Add an app with **Add application…**. iTerm with session restoration on is expected to keep asking.
 - [ ] SSH agent with "Also require Touch ID" on: the prompt itself asks for the finger and **no second window** appears; a
       touch signs, Deny fails the signature, a wrong finger offers "Try Touch ID again". With "Allow for 5 minutes" checked first, the next
-      use does not ask. Lock the vault (⌘L) during a prompt: the prompt closes and the request fails.
+      use does not ask. With "Always allow from <app>" checked first, later uses from that app never ask, also after a lock, and Settings › SSH says
+      "Without Touch ID: <key>"; turn "Also require Touch ID" off and on, and it asks again. The panel opens in the middle of the screen. Lock the vault (⌘L) during a prompt: the prompt closes and the request fails.
 - [ ] **SSH while locked (R-SSH-9, ADR 0030):** lock UrKey, `ssh <host>`: one dialog names `ssh` and the terminal. Touch ID (signed build with
       biometric unlock on) or the master password unlocks, and the login goes on without a second question. With "Also require Touch ID" on and
       the password typed, the finger is still asked. Cancel fails the login, and another `ssh` within 30 s fails without a dialog. A wrong

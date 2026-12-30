@@ -156,10 +156,11 @@ the server over this device's, or revealing a private key. Copying, locking and 
 | Fill on a different website? | This login is for a, not b. | Fill anyway |
 
 The SSH approval panel is a security question from another program, not a confirmation of something the user started. It keeps its own
-buttons: "Deny" (the default), "Allow", "Allow for 5 minutes", "Always allow". When the key requires Touch ID there are no Allow
-buttons: the text says "Touch ID to sign with “…”" and the finger is the answer. While UrKey is locked the panel is "Unlock UrKey for SSH?" with
+buttons: "Deny" (red, and what Return does), "Allow", "Allow for 5 minutes", "Always allow from <app>". When the key requires Touch ID there are
+no Allow buttons: the text says "Touch ID to sign with “…”" and the finger is the answer. The two longer choices are then checkboxes, one at
+most, chosen before touching; "Always allow from <app>" says below it that the app no longer needs Touch ID. While UrKey is locked the panel is "Unlock UrKey for SSH?" with
 Touch ID, the master password, "Cancel" and "Unlock and allow". One request never opens two windows (ADR 0030).
 
-Both panels have one layout, centered: a 64 pt picture, the question, one line that says what answers it, a card with who asks and which
+Both panels open in the middle of the screen and have one layout, centered: a 64 pt picture, the question, one line that says what answers it, a card with who asks and which
 keys, then the buttons across the full width. **While Touch ID waits, Apple's fingerprint is that picture**, in the same place, without a box
 or a second illustration.

@@ -669,7 +669,7 @@ struct SSHTab: View {
     @ViewBuilder
     private func applicationsSection(_ model: SSHAgentSettingsModel) -> some View {
         SettingsSection("Pre-approved applications") {
-            SettingsNote("These applications, and anything you run inside them, can use your SSH keys without asking while UrKey is unlocked. Requests from another machine and keys that require Touch ID still ask. UrKey can check apps in the Applications folders; iTerm with session restoration on keeps asking.")
+            SettingsNote("These applications, and anything you run inside them, can use your SSH keys without asking while UrKey is unlocked. Requests from another machine still ask. So do keys that require Touch ID, unless you chose “Always allow” in the question and touched the sensor. UrKey can check apps in the Applications folders; iTerm with session restoration on keeps asking.")
             if let message = model.applicationError {
                 Banner(kind: .warning, text: message).accessibilityIdentifier("ssh.app.error")
             }
@@ -703,6 +703,11 @@ struct SSHTab: View {
                 if entry.id.isSingleBuild {
                     Text("Approved for this version only: after an update, UrKey asks again.")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if let titles = model.withoutTouchIDLabel(for: entry) {
+                    Text("Without Touch ID: \(titles)")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("ssh.app.withoutTouchID.\(index)")
                 }
             }
             Spacer()

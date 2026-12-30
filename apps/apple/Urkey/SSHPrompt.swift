@@ -40,20 +40,35 @@ struct TouchIDCheck: PresenceCheck {
 }
 
 /// A small floating panel. Non-activating: the program that asked stays the active app, and UrKey's windows
-/// do not come to the front.
+/// do not come to the front. It opens in the middle of the screen with the mouse pointer.
 @MainActor
 private func showPanel(_ view: some View) -> NSPanel {
+    let panel = makePanel(view)
+    panel.orderFrontRegardless()
+    panel.makeKey()
+    return panel
+}
+
+/// The panel in its place, not on screen yet.
+@MainActor
+func makePanel(_ view: some View) -> NSPanel {
     let panel = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 420, height: 300),
         styleMask: [.titled, .nonactivatingPanel, .utilityWindow], backing: .buffered, defer: false)
     panel.title = "UrKey"
-    panel.contentViewController = NSHostingController(rootView: view)
+    let content = NSHostingController(rootView: view)
+    panel.contentViewController = content
     panel.level = .floating
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
-    panel.center()
-    panel.orderFrontRegardless()
-    panel.makeKey()
+    // Its real size first: a panel that grows after it was placed is no longer in the middle.
+    content.view.layoutSubtreeIfNeeded()
+    panel.setContentSize(content.view.fittingSize)
+    let mouse = NSEvent.mouseLocation
+    if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+        let area = screen.visibleFrame, size = panel.frame.size
+        panel.setFrameOrigin(NSPoint(x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded()))
+    }
     return panel
 }
 
@@ -382,8 +397,8 @@ struct SSHPromptView: View {
 
     private var deny: some View {
         Button { model.choose(.deny) } label: { WideLabel("Deny") }
-            .buttonStyle(PillButtonStyle(kind: .accent, height: 38, wide: true))   // what Return does
-            .keyboardShortcut(.defaultAction)
+            .buttonStyle(PillButtonStyle(kind: .danger, height: 38, wide: true))
+            .keyboardShortcut(.defaultAction)   // Return never allows
             .accessibilityIdentifier("ssh.prompt.deny")
     }
 
@@ -391,11 +406,24 @@ struct SSHPromptView: View {
     @ViewBuilder
     private var touchToAllow: some View {
         if model.touchID != .unavailable {
-            Toggle("Allow for 5 minutes", isOn: $model.allowsFiveMinutes)
-                .toggleStyle(CheckStyle(pill: true))
-                .disabled(!model.canAllowFiveMinutes)
-                .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
-                .accessibilityIdentifier("ssh.prompt.fiveMinutes")
+            VStack(spacing: Theme.space2) {
+                Toggle("Allow for 5 minutes", isOn: $model.allowsFiveMinutes)
+                    .disabled(!model.canAllowFiveMinutes)
+                    .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
+                    .accessibilityIdentifier("ssh.prompt.fiveMinutes")
+                if model.canAlwaysAllow, let application = request.application {
+                    Toggle(isOn: $model.allowsAlways) { Text("Always allow from \(application.name)").lineLimit(1).truncationMode(.middle) }
+                        .accessibilityIdentifier("ssh.prompt.always")
+                    if model.allowsAlways {
+                        Text("Anything started from \(application.name) can then use this key without Touch ID while UrKey is unlocked. Change it in Settings › SSH.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("ssh.prompt.always.note")
+                    }
+                }
+            }
+            .toggleStyle(CheckStyle(pill: true))
         }
         HStack(spacing: Theme.space2) {
             deny

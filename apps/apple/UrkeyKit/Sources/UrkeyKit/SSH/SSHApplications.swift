@@ -45,28 +45,51 @@ public struct SSHApprovedApplication: Sendable, Equatable, Codable, Identifiable
     public var application: SSHApplication
     /// The fingerprints it may use; `nil` means every key, including keys added later.
     public var keys: [String]?
+    /// The fingerprints it may use without the finger although the key requires Touch ID. A key gets here only when the
+    /// user chose "Always allow" in the prompt and touched the sensor for it, never through `keys` or Settings.
+    public var keysWithoutTouchID: [String]?
 
-    public init(application: SSHApplication, keys: [String]?) {
+    public init(application: SSHApplication, keys: [String]?, keysWithoutTouchID: [String]? = nil) {
         self.application = application
         self.keys = keys
+        self.keysWithoutTouchID = keysWithoutTouchID
     }
 
     public func covers(_ fingerprint: String) -> Bool { keys?.contains(fingerprint) ?? true }
+
+    /// Whether it may use the key without a prompt.
+    public func approves(_ fingerprint: String, requiresTouchID: Bool) -> Bool {
+        covers(fingerprint) && (!requiresTouchID || keysWithoutTouchID?.contains(fingerprint) == true)
+    }
+
+    /// Changes the keys it may use. A key taken away also loses its approval without Touch ID, so giving it back asks
+    /// for the finger again.
+    public mutating func setKeys(_ keys: [String]?) {
+        self.keys = keys
+        keysWithoutTouchID = keysWithoutTouchID?.filter(covers)
+    }
 }
 
 extension [SSHApprovedApplication] {
-    func approves(_ identity: SSHAppIdentity, fingerprint: String) -> Bool {
-        contains { $0.id == identity && $0.covers(fingerprint) }
+    func approves(_ identity: SSHAppIdentity, fingerprint: String, requiresTouchID: Bool) -> Bool {
+        contains { $0.id == identity && $0.approves(fingerprint, requiresTouchID: requiresTouchID) }
     }
 
-    /// Adds `fingerprint` to the entry of `application`, or a new entry for just that key.
-    mutating func approve(_ application: SSHApplication, fingerprint: String) {
-        guard let index = firstIndex(where: { $0.id == application.identity }) else {
-            append(SSHApprovedApplication(application: application, keys: [fingerprint]))
-            return
-        }
+    /// Adds `fingerprint` to the entry of `application`, or a new entry for just that key. `withTouchID`: the key requires
+    /// Touch ID and the finger was checked for this approval, so later uses do not ask for it.
+    mutating func approve(_ application: SSHApplication, fingerprint: String, withTouchID: Bool = false) {
+        let index = firstIndex { $0.id == application.identity } ?? endIndex
+        if index == endIndex { append(SSHApprovedApplication(application: application, keys: [fingerprint])) }
         self[index].application = application   // the current name and place
         if !self[index].covers(fingerprint) { self[index].keys?.append(fingerprint) }
+        if withTouchID, !self[index].approves(fingerprint, requiresTouchID: true) {
+            self[index].keysWithoutTouchID = (self[index].keysWithoutTouchID ?? []) + [fingerprint]
+        }
+    }
+
+    /// Every application asks for the finger again for this key.
+    public mutating func requireTouchIDAgain(for fingerprint: String) {
+        for index in indices { self[index].keysWithoutTouchID?.removeAll { $0 == fingerprint } }
     }
 }
 
