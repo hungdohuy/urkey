@@ -64,7 +64,8 @@ enum AppIcon: String, CaseIterable {
 }
 
 extension Image {
-    /// Hidden from VoiceOver: the button or text next to it says what it means.
+    /// Hidden from VoiceOver: the button or text next to it says what it means. Never the icon of a menu entry: use
+    /// `Label(_:icon:)` or `Button(_:icon:)` there.
     init(_ icon: AppIcon) { self.init(decorative: icon.asset) }
 
     /// An icon that stands alone, with the words VoiceOver reads.
@@ -79,7 +80,9 @@ extension Button where Label == SwiftUI.Label<Text, Image> {
 }
 
 extension Label where Title == Text, Icon == Image {
+    /// The icon has an empty label instead of being decorative: iOS hides a whole menu entry from VoiceOver when its
+    /// image is decorative, and an icon-only button loses its button trait.
     init(_ title: String, icon: AppIcon) {
-        self.init { Text(verbatim: title) } icon: { Image(icon) }
+        self.init { Text(verbatim: title) } icon: { Image(icon, label: "") }
     }
 }

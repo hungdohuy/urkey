@@ -64,13 +64,35 @@ final class ScreenshotUITests: XCTestCase {
     }
 
     private func dismissKeyboard(_ app: XCUIApplication) {
+        waitForKeyboardToSettle(app)
         // With a hardware keyboard connected to the simulator the software keyboard exists but stays off screen.
         guard app.keyboards.count > 0, app.keyboards.firstMatch.frame.minY < app.frame.maxY else { return }
+        // On a new simulator iOS puts its "Speed up your typing" tip over the keys once; Return is under it.
+        let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Speed up your typing'")).firstMatch
+        if tip.exists {
+            // Not the app's own Continue (kit.continue).
+            app.buttons.matching(NSPredicate(format: "label == 'Continue' AND identifier == ''")).firstMatch.tap()
+            _ = tip.waitForNonExistence(timeout: 5)
+        }
         for name in ["Return", "return", "Done", "done", "Go", "go"] where app.keyboards.buttons[name].exists {
             app.keyboards.buttons[name].tap()
             break
         }
         if app.keyboards.count > 0 { app.swipeDown() }
+        waitForKeyboardToSettle(app)
+    }
+
+    /// The keyboard slides in after the first tap on a field, and typing does not wait for it. Until it stops, the
+    /// controls of the screen move and a tap on one can miss.
+    private func waitForKeyboardToSettle(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        var last: CGRect?
+        for _ in 0..<10 {
+            let now = keyboard.exists ? keyboard.frame : .zero
+            if now == last { return }
+            last = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     private func openTab(_ app: XCUIApplication, _ label: String) {
@@ -257,7 +279,9 @@ final class ScreenshotUITests: XCTestCase {
         shot("dialog-discard")
         tap(app.alerts.buttons["Keep editing"].firstMatch)
         XCTAssertEqual(app.textFields["editor.title"].value as? String, "Draft")
-        // Another tab closes the editor, so it asks too and stays here until the answer.
+        // Another tab closes the editor, so it asks too and stays here until the answer. The keyboard is still up
+        // after "Keep editing" and covers the tab bar, so it goes first or the tap would hit a key.
+        dismissKeyboard(app)
         openTab(app, "Generator")
         tap(app.alerts.buttons["Discard changes"].firstMatch)
         XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))

@@ -21,6 +21,9 @@ struct UnlockedTabs: View {
     }
 
     var body: some View {
+        // Read so that the view updates when the question comes up: only then does the tab bar go back to `tab`. Without
+        // it the bar stays on the tapped tab, and the editor with its question is out of sight.
+        let _ = vault.asksToDiscard
         TabView(selection: selection) {
             Tab("Vault", image: AppIcon.login.asset, value: AppTab.vault) {
                 VaultTab(vault: vault, isActive: tab == .vault)

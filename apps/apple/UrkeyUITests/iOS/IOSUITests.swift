@@ -47,13 +47,35 @@ final class IOSUITests: XCTestCase {
 
     /// Hides the software keyboard so it does not cover the button below a form.
     private func dismissKeyboard(_ app: XCUIApplication) {
+        waitForKeyboardToSettle(app)
         // With a hardware keyboard connected to the simulator the software keyboard exists but stays off screen.
         guard app.keyboards.count > 0, app.keyboards.firstMatch.frame.minY < app.frame.maxY else { return }
+        // On a new simulator iOS puts its "Speed up your typing" tip over the keys once; Return is under it.
+        let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Speed up your typing'")).firstMatch
+        if tip.exists {
+            // Not the app's own Continue (kit.continue).
+            app.buttons.matching(NSPredicate(format: "label == 'Continue' AND identifier == ''")).firstMatch.tap()
+            _ = tip.waitForNonExistence(timeout: 5)
+        }
         for name in ["Return", "return", "Done", "done", "Go", "go"] where app.keyboards.buttons[name].exists {
             app.keyboards.buttons[name].tap()
             break
         }
         if app.keyboards.count > 0 { app.swipeDown() }
+        waitForKeyboardToSettle(app)
+    }
+
+    /// The keyboard slides in after the first tap on a field, and typing does not wait for it. Until it stops, the
+    /// controls of the screen move and a tap on one can miss.
+    private func waitForKeyboardToSettle(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        var last: CGRect?
+        for _ in 0..<10 {
+            let now = keyboard.exists ? keyboard.frame : .zero
+            if now == last { return }
+            last = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     /// The navigation back button. Every level of the stack has one, so take the one that can be hit.
@@ -330,6 +352,33 @@ final class IOSUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "deleting asks for confirmation")
         confirm.tap()
         XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 10), "the vault is empty again")
+    }
+
+    /// Every other tab would close the editor, so a tap on one asks first and the draft stays on screen meanwhile.
+    func testAnotherTabAsksBeforeADraftIsDiscarded() throws {
+        let app = try launch()
+        try reachTheVault(app)
+        tap(any(app, "toolbar.new"))
+        tap(app.buttons["Login"].firstMatch)
+        let title = app.textFields["editor.title"]
+        type("Draft", into: title)
+        dismissKeyboard(app)   // it covers the tab bar
+
+        for tab in ["Generator", "Settings", "Search"] {
+            openTab(app, tab)
+            let keep = app.alerts.buttons["Keep editing"].firstMatch
+            XCTAssertTrue(keep.waitForExistence(timeout: 5), "\(tab) asks about the draft")
+            keep.tap()
+            XCTAssertTrue(keep.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.tabBars.buttons["Vault"].isSelected, "\(tab): the tab bar went back to Vault")
+            XCTAssertEqual(title.value as? String, "Draft")
+        }
+
+        openTab(app, "Generator")
+        tap(app.alerts.buttons["Discard changes"].firstMatch)
+        XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5), "the tapped tab opens after the answer")
+        openTab(app, "Vault")
+        XCTAssertTrue(any(app, "list.empty").waitForExistence(timeout: 5), "the draft is gone and nothing was saved")
     }
 
     /// The Generator tab makes a value, Copy lights up its card and says so without showing the value.

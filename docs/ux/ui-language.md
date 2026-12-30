@@ -72,6 +72,8 @@ the sidebar button, share sheets), GitHub's mark on links to the repository, our
 Rules:
 - Icons are drawn with Lucide's 2 px line, never filled, except a favorite's star.
 - An icon-only button always has a label for screen readers and a tooltip on web and Mac; the label is the button's words from §2.
+- Native menu entries take their icon from `Button(_:icon:)` or `Label(_:icon:)`, never from a decorative `Image`: iOS then hides the
+  whole entry from VoiceOver, not only the icon.
 - The main action of the vault, "New", shows its icon and the word in the accent colour on web and Mac; the iPhone's bar has room for
   the icon only. Rows of the New, row and item menus have their icon in front of the words, the same one as in the sidebar.
 - State is never shown by colour or icon alone: words go with it.
