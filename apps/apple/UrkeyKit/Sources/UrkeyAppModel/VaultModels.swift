@@ -391,9 +391,7 @@ public final class ItemDetailModel {
     @discardableResult
     public func copy(_ field: ConcealedField) async -> CopyReceipt? {
         do {
-            let receipt = app.copySecret(try await data.reveal(id, field), kind: field.copiedKind)
-            app.used(id)
-            return receipt
+            return app.copySecret(try await data.reveal(id, field), kind: field.copiedKind)
         } catch let failure as UrkeyError {
             error = failure
             return nil
@@ -411,7 +409,6 @@ public final class ItemDetailModel {
     @discardableResult
     public func copyTotp() -> CopyReceipt? {
         guard let totp else { return nil }
-        app.used(id)
         return app.copySecret(totp.code, kind: .oneTimeCode)
     }
 

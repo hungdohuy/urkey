@@ -15,7 +15,7 @@ import Testing
 private let outputDirectory = ProcessInfo.processInfo.environment["URKEY_SCREENSHOT_DIR"]
 
 /// Enough of a session for the models to be built; the screens under test never call it.
-private final class StubSession: VaultSessionProviding, @unchecked Sendable {
+final class StubSession: VaultSessionProviding, @unchecked Sendable {
     let stubData: any VaultData
     private let onlyDevice: Bool
     let isDeviceOnly: Bool
@@ -115,7 +115,7 @@ private final class HeldUnlock: SSHUnlockPresenting {
 /// Draws the view with AppKit's own view hierarchy (an offscreen window), so text fields, secure
 /// fields and buttons render as real controls; `ImageRenderer` would draw placeholders for them.
 /// A small made-up vault for the screenshots.
-private final class StubData: VaultData, @unchecked Sendable {
+final class StubData: VaultData, @unchecked Sendable {
     private let isEmpty: Bool
     private let loginsOnly: Bool
     init(empty: Bool = false, loginsOnly: Bool = false) { isEmpty = empty; self.loginsOnly = loginsOnly }
@@ -393,10 +393,23 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         await conflict.load()
         await conflict.open("5")
         try render(AttentionView(model: conflict, items: vault.items), named: "15-attention", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).menuBarPanelShape().environment(vaultApp), named: "21g-menubar-blank", appearance: appearance, size: NSSize(width: 380, height: 180), into: directory)
+        menuBar.query = "al"
+        await menuBar.refresh()
+        menuBar.moveSelection(by: 1)
         await menuBar.copyPassword("2")   // its row says so for 3 s
-        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
-        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Copy one-time code"), named: "21b-menubar-tooltip", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).menuBarPanelShape().environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Copy username (⌘U)"), named: "21b-menubar-tooltip", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Quit UrKey (⌘Q)"), named: "21c-menubar-tooltip-bar", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        menuBar.query = ""
+        await menuBar.refresh()
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions(), layout: QuickAccessLayout(isWide: true)).menuBarPanelShape(isWide: true).environment(vaultApp), named: "21f-quick-access-empty", appearance: appearance, size: NSSize(width: 680, height: 220), into: directory)
+        menuBar.query = "al"
+        await menuBar.refresh()
+        menuBar.moveSelection(by: 1)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions(), layout: QuickAccessLayout(isWide: true)).menuBarPanelShape(isWide: true).environment(vaultApp), named: "21e-quick-access", appearance: appearance, size: NSSize(width: 680, height: 460), into: directory)
+        menuBar.query = ""
+        await menuBar.refresh()
         menuBar.openGenerator()
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Back to search (Esc)"), named: "21d-menubar-tooltip-back", appearance: appearance, size: NSSize(width: 380, height: 340), into: directory)
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21a-menubar-generator", appearance: appearance, size: NSSize(width: 380, height: 340), into: directory)
@@ -519,6 +532,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 20 + 36 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6 + 2)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 20 + 36 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6 + 2 + 6)
 }
 #endif

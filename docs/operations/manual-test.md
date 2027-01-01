@@ -133,16 +133,17 @@ the vault of an installed UrKey. Do not use the app in `DerivedData-Urkey` or on
 - [ ] **Menu bar** (`docs/ux/menu-bar-quick-access.md`): a UrKey glyph is in the menu bar. Check it in a light and a
       dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: before setup it says
       "Set up UrKey" and Get Started opens the window; unlocked, the
-      search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 30 s", paste it
-      once, it is gone after 30 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
+      search field has the cursor and nothing is listed; type a name, ↑ ↓ move, ⌘U copies the username and ⌘T the one-time code ("Copied · clears in 30 s"), Return copies
+      the password and closes the panel (paste it once, it is gone after 30 s), ⋯ has Open in UrKey / Open Website, Esc closes.
       Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, a
       touch unlocks without a click ("Use master password" brings the window forward with the field); otherwise Unlock UrKey… brings the window forward.
-- [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays); Open UrKey reopens the
-      window; Quit UrKey quits. Turn "Show UrKey in the menu bar" off: the item disappears and closing the window
+- [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays) and its Dock icon goes; Open UrKey, or opening it
+      from Spotlight, reopens the window with the icon; copy a password, close the window and quit from the menu bar: the clipboard is empty; Quit UrKey quits. Turn "Show UrKey in the menu bar" off: the item disappears and closing the window
       quits again.
-- [ ] Quick Access shortcut (Settings › General): off by default. Choose ⌃⌥Space, press it from another app: the
-      popover opens with the search focused (locked: the unlock prompt). Choose ⌘⇧\ and the first no longer works.
-      Pick one macOS already uses: Settings says it is taken. Set it back to Off.
+- [ ] Quick Access shortcut (Settings › General): off by default. Choose ⌥⌘\, press it from another app, also in full screen and on a second display: the
+      short search bar opens in the middle, where Spotlight does, with the cursor in it (locked: the unlock prompt). Type: the results and the keys open below it. From a password field in Safari: shortcut, type a name, Return, ⌘V fills
+      the field without a click. Press the shortcut twice: the panel closes again. Set it to Off: nothing
+      happens any more. Drag the item out of the menu bar with ⌘: the switch in Settings is off.
 - [ ] "Open UrKey at login": turn it on, log out and in, UrKey starts (in an ad-hoc build the switch may refuse, then a
       message appears; with a signed build it must work). Turn it off again.
 - [ ] **A vault on this Mac only** (ADR 0027 §7; test data, and only when no other vault is on this Mac): Welcome › "No server? Keep it on

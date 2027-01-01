@@ -8,14 +8,21 @@ import UrkeyKit
 /// The global shortcuts offered for Quick Access. Off is `nil` (the default). Carbon key codes live in
 /// the app target's registrar, so this stays free of platform headers.
 public enum QuickAccessHotkey: String, CaseIterable, Sendable, Equatable {
-    case controlOptionSpace
-    case commandShiftBackslash
+    case optionCommandBackslash
+
+    /// The saved choice. The two earlier presets were ⌃⌥Space, which macOS uses to switch the keyboard language, and ⌘⇧\,
+    /// Safari's tab overview: whoever chose one has this one now (owner, 2026-12-30).
+    init?(saved: String) {
+        switch saved {
+        case Self.optionCommandBackslash.rawValue, "controlOptionSpace", "commandShiftBackslash": self = .optionCommandBackslash
+        default: return nil
+        }
+    }
 
     /// What Settings shows and VoiceOver reads.
     public var title: String {
         switch self {
-        case .controlOptionSpace: "⌃⌥Space"
-        case .commandShiftBackslash: "⌘⇧\\"
+        case .optionCommandBackslash: "⌥⌘\\"
         }
     }
 }
@@ -48,6 +55,8 @@ public struct MenuBarRow: Identifiable, Equatable, Sendable {
     public let title: String
     /// The username if the item has one in its summary, else the host.
     public let detail: String
+    /// The website's host, shown where there is room for it beside the username. Empty if `detail` is the host already.
+    public var host = ""
     /// What there is to copy: a button each.
     public let hasUsername: Bool
     public let hasPassword: Bool
@@ -94,8 +103,6 @@ public enum MenuBarSetupState: Equatable, Sendable {
 public final class MenuBarModel {
     /// The most matches shown for a query (arrow keys move through them).
     public nonisolated static let maxRows = 8
-    /// The logins shown before anything is typed: the last used or edited (owner, 2026-12-30).
-    public nonisolated static let maxRecent = 3
     /// How long the popover may stay out of focus before its query and results are dropped.
     public nonisolated static let idleClear: Duration = .seconds(30)
     /// How long a confirmation stays in the popover.
@@ -103,6 +110,8 @@ public final class MenuBarModel {
 
     public var query = ""
     public private(set) var rows: [MenuBarRow] = []
+    /// The query `rows` answer. While it differs from `query` the search is still running, and no key may copy from the old rows.
+    private var rowsQuery = ""
     /// The highlighted row (Return acts on it), or `nil`.
     public private(set) var selectedIndex: Int?
     /// A short confirmation or failure message, never a value ("Password copied · clears in 30 s").
@@ -128,7 +137,7 @@ public final class MenuBarModel {
     /// The biometric to offer in the locked popover ("Unlock with Touch ID"), or `nil`.
     public var biometricOption: BiometricKind? { state == .locked ? lockModel.biometricOption : nil }
 
-    /// Set by the app: shows the popover (the hotkey's job). `nil` in tests that do not need it.
+    /// Set by the app: shows the popover, or closes an open one (the hotkey's job). `nil` in tests that do not need it.
     public var presentPopover: (@MainActor () -> Void)?
 
     private unowned let app: AppModel
@@ -150,7 +159,7 @@ public final class MenuBarModel {
         self.loginItem = loginItem
         self.lockModel = LockModel(app: app, isMenuBar: true)
         isEnabled = app.settings.menuBarEnabled
-        hotkey = app.settings.quickAccessHotkey.flatMap(QuickAccessHotkey.init(rawValue:))
+        hotkey = app.settings.quickAccessHotkey.flatMap(QuickAccessHotkey.init(saved:))
         opensAtLogin = loginItem.isEnabled
     }
 
@@ -200,7 +209,7 @@ public final class MenuBarModel {
             try registrar.register(hotkey) { [weak self] in self?.hotkeyPressed() }
         } catch {
             registrar.unregister()
-            hotkeyError = "\(hotkey.title) is already used by another app or by macOS. Choose another shortcut."
+            hotkeyError = "\(hotkey.title) is already used by another app or by macOS, so UrKey cannot use it."
         }
     }
 
@@ -260,6 +269,7 @@ public final class MenuBarModel {
         feedbackTask = nil
         query = ""
         rows = []
+        rowsQuery = ""
         selectedIndex = nil
         feedback = nil
         copiedRow = nil
@@ -269,50 +279,53 @@ public final class MenuBarModel {
 
     // MARK: search
 
-    /// Rows for the current query: matches of the vault search, or the last used or edited logins
-    /// when the query is blank. Logins only, summaries only. Does nothing unless unlocked.
+    /// The vault has no login at all, so there is nothing to search for.
+    public var hasNoLogins: Bool { state == .unlocked && app.vault?.items.contains { $0.type == "login" } == false }
+
+    /// The search for what is typed is done and found nothing.
+    public var foundNothing: Bool { rows.isEmpty && rowsQuery == query && !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// Rows for the current query: matches of the vault search. None before something is typed (owner, 2026-12-30), so no key acts
+    /// on a login that is not shown. Logins only, summaries only. Does nothing unless unlocked.
     public func refresh() async {
         generation += 1
-        let mine = generation
+        let mine = generation, asked = query
         guard state == .unlocked, let vault = app.vault, let data = app.session?.data else {
             rows = []
             selectedIndex = nil
             return
         }
-        let blank = query.trimmingCharacters(in: .whitespaces).isEmpty
-        var candidates: [ItemSummary]
-        if blank {
-            candidates = vault.items.map { (item: $0, at: lastTouched($0)) }.sorted { $0.at > $1.at }.map(\.item)
-        } else {
-            let ids: Set<String>
-            do { ids = Set(try await data.search(query)) } catch {
-                guard mine == generation else { return }
-                rows = []
-                selectedIndex = nil
-                return
-            }
-            // Locked, cleared or overtaken while the search ran: its answer is dropped.
-            guard mine == generation, state == .unlocked else { return }
-            candidates = vault.items.filter { ids.contains($0.id) }
-                .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        guard !asked.trimmingCharacters(in: .whitespaces).isEmpty else {
+            rows = []
+            rowsQuery = asked
+            selectedIndex = nil
+            return
         }
-        let shown = candidates.filter { $0.type == "login" }.prefix(blank ? Self.maxRecent : Self.maxRows)
+        let ids: Set<String>
+        do { ids = Set(try await data.search(asked)) } catch {
+            guard mine == generation else { return }
+            rows = []
+            rowsQuery = asked
+            selectedIndex = nil
+            return
+        }
+        // Locked, cleared or overtaken while the search ran: its answer is dropped.
+        guard mine == generation, state == .unlocked else { return }
+        let shown = vault.items.filter { $0.type == "login" && ids.contains($0.id) }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            .prefix(Self.maxRows)
         // The list does not say whether a login has a password; the item does, without the value.
         var withoutPassword: Set<String> = []
         for item in shown where (try? await data.item(item.id))?.fields?["has_password"] == .bool(false) { withoutPassword.insert(item.id) }
         guard mine == generation, state == .unlocked else { return }
         rows = shown.map { Self.row($0, hasPassword: !withoutPassword.contains($0.id)) }
+        rowsQuery = asked
         selectedIndex = rows.isEmpty ? nil : 0
-    }
-
-    /// The later of the last use on this Mac and the last edit anywhere.
-    private func lastTouched(_ item: ItemSummary) -> Date {
-        max(app.lastUsed[item.id] ?? .distantPast, ItemTimestamp.date(item.updatedAt) ?? .distantPast)
     }
 
     private static func row(_ item: ItemSummary, hasPassword: Bool) -> MenuBarRow {
         MenuBarRow(
-            id: item.id, title: item.title, detail: item.subtitle.isEmpty ? item.host : item.subtitle,
+            id: item.id, title: item.title, detail: item.subtitle.isEmpty ? item.host : item.subtitle, host: item.subtitle.isEmpty ? "" : item.host,
             hasUsername: !item.subtitle.isEmpty, hasPassword: hasPassword, hasTotp: item.hasTotp, hasWebsite: !item.host.isEmpty, iconPng: item.iconPng)
     }
 
@@ -322,30 +335,58 @@ public final class MenuBarModel {
         selectedIndex = min(max(current + step, 0), rows.count - 1)
     }
 
-    /// Return: copies the password of the highlighted row.
-    public func performPrimaryAction() async {
-        guard let index = selectedIndex, rows.indices.contains(index) else { return }
-        await copyMain(rows[index])
+    /// The highlighted row of what is typed now. Return can be faster than the search: the rows still on screen are then for
+    /// an older query, and copying from them would copy the password of another login.
+    private func highlightedRow() async -> MenuBarRow? {
+        // More than once only if the search started by typing overtakes this one.
+        for _ in 0..<3 where rowsQuery != query { await refresh() }
+        guard rowsQuery == query, let index = selectedIndex, rows.indices.contains(index) else { return nil }
+        return rows[index]
     }
 
-    /// Return or a click on a row: its password, or the username of a login without one.
-    public func copyMain(_ row: MenuBarRow) async {
+    /// The highlighted row as it is on screen, for the list of keys.
+    public var highlighted: MenuBarRow? { selectedIndex.flatMap { rows.indices.contains($0) ? rows[$0] : nil } }
+
+    /// Return: copies the password of the highlighted row. Whether it did: the panel then closes, ready to paste.
+    @discardableResult
+    public func performPrimaryAction() async -> Bool {
+        guard let row = await highlightedRow() else { return false }
+        return await copyMain(row)
+    }
+
+    /// ⌘U and ⌘T: a value of the highlighted row. The panel stays open for the next one.
+    public func copyFromHighlighted(_ field: MenuBarField) async {
+        guard let row = await highlightedRow() else { return }
+        let has = switch field {
+        case .username: row.hasUsername
+        case .password: row.hasPassword
+        case .oneTimeCode: row.hasTotp
+        }
+        guard has else { return say("\(row.title) has no \(field.label.lowercased()).") }
+        await copy(field, of: row.id)
+    }
+
+    /// Return or a click on a row: its password, or the username of a login without one. Whether it was copied.
+    @discardableResult
+    public func copyMain(_ row: MenuBarRow) async -> Bool {
         await copy(row.hasPassword ? .password : .username, of: row.id)
     }
 
     // MARK: actions on a row (each reveals on demand and drops the value at once)
 
-    public func copy(_ field: MenuBarField, of id: String) async {
-        guard state == .unlocked, let data = app.session?.data else { return }
+    @discardableResult
+    public func copy(_ field: MenuBarField, of id: String) async -> Bool {
+        guard state == .unlocked, let data = app.session?.data else { return false }
         do {
             let value = switch field {
             case .username: try await data.reveal(id, .username)
             case .password: try await data.reveal(id, .password)
             case .oneTimeCode: try await data.totp(id, at: Date()).code
             }
-            finishCopy(value, field.label, row: id, field: field)
+            return finishCopy(value, field.label, row: id, field: field)
         } catch {
             say("\(field.label) could not be copied.")
+            return false
         }
     }
 
@@ -353,11 +394,12 @@ public final class MenuBarModel {
 
     /// The only place a value is used: straight into the clipboard service, never stored here. A lock
     /// that happened while the value was being read wins (the clipboard was already cleared for it).
-    private func finishCopy(_ value: String, _ label: String, row: String? = nil, field: MenuBarField? = nil) {
-        guard state == .unlocked else { return }
+    @discardableResult
+    private func finishCopy(_ value: String, _ label: String, row: String? = nil, field: MenuBarField? = nil) -> Bool {
+        guard state == .unlocked else { return false }
         let receipt = app.clipboard.copy(value)
-        if let row { app.used(row) }
         say("\(label) copied · clears in \(receipt.clearsIn.components.seconds) s", row: row, field: field)
+        return true
     }
 
     // MARK: password generator
@@ -396,7 +438,6 @@ public final class MenuBarModel {
         var raw: String?
         if case .array(let urls)? = detail.fields?["urls"] { raw = urls.first?["url"]?.stringValue }
         guard let url = raw.flatMap(Self.safeWebURL) else { return say("No website to open.") }
-        app.used(id)
         opener.open(url)
     }
 

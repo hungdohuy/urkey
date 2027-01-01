@@ -304,7 +304,7 @@ login". Full spec: [`menu-bar-quick-access.md`](menu-bar-quick-access.md).
 
 Native Mac menu bar: File › New Login ⌘N, New Secure Note ⇧⌘N, New SSH Key ⌥⌘N; Edit › Find Items ⌘F;
 Vault › Sort By, Needs Attention, Sync Now ⌘R, Lock ⌘L; UrKey › Settings ⌘,. Menu bar popover: ↑ ↓, Return (copy
-password), Esc, ⌘L; optional global Quick Access ⌃⌥Space or ⌘⇧\ (off by default). Every toolbar command is
+password and close), ⌘U (copy username), ⌘T (copy one-time code), Esc, ⌘L; optional global Quick Access ⌥⌘\ (off by default; opens the panel wide, at Spotlight's place, with these keys listed). Every toolbar command is
 also a menu command. On iPad the Vault menu has Lock ⌘L.
 
 Single-key shortcuts work when focus is not in a text field (avoids clashing with browser

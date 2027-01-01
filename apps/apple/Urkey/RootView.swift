@@ -46,10 +46,12 @@ struct RootView: View {
             await DemoAccount.takeFromLaunchArguments()?.open(in: app)
             #endif
         }
-        // Quitting locks: the models go and the clipboard is cleared if it still holds our copy.
-        .onReceive(NotificationCenter.default.publisher(for: Self.willTerminate)) { _ in
+        #if os(iOS)
+        // Quitting locks: the models go and the clipboard is cleared if it still holds our copy (on the Mac: `AppBootstrap`).
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
             app.lock()
         }
+        #endif
     }
 
     @ViewBuilder private func unlocked(_ vault: VaultModel) -> some View {
@@ -59,10 +61,4 @@ struct RootView: View {
         UnlockedTabs(vault: vault)
         #endif
     }
-
-    #if os(macOS)
-    private static let willTerminate = NSApplication.willTerminateNotification
-    #else
-    private static let willTerminate = UIApplication.willTerminateNotification
-    #endif
 }

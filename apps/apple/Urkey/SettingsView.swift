@@ -136,14 +136,14 @@ private struct MenuBarSettings: View {
             if let error = model.hotkeyError {
                 Text(error).font(.caption).foregroundStyle(Theme.danger).accessibilityIdentifier("settings.menubar.hotkeyError")
             }
-            SettingsNote("The shortcut opens the menu bar window from any app. It is off until you choose one.")
+            SettingsNote("The shortcut opens the menu bar window from any app. It is off until you choose one. There, Return copies the password and closes the window, ⌘U copies the username and ⌘T the one-time code.")
             SettingsDivider()
             Toggle("Open UrKey at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
                 .accessibilityIdentifier("settings.openAtLogin")
             if let error = model.loginItemError {
                 Text(error).font(.caption).foregroundStyle(Theme.danger).accessibilityIdentifier("settings.openAtLogin.error")
             }
-            SettingsNote("While the menu bar item is shown, closing the window keeps UrKey running. Use Quit UrKey to quit.")
+            SettingsNote("While the menu bar item is shown, closing the window keeps UrKey running there, without a Dock icon. Use Quit UrKey to quit.")
         }
     }
 }
