@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
-/// The editor's header for a login (screens.md §3.9, ADR 0026): the 44 pt icon tile is the control.
+/// The editor's header for a login (screens.md §3.9, ADR 0026): the 60 pt icon tile is the control.
 /// Mac: hovering dims it and shows a pencil. iPhone and iPad: a small pencil badge is always there.
 /// Clicking opens a menu: choose from the built-in collection, choose an image, remove. The site icon is
 /// fetched by itself (ItemEditorModel, about 3 s after the website stops changing), never by a button. The automatic fetch is the only
@@ -23,38 +23,25 @@ struct IconEditorHeader: View {
     @State private var photo: PhotosPickerItem?
     #endif
 
-    #if os(macOS)
     private let tileSize: CGFloat = 60
-    #else
-    private let tileSize: CGFloat = 44
-    #endif
+    static let note = "UrKey fetches the site's icon by itself a few seconds after you enter its website. It asks Google for it, or the website itself. Turn this off in Settings."
 
     private var isFetching: Bool { editor.iconState == .fetching }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
-            #if os(macOS)
-            // Mac (native-ui-refresh.md): the 60 pt icon control and the large filled title field.
             Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2)
                 .accessibilityIdentifier("editor.heading")
             HStack(spacing: Theme.space3) {
                 menu
                 EditorTitleField(title: $editor.title)
             }
-            #else
-            HStack(spacing: Theme.space3) {
-                menu
-                Text(heading)
-                    .font(.title2.weight(.semibold))
-                    .accessibilityIdentifier("editor.heading")
-            }
-            #endif
             if case .failed(let message) = editor.iconState {
                 Label(message, icon: .error)
                     .font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("editor.icon.message")
             }
-            Text("UrKey fetches the site's icon by itself a few seconds after you enter its website. It asks Google for it, or the website itself. Turn this off in Settings.")
+            Text(Self.note)
                 .font(.caption).foregroundStyle(.secondary)
                 .accessibilityIdentifier("editor.icon.caption")
         }
@@ -120,11 +107,11 @@ struct IconEditorHeader: View {
         }
         #else
         Image(.edit)
-            .font(.system(size: 10))
-            .foregroundStyle(.white)
-            .frame(width: 18, height: 18)
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.accentText)
+            .frame(width: 22, height: 22)
             .background(Circle().fill(Theme.accent))
-            .offset(x: 16, y: 16)
+            .offset(x: 23, y: 23)
             .allowsHitTesting(false)
         #endif
     }
@@ -174,6 +161,7 @@ struct BuiltinIconPicker: View {
                 }
                 .padding(Theme.space4)
             }
+            .dialogPage()
             .navigationTitle("Choose an icon")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

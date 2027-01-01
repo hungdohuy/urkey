@@ -21,19 +21,22 @@ struct UnlockedTabs: View {
     }
 
     var body: some View {
+        // Read so that the view updates when the question comes up: only then does the tab bar go back to `tab`. Without
+        // it the bar stays on the tapped tab, and the editor with its question is out of sight.
+        let _ = vault.asksToDiscard
         TabView(selection: selection) {
             Tab("Vault", image: AppIcon.login.asset, value: AppTab.vault) {
-                VaultTab(vault: vault, isActive: tab == .vault).toastHost()
+                VaultTab(vault: vault, isActive: tab == .vault)
             }
             .badge(vault.conflicts.count)
             Tab("Generator", image: AppIcon.generate.asset, value: AppTab.generator) {
-                GeneratorTab(vault: vault).toastHost()
+                GeneratorTab(vault: vault)
             }
             Tab("Settings", image: AppIcon.settings.asset, value: AppTab.settings) {
-                SettingsList().toastHost()
+                SettingsList()
             }
             Tab(value: AppTab.search, role: .search) {
-                SearchTab(vault: vault).toastHost()
+                SearchTab(vault: vault)
             }
         }
         .tabViewStyle(.sidebarAdaptable)

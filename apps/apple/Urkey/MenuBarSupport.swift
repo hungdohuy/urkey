@@ -36,11 +36,12 @@ final class InMemoryLoginItem: LoginItemControlling {
 }
 
 /// One global hotkey through Carbon's `RegisterEventHotKey`: works in the sandbox and needs no
-/// Accessibility permission. Only the two presets of `QuickAccessHotkey` exist.
+/// Accessibility permission. Only the presets of `QuickAccessHotkey` exist.
 @MainActor
 final class CarbonHotkeyRegistrar: GlobalHotkeyRegistering {
     private var hotKey: EventHotKeyRef?
-    private var handlerRef: EventHandlerRef?
+    /// One for the app: macOS refuses the same handler a second time.
+    private static var handlerRef: EventHandlerRef?
     fileprivate static var action: (@MainActor () -> Void)?
 
     struct Refused: Error { let status: OSStatus }
@@ -49,9 +50,9 @@ final class CarbonHotkeyRegistrar: GlobalHotkeyRegistering {
         unregister()
         try installHandlerOnce()
         let (code, modifiers): (Int, Int) = switch hotkey {
-        case .controlOptionSpace: (kVK_Space, controlKey | optionKey)
-        case .commandShiftBackslash: (kVK_ANSI_Backslash, cmdKey | shiftKey)
+        case .optionCommandBackslash: (kVK_ANSI_Backslash, optionKey | cmdKey)
         }
+        guard !Self.isUsedByMacOS(code: code, modifiers: modifiers) else { throw Refused(status: OSStatus(eventHotKeyExistsErr)) }
         let id = EventHotKeyID(signature: OSType(0x55524B59), id: 1)   // 'URKY'
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(UInt32(code), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
@@ -66,37 +67,25 @@ final class CarbonHotkeyRegistrar: GlobalHotkeyRegistering {
         Self.action = nil
     }
 
+    /// macOS registers a combination it uses itself (System Settings › Keyboard) without an error, and then keeps the key press.
+    static func isUsedByMacOS(code: Int, modifiers: Int) -> Bool {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let keys = list?.takeRetainedValue() as? [[String: Any]] else { return false }
+        return keys.contains {
+            $0[kHISymbolicHotKeyEnabled as String] as? Bool == true && $0[kHISymbolicHotKeyCode as String] as? Int == code
+                && $0[kHISymbolicHotKeyModifiers as String] as? Int == modifiers
+        }
+    }
+
     private func installHandlerOnce() throws {
-        guard handlerRef == nil else { return }
+        guard Self.handlerRef == nil else { return }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
             // Carbon delivers on the main thread.
             MainActor.assumeIsolated { CarbonHotkeyRegistrar.action?() }
             return noErr
-        }, 1, &spec, nil, &handlerRef)
+        }, 1, &spec, nil, &Self.handlerRef)
         guard status == noErr else { throw Refused(status: status) }
-    }
-}
-
-/// Finds the status item SwiftUI's `MenuBarExtra` created, to open its popover from the shortcut
-/// (`MenuBarExtra` has no "open" call). Returns `false` if the item is not there (menu bar item off).
-@MainActor
-enum StatusItemPresenter {
-    static func present() -> Bool {
-        for window in NSApp.windows where String(describing: type(of: window)).contains("StatusBarWindow") {
-            if let button = firstButton(in: window.contentView) {
-                button.performClick(nil)
-                return true
-            }
-        }
-        return false
-    }
-
-    private static func firstButton(in view: NSView?) -> NSStatusBarButton? {
-        guard let view else { return nil }
-        if let button = view as? NSStatusBarButton { return button }
-        for sub in view.subviews { if let found = firstButton(in: sub) { return found } }
-        return nil
     }
 }
 
@@ -105,6 +94,13 @@ enum StatusItemPresenter {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !MenuBarPreference.isEnabled
+    }
+
+    /// Opened again from Finder, Spotlight or the Dock with every window closed: the main window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !DockPresence.hasOpenWindow else { return true }
+        AppScenes.showMainWindow()
+        return false
     }
 }
 

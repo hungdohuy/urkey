@@ -23,7 +23,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     const errors: string[] = [];
     const hosts = new Set<string>();
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    page.on("request", (r) => /^https?:/.test(r.url()) && hosts.add(new URL(r.url()).hostname));
+    page.on("request", (r) => /^https?:/.test(r.url()) && hosts.add(new URL(r.url()).host));
+    let workers = 0;
+    page.on("worker", () => workers++);
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Use a Recovery Key" })).toBeVisible();
     for (const width of [1280, 1024, 768]) {
@@ -41,11 +43,16 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Recovery" }).click();
     await expect(page.getByRole("heading", { name: /lost phone/ })).toBeInViewport();
+    // Information only: up to here nothing of the vault ran, and the API (its own host) was not asked.
+    expect(workers).toBe(0);
+    expect([...hosts]).toEqual([new URL(page.url()).host]);
     await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
     await expect(page.getByLabel("Secret Key", { exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     expect(errors).toEqual([]);
-    expect([...hosts]).toEqual([new URL(page.url()).hostname]);
+    expect(workers).toBe(1);
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Open your vault", exact: true })).toBeVisible();
     await context.close();
   });
 }
@@ -152,7 +159,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: /^Hosted by UrKey/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Use a setup code" }).click();
-    await expect(page.getByLabel("Setup code", { exact: true })).toBeVisible();
+    // This local server is open, so the form asks for no code (App.test.tsx covers a server that does).
+    await expect(page.getByRole("heading", { name: "Create your vault" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     expect(errors).toEqual([]);
     await context.close();

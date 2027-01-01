@@ -40,20 +40,35 @@ struct TouchIDCheck: PresenceCheck {
 }
 
 /// A small floating panel. Non-activating: the program that asked stays the active app, and UrKey's windows
-/// do not come to the front.
+/// do not come to the front. It opens in the middle of the screen with the mouse pointer.
 @MainActor
 private func showPanel(_ view: some View) -> NSPanel {
+    let panel = makePanel(view)
+    panel.orderFrontRegardless()
+    panel.makeKey()
+    return panel
+}
+
+/// The panel in its place, not on screen yet.
+@MainActor
+func makePanel(_ view: some View) -> NSPanel {
     let panel = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 420, height: 300),
         styleMask: [.titled, .nonactivatingPanel, .utilityWindow], backing: .buffered, defer: false)
     panel.title = "UrKey"
-    panel.contentViewController = NSHostingController(rootView: view)
+    let content = NSHostingController(rootView: view)
+    panel.contentViewController = content
     panel.level = .floating
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
-    panel.center()
-    panel.orderFrontRegardless()
-    panel.makeKey()
+    // Its real size first: a panel that grows after it was placed is no longer in the middle.
+    content.view.layoutSubtreeIfNeeded()
+    panel.setContentSize(content.view.fittingSize)
+    let mouse = NSEvent.mouseLocation
+    if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+        let area = screen.visibleFrame, size = panel.frame.size
+        panel.setFrameOrigin(NSPoint(x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded()))
+    }
     return panel
 }
 
@@ -296,7 +311,7 @@ private struct SSHRequestCard: View {
             .font(.caption)
             .padding(Theme.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.adaptive(ThemeHex.surface1), in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
+            .raised(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
             Text(application == nil
                 ? "The program name is not verified. UrKey could not check which app started it, so it asks each time."
                 : "UrKey checked the application's signature. The program name is not verified.")
@@ -333,17 +348,16 @@ private struct SSHRequestCard: View {
 private struct WideLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity) }
+    var body: some View { Text(text).truncationMode(.middle) }
 }
 
 extension View {
-    /// A system material under the panel's content: no opaque fill, vibrancy for the text styles.
+    /// The soft page of the app under the panel's content. Its buttons are wide pills.
     fileprivate func sshDialog(_ identifier: String) -> some View {
-        controlSize(.large)
-            .padding(Theme.space4)
-            .padding(.top, Theme.space1)
+        buttonStyle(PillButtonStyle(height: 38, wide: true))
+            .padding(Theme.space6)
             .frame(width: 440)
-            .background(.regularMaterial)
+            .background(Theme.surface0)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(identifier)
     }
@@ -383,7 +397,8 @@ struct SSHPromptView: View {
 
     private var deny: some View {
         Button { model.choose(.deny) } label: { WideLabel("Deny") }
-            .keyboardShortcut(.defaultAction)
+            .buttonStyle(PillButtonStyle(kind: .danger, height: 38, wide: true))
+            .keyboardShortcut(.defaultAction)   // Return never allows
             .accessibilityIdentifier("ssh.prompt.deny")
     }
 
@@ -391,11 +406,24 @@ struct SSHPromptView: View {
     @ViewBuilder
     private var touchToAllow: some View {
         if model.touchID != .unavailable {
-            Toggle("Allow for 5 minutes", isOn: $model.allowsFiveMinutes)
-                .controlSize(.regular)
-                .disabled(!model.canAllowFiveMinutes)
-                .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
-                .accessibilityIdentifier("ssh.prompt.fiveMinutes")
+            VStack(spacing: Theme.space2) {
+                Toggle("Allow for 5 minutes", isOn: $model.allowsFiveMinutes)
+                    .disabled(!model.canAllowFiveMinutes)
+                    .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
+                    .accessibilityIdentifier("ssh.prompt.fiveMinutes")
+                if model.canAlwaysAllow, let application = request.application {
+                    Toggle(isOn: $model.allowsAlways) { Text("Always allow from \(application.name)").lineLimit(1).truncationMode(.middle) }
+                        .accessibilityIdentifier("ssh.prompt.always")
+                    if model.allowsAlways {
+                        Text("Anything started from \(application.name) can then use this key without Touch ID while UrKey is unlocked. Change it in Settings › SSH.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("ssh.prompt.always.note")
+                    }
+                }
+            }
+            .toggleStyle(CheckStyle(pill: true))
         }
         HStack(spacing: Theme.space2) {
             deny
@@ -411,7 +439,8 @@ struct SSHPromptView: View {
         VStack(spacing: Theme.space2) {
             HStack(spacing: Theme.space2) {
                 deny
-                Button { model.choose(.allowForFiveMinutes) } label: { WideLabel("Allow for 5 minutes") }
+                Button { model.choose(.allowForFiveMinutes) } label: { Text("Allow for 5 minutes") }
+                    .buttonStyle(PillButtonStyle(height: 38)).fixedSize()   // whole; the other two share the rest
                     .disabled(!model.canAllowFiveMinutes)
                     .help(model.canAllowFiveMinutes ? "" : "The requesting program is unknown.")
                     .accessibilityIdentifier("ssh.prompt.allow5")
@@ -468,7 +497,7 @@ struct SSHUnlockView: View {
                     Button { Task { await model.unlockWithPassword() } } label: {
                         WideLabel(model.isUnlocking ? "Unlocking…" : "Unlock and allow")
                     }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                    .buttonStyle(PillButtonStyle(kind: .accent, height: 38, wide: true))
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.lock.password.isEmpty || model.isUnlocking || model.lock.throttle.isThrottled)
                     .accessibilityIdentifier("ssh.unlock.unlock")

@@ -27,9 +27,9 @@ struct SearchTab: View {
         NavigationStack {
             List(model.results) { item in
                 Button { open = item.id } label: { ItemRow(item: item) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).listRowBackground(Theme.surface1)
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.insetGrouped).dialogPage()
             .accessibilityIdentifier("search.results")
             .overlay { placeholder }
             .navigationTitle("Search")

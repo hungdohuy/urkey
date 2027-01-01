@@ -64,10 +64,11 @@ All values are CSS variables in `apps/web/src/ui/tokens.css`, defined for light 
 | Colour — brand | `--brand-1..3`, `--brand-ink`, `--brand-gradient` (decoration only) |
 | Colour — item types | `--type-login` (accent blue), `--type-note` (amber), `--type-ssh` (violet), `--type-unknown` (grey) |
 | Spacing | 4 px scale: `--space-1` 4 … `--space-8` 32, `--space-12` 48 |
-| Radius | `--radius-s` 6, `--radius-m` 10, `--radius-l` 14 |
+| Colour — quiet fills | `--fill` (default buttons, tracks of segmented controls and sliders), `--accent-soft` (the one selected row, under accent text) |
+| Radius | `--radius-s` 10 (rows, fields), `--radius-m` 14 (wells, banners), `--radius-l` 20 (cards, dialogs), `--radius-pill` (buttons, tabs, switches, toasts); the native apps use the same three |
 | Type | `--font-ui` system stack, `--font-mono` system monospace; sizes 12 / 13 / 14 (body) / 16 / 20 / 24 |
-| Elevation | `--shadow-1` (popovers), `--shadow-2` (dialogs) |
-| Motion | `--duration-fast` 120 ms, `--duration-normal` 200 ms; all motion off with `prefers-reduced-motion` |
+| Elevation | `--shadow-card` (cards), `--shadow-control` (the thumb of a tab, slider or switch), `--shadow-1` (popovers), `--shadow-2` (dialogs). Cards have no border on the light page; in the dark, where a shadow does not show, a hairline |
+| Motion | `--duration-fast` 140 ms, `--duration-normal` 240 ms, `--duration-slow` 380 ms, `--ease-settle`, `--ease-swap` (§3.8); all motion off with `prefers-reduced-motion` |
 
 All text/background pairs meet WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text and UI
 outlines); checked by a token test.
@@ -82,7 +83,7 @@ outlines); checked by a token test.
 | Unsupported / damaged | circle-exclamation-point | `--type-unknown` | "Update UrKey to view" / "Damaged item" |
 
 Each list row shows a 32 px rounded tile: the type icon on its tint, or a monogram (first letter
-of the title) for logins. The web app fetches no site icons; the native apps do while a login is edited (ADR 0026, can be turned off).
+of the title) for logins. The colour of a monogram comes from the title, the same on the web and in the apps (`ui/letter.ts`, `LetterIcon` in UrkeyKit; never red). The web app fetches no site icons; the native apps do while a login is edited (ADR 0026, can be turned off).
 
 ### 3.4 Concealed values
 - Shown as 8 fixed dots regardless of length (length is not leaked), in `--font-mono`.
@@ -94,7 +95,7 @@ of the title) for logins. The web app fetches no site icons; the native apps do 
 
 | Situation | Pattern |
 |-----------|---------|
-| Copy | Toast "Password copied" (no value) + check icon on the button for 1.5 s; web shows once: "Your browser can't clear the clipboard automatically." Native: "Clears in 30 s". |
+| Copy | **No pop-up message** (owner, 2026-12-30; web, Mac and iPhone): the copied field itself lights up, its label says "Password copied · Clears in 30 s" (never the value) for 1.8 s (6 s with VoiceOver, which also hears it), and both fade. The web shows once: "Your browser can't clear the clipboard automatically." |
 | Save | Detail pane leaves edit mode; inline "Saved" with sync dot (pending → synced) |
 | Delete | Web: confirm dialog for the first delete of a session, then toast with **Undo** (10 s). Native: always a confirm dialog |
 | Errors | Inline next to the field when the user can fix it; toast + "Details" for system errors. Errors never include secret values. |
@@ -118,6 +119,25 @@ Generator, Settings, Search) with Needs attention as a badge and list row; the M
 detail, a toolbar in three groups, and a menu bar command for every toolbar action. Titles carry fixed
 strings only. Full rules, HIG citations and the identifiers that must not change:
 [`native-ui-refresh.md`](native-ui-refresh.md).
+
+### 3.8 Cards and motion (2026-12-29)
+- **Cards** hold the tools and settings (generator, settings, an open item). No badge per row. No card inside a card; a value that
+  stands out sits in a tinted well.
+- **A soft page with floating panels** (2026-12-30, web, Mac and iPhone): the item list is a panel, an open item is a few cards, a
+  one-time code is a row of large tiles on the page itself, buttons are white pills and the one main action is an accent pill. In the dark
+  and with Increase Contrast a hairline replaces the shadow. Web: `ui/ui.module.css`, `ui/kit.tsx`, `vault/vault.module.css`. Apps:
+  `Shared/CardStyle.swift`, `Urkey/Panels.swift`, `Urkey/ItemChrome.swift`, the same item page, editor and generator on Mac and iPhone.
+- **What stays the system's.** Mac: toolbar, menus, dialogs. iPhone: tab bar, navigation bar, lists with their swipes and large text,
+  segments, slider and switches; its forms (`CardForm`) only take the page and card colours.
+- **One movement per action**, and it answers the action: nothing moves by itself. A press takes 140 ms, an icon or a word that
+  changes 240 ms, a highlight that slides 380 ms at most. Movements end softly (`--ease-settle`) and do not bounce.
+- **One highlight that slides** to the chosen row or tab (`ui/Glide.tsx`, `Tabs`; `glideRow` in the Mac sidebar and item list, and the menu bar
+  panel). The Mac lists answer the keys of a system list: arrows, Home, End and typing the start of a title. The iPhone keeps the system's
+  selection.
+- **Codes and generated passwords roll**: only the characters that changed move. The old value is never kept on the page to animate it.
+- **Copy** turns its icon into a check for 1.5 s, only when something was copied. The field lights up with it and fades (§3.5).
+- **Reduce Motion** turns all of it off: the durations are 0 on the web, `motion(_:value:)` drops the animation in the apps.
+- No animation library and nothing loaded from elsewhere (§3.1): CSS and SwiftUI only.
 
 ## 4. Accessibility (R-UX-2)
 

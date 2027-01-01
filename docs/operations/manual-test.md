@@ -14,7 +14,7 @@ covered by `scripts/dev.sh e2e`, so a failure here means the difference is your 
 - [ ] Create a vault: email → master password → Emergency Kit → type the last 4 characters → vault opens **(auto)**
 - [ ] Save the Emergency Kit text somewhere for this test (Secret Key `UK1-…`, Recovery Key `UKR1-…`)
 - [ ] Add a **Login** with a generated password; the password is masked until you click Reveal **(auto)**
-- [ ] Copy the password; a toast confirms, and says the browser can't clear the clipboard
+- [ ] Copy the password; the field lights up and says so, and a note says the browser can't clear the clipboard
 - [ ] Add a one-time code (paste `otpauth://totp/Test:me?secret=JBSWY3DPEHPK3PXP&issuer=Test`); a 6-digit code counts down **(auto)**
 - [ ] Add a **Secure Note** and an **SSH Key** (import a test key: `ssh-keygen -t ed25519 -f /tmp/k -N ""`)
 - [ ] Search finds items by title and username; the keyboard shortcuts work (`/` search, `Shift+L` lock)
@@ -84,8 +84,10 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 
 ## 7. macOS app (V1.1; covers R-MAC-2/4/5 evidence)
 
-`scripts/apple.sh app`, then open `target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app`
-(with `./scripts/dev.sh dev` running). Test data only. The automated suite already covers the flows
+`scripts/apple.sh app`, then open `target/apple/DerivedData-Dev/Build/Products/Debug/Urkey.app`
+(with `./scripts/dev.sh dev` running). Test data only. This is "UrKey Dev" (`dev.urkey.app.dev`): it has its own data and cannot open
+the vault of an installed UrKey. Do not use the app in `DerivedData-Urkey` or one run from Xcode for this: with a team in
+`Local.xcconfig` those share the data of the installed app. The automated suite already covers the flows
 (`scripts/apple.sh test`, `e2e`, `uitest`); these are the checks that need a person or a team-signed build:
 - [ ] Look at every screen in light and dark mode (System Settings › Appearance, or Settings › General in
       the app): text is readable, nothing is cut off at the smallest window size.
@@ -112,7 +114,8 @@ Only after deployment (O-8), because the PWA needs HTTPS:
       Add an app with **Add application…**. iTerm with session restoration on is expected to keep asking.
 - [ ] SSH agent with "Also require Touch ID" on: the prompt itself asks for the finger and **no second window** appears; a
       touch signs, Deny fails the signature, a wrong finger offers "Try Touch ID again". With "Allow for 5 minutes" checked first, the next
-      use does not ask. Lock the vault (⌘L) during a prompt: the prompt closes and the request fails.
+      use does not ask. With "Always allow from <app>" checked first, later uses from that app never ask, also after a lock, and Settings › SSH says
+      "Without Touch ID: <key>"; turn "Also require Touch ID" off and on, and it asks again. The panel opens in the middle of the screen. Lock the vault (⌘L) during a prompt: the prompt closes and the request fails.
 - [ ] **SSH while locked (R-SSH-9, ADR 0030):** lock UrKey, `ssh <host>`: one dialog names `ssh` and the terminal. Touch ID (signed build with
       biometric unlock on) or the master password unlocks, and the login goes on without a second question. With "Also require Touch ID" on and
       the password typed, the finger is still asked. Cancel fails the login, and another `ssh` within 30 s fails without a dialog. A wrong
@@ -130,16 +133,17 @@ Only after deployment (O-8), because the PWA needs HTTPS:
 - [ ] **Menu bar** (`docs/ux/menu-bar-quick-access.md`): a UrKey glyph is in the menu bar. Check it in a light and a
       dark menu bar and on a busy wallpaper (it must be tinted by macOS, not a coloured icon). Click it: before setup it says
       "Set up UrKey" and Get Started opens the window; unlocked, the
-      search field has the cursor, ↑ ↓ move, Return copies the password ("Password copied · clears in 30 s", paste it
-      once, it is gone after 30 s), ⋯ has Copy Username / One-Time Code / Open in UrKey / Open Website, Esc closes.
+      search field has the cursor and nothing is listed; type a name, ↑ ↓ move, ⌘U copies the username and ⌘T the one-time code ("Copied · clears in 30 s"), Return copies
+      the password and closes the panel (paste it once, it is gone after 30 s), ⋯ has Open in UrKey / Open Website, Esc closes.
       Lock (⌘L) while it is open: it turns into "UrKey is locked". Locked, there is no search; with Touch ID on, a
       touch unlocks without a click ("Use master password" brings the window forward with the field); otherwise Unlock UrKey… brings the window forward.
-- [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays); Open UrKey reopens the
-      window; Quit UrKey quits. Turn "Show UrKey in the menu bar" off: the item disappears and closing the window
+- [ ] Close the main window with the menu bar item shown: UrKey keeps running (item stays) and its Dock icon goes; Open UrKey, or opening it
+      from Spotlight, reopens the window with the icon; copy a password, close the window and quit from the menu bar: the clipboard is empty; Quit UrKey quits. Turn "Show UrKey in the menu bar" off: the item disappears and closing the window
       quits again.
-- [ ] Quick Access shortcut (Settings › General): off by default. Choose ⌃⌥Space, press it from another app: the
-      popover opens with the search focused (locked: the unlock prompt). Choose ⌘⇧\ and the first no longer works.
-      Pick one macOS already uses: Settings says it is taken. Set it back to Off.
+- [ ] Quick Access shortcut (Settings › General): off by default. Choose ⌥⌘\, press it from another app, also in full screen and on a second display: the
+      short search bar opens in the middle, where Spotlight does, with the cursor in it (locked: the unlock prompt). Type: the results and the keys open below it. From a password field in Safari: shortcut, type a name, Return, ⌘V fills
+      the field without a click. Press the shortcut twice: the panel closes again. Set it to Off: nothing
+      happens any more. Drag the item out of the menu bar with ⌘: the switch in Settings is off.
 - [ ] "Open UrKey at login": turn it on, log out and in, UrKey starts (in an ad-hoc build the switch may refuse, then a
       message appears; with a signed build it must work). Turn it off again.
 - [ ] **A vault on this Mac only** (ADR 0027 §7; test data, and only when no other vault is on this Mac): Welcome › "No server? Keep it on
@@ -178,7 +182,7 @@ logic (`scripts/apple.sh ios`, `uitest --ios`, `test`); these need a person and 
       available on this device".
 
 **Copy countdown Live Activity** (`docs/ux/live-activity.md`; needs a real iPhone, 14 Pro or later for the island):
-- [ ] First copy asks "Allow Live Activities from UrKey?"; Allow. Copy a password: the toast says "Clears in 30 s" and,
+- [ ] First copy asks "Allow Live Activities from UrKey?"; Allow. Copy a password: the field lights up and says "Clears in 30 s" and,
       after you leave the app, the island shows the copy symbol and a countdown; long-press it: "Password copied",
       "Clears in 0:2x", a ring and **Clear now**. It never shows an item name.
 - [ ] Tap **Clear now**: the island disappears and pasting gives nothing. Copy something else in another app first, then
@@ -269,9 +273,11 @@ automated suites use a fake biometric; these need the real sensor:
 
 ## Fake demo account (Mac and iOS apps)
 
-A populated test vault without typing anything in: 7 logins (with and without URLs, notes, tags,
-favourites, a TOTP with a fake secret, two URLs, a very long title, a non-ASCII title), 3 secure
-notes and 3 SSH keys (throwaway keys generated at seed time). All data is fake (example.test /
+A populated test account without typing anything in: 33 items in Personal, Work, Family and Travel, and an empty vault. Logins
+with icons, tags, favourites, weak and strong passwords, several websites, very long and non-ASCII texts, two accounts for one
+site, own fields and old passwords (the web app shows those two); one-time codes of every kind (6 to 8 digits, 15 to 60 s,
+SHA-1/256/512); notes; SSH keys (throwaway keys generated at seed time), some not offered to ssh; three more devices, one of them
+removed; and security events. `target/test-account.txt` lists all of it and says how to make a conflict. All data is fake (example.test /
 example.com, "test-only" passwords); never put real credentials in it.
 
 ```bash
@@ -280,7 +286,14 @@ example.com, "test-only" passwords); never put real credentials in it.
 ./scripts/dev.sh mac --no-server  # tab 2: builds and opens the macOS app against the running API
 ```
 
-In the app choose "Sign in on this Mac" (or iPhone) and enter the server, email, master password and Secret Key from
+Or, on the Mac, without signing in by hand: `./scripts/dev.sh mac --demo` starts the API unless it runs, seeds an account unless
+there is one, builds UrKey Dev, and opens it signed in and unlocked. It happens once per start: after a lock, type the master
+password. After a new `seed`, the same command changes to the new account. A demo start has its own files, and keeps the fake
+keys there in plain files, not in the Keychain, which would ask for the login password after every build: never sign in to
+anything but test accounts in it. Only UrKey Dev has this code (`URKEY_DEV_APP`), it takes
+only a seeded account on `http://localhost:8787`, and the build of the public app fails if the code is in it.
+
+To test signing in: in the app choose "Sign in on this Mac" (or iPhone) and enter the server, email, master password and Secret Key from
 `target/test-account.txt` (git-ignored; mode 0600). The same file holds the Recovery Key:
 
 - **Secret Key flow**: sign in on a second device (or after "Sign out") using email, master password

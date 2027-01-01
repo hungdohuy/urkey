@@ -85,7 +85,7 @@ window, and `secretEntry()`. Light-mode text tokens pass: text-3 is 5.05:1 on su
 1. **Glass is chrome, never content** (`liquid-glass.md › The two layers`). Tab bars, toolbars,
    sidebars, sheets, menus and popovers get Liquid Glass from the system. Lists, forms, item
    fields, banners and empty states stay on the content layer: system grouped backgrounds or
-   standard materials. Custom `glassEffect` is allowed in exactly one place: the toast (§6.5).
+   standard materials. No custom `glassEffect` (the toast that had one is gone, §6.5).
 2. **No glass on glass, no paint under bars.** Nothing custom goes in a toolbar item's background
    or under a bar. No `toolbarBackground(_:for:)` with a colour, and no full-bleed `Theme.surface*`
    behind a `NavigationSplitView`, `TabView` or sheet (A4). Scroll edge effects stay `.automatic`.
@@ -214,7 +214,7 @@ TabView(selection: $tab) {
 `Form` (grouped) with sections: the value in a monospaced, selectable text (`generator.value`),
 strength, the kind picker (`generator.kind`, segmented), options (length `Slider` with a
 `LabeledContent` label, no fixed width), and actions: **Copy** (`generator.copy`, the one
-`.borderedProminent`) and **Regenerate**. Copying shows the usual toast. The value is not kept
+`.borderedProminent`) and **Regenerate**. (2026-12-30: a page of cards instead of a form, the value lights up when copied; see "Changed 2026-12-30".) The value is not kept
 when the tab is left or the app locks. The editor still opens the same `GeneratorView` as a sheet
 with **Use**.
 
@@ -294,7 +294,9 @@ the only cue.
 `Banner` gets a leading symbol per kind (`exclamationmark.octagon.fill`, `exclamationmark.triangle.fill`,
 `checkmark.circle.fill`) and the same tinted fills. It stays on the content layer, not glass (A13).
 
-### 6.5 Toast
+### 6.5 Toast (removed 2026-12-30)
+**Removed on Mac and iPhone:** the copied field lights up instead (design-principles §3.5). The text below is the old design.
+
 The only custom glass. It is a functional overlay, transient, and floats over content.
 
 ```swift
@@ -555,17 +557,47 @@ type. The generated letter tiles no longer use red (it read as an error).
 
 ### Item view and editor on the Mac (2026-11-29)
 
-The Mac item view and editor (`ItemDetailView`, `ItemEditorView`, building blocks in `Urkey/MacItemChrome.swift`, all under
-`#if os(macOS)`) are cards of labelled rows instead of a grouped Form. The structure follows common password-manager layouts; the
-colours, wording and assets are UrKey's own. The iPhone and iPad keep their grouped Form (the model, ids and behaviour are shared).
+The Mac item view and editor (`ItemDetailView`, `ItemEditorView`, building blocks in `Urkey/ItemChrome.swift`) are cards of labelled rows instead of a grouped Form. The structure follows common password-manager layouts; the
+colours, wording and assets are UrKey's own. Since 2026-12-30 the iPhone and iPad use the same views.
+
+**Changed 2026-12-29** (design-principles §3.8): the cards lost their border, a revealed or generated password has coloured digits and
+symbols, Copy shows a check, the digits of a new one-time code roll. On iPhone and iPad the fields of an item are the rows of one section,
+each with its accent label, instead of one section per field, and the one-time code has the Mac's ring in place of the system gauge.
+
+**Changed 2026-12-30, Mac** (the iPhone follows below; design-principles §3.8; the owner found the change above too small). It replaces what the text below says
+about the same parts:
+- The window is one split view: the sidebar, and beside it a page (`surface0`) with the item list as a panel (its width can be dragged,
+  230 to 400 pt) and the open item, the editor or the overview; or the generator. Sidebar and list draw their own rows, so that one
+  highlight can glide between them; they answer the keys of a system list.
+- Sort moved from the toolbar to the list's header (`toolbar.sort` keeps its id), beside the number of items (`list.count`).
+- No item open: the overview (`detail.empty`, `overview.*`; screens.md §3.6). An empty vault keeps the picture.
+- Item view: labels are grey and start with a capital; Copy is always visible; the strength of a revealed password is a word and a bar
+  under it (`StrengthLine`); the one-time code is a row of tiles on the page with a ring that holds the seconds.
+- Buttons: `PillButtonStyle`, white, or the accent for the main one, also on the lock and welcome screens (`primaryAction`,
+  `secondaryAction`) and in every sheet (`dialogAction`, `dialogButton`). Generator: `GlideSegments`, `GlassSlider`, `CheckStyle`; VoiceOver gets the system controls they stand for.
+- **No toast on the Mac** (replaces §6.5 there): the copied field lights up and says so (`CopyMark`, `CopyLabel`, id `copied`); in the menu
+  bar panel the login's row does (`MenuBarModel.copiedRow`), and only a failure has a line of its own (`menubar.feedback`). `ToastCenter`
+  is gone.
+- Settings: cards on the page (`SettingsForm`, `SettingsSection`; the system form on iOS), actions as rows with an arrow, own switches.
+  The window is 600 × 540. Its tabs stay the system's. Fields in sheets and setup screens: `fieldBox`.
+- Menu bar panel: the page colour, a search pill, the logins as one card, no lines. SSH dialogs: the same page and pills instead of the
+  system material; Return still denies, so Deny is the accent button.
+
+**Changed 2026-12-30, iPhone and iPad** (owner: "apply the updated style for web and iOS"):
+- Item page, editor and generator are the Mac's views with 16 pt margins and 44 pt touch areas. Edit and More, Cancel and Save stay in the
+  navigation bar. Rows stack at the accessibility text sizes. New on the iPhone: tags can be edited, and the dates footer.
+- Vault tab: three type cards above the items (`types.login`, `types.note`, `types.ssh_key`). Lists stay system lists on the page colour,
+  so swipes, edit mode and VoiceOver actions are unchanged. Forms are `CardForm`, sheets `dialogPage`.
+- Copy lights up the field (id `copied`); the id `toast` no longer exists. The Live Activity countdown is unchanged.
+- Differs from §3 rule 2: the page has a colour of its own (`Theme.surface0`) behind the lists. Bars stay untouched.
 
 **Item view.** A 60 pt tile (icon, else letter tile, else type glyph) and the title in `title.bold` (it wraps) with the type under it;
 Edit and More (`detail.edit`, `detail.more`) at the trailing end (in a narrow column, below 420 pt, they share the tile's row and the
-title takes the full width). A *field card* (surface fill, 1 pt border token, 12 pt corners, hairline dividers) holds the rows, each a
+title takes the full width). A *field card* (`cardSurface`: surface fill, 20 pt corners, a soft shadow in light, a hairline in dark; hairline dividers) holds the rows, each a
 small accent-coloured label above the value: username (Copy appears on hover or keyboard focus, always reachable for VoiceOver),
 password (dots or the value in mono; Reveal/Hide and Copy as icon buttons; once revealed, an *estimated* strength word and a small ring,
-`PasswordStrength`, never computed from a hidden value), one-time code (grouped code, countdown ring, Copy). Websites follow as a plain
-section: the host in the accent colour and the rest secondary, "Open" for http/https only. Notes sit in a soft card, tags are chips.
+`PasswordStrength`, never computed from a hidden value), one-time code (grouped code, countdown ring, Copy), websites (the host
+in the accent colour and the rest secondary, an open button for http/https only). Notes sit in a card of their own, tags are chips.
 The footer is a disclosure "Last edited <date>" that expands to "Added <date>", in the system date style (`createdAt`/`updatedAt` are
 plain timestamps now exposed on `ItemDetail`). SSH keys and notes get the same cards with their own fields. Copy, the 30 s clipboard
 clear and the 30 s reveal auto-hide are unchanged.

@@ -1,19 +1,17 @@
-#if os(macOS)
 import SwiftUI
 import UrkeyAppModel
 
-// The building blocks of the Mac item view and item editor (docs/ux/native-ui-refresh.md "Item view and
-// editor on the Mac"): rounded cards of labelled rows, accent labels, chips, a small countdown ring.
-// Colours come from `Theme` only. The iPhone keeps its grouped Form.
+// The building blocks of the item page and the item editor (docs/ux/native-ui-refresh.md "Item view and editor"):
+// rounded cards of labelled rows, chips; the floating controls are in `Panels.swift`. Colours come from `Theme` only.
 
-extension EnvironmentValues {
-    /// Whether the pointer is over the current card row (`CardRow` sets it).
-    @Entry var rowHovering = false
-    /// The item column is narrow (about the minimum width): drop optional words, keep the icons.
-    @Entry var compactCards = false
-}
+/// The space between the edge of a page and its cards.
+#if os(macOS)
+let pageMargin = Theme.space6
+#else
+let pageMargin = Theme.space4
+#endif
 
-/// A rounded card (surface fill, 1 pt border, 12 pt corners) whose rows are separated by hairlines.
+/// A rounded card (`cardSurface`) whose rows are separated by hairlines that start at the text.
 struct FieldCard<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -21,90 +19,89 @@ struct FieldCard<Content: View>: View {
         VStack(spacing: 0) {
             Group(subviews: content) { rows in
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { Rectangle().fill(Theme.border).frame(height: 1).accessibilityHidden(true) }
+                    if index > 0 { Rectangle().fill(Theme.border.opacity(0.55)).frame(height: 1).padding(.leading, Theme.space4).accessibilityHidden(true) }
                     row
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface1)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusM + 2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusM + 2, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+        // A row that lights up fills its part of the card, to the edges.
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusL, style: .continuous))
+        .cardSurface()
     }
 }
 
-/// A soft card without a border: notes and optional blocks.
+/// The same card around one block: notes and optional fields.
 struct SoftCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface0)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusM + 2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusM + 2, style: .continuous).strokeBorder(Theme.border.opacity(0.6), lineWidth: 1))
+            .cardSurface()
     }
 }
 
-/// The small label above a value, in the accent colour ("username", "password").
-struct FieldLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent)
-    }
-}
-
-/// One labelled row: the accent label above the value, actions at the trailing edge.
+/// One labelled row: the quiet label above the value, actions at the trailing edge.
 struct CardRow<Value: View, Trailing: View>: View {
     let label: String
     @ViewBuilder let value: Value
     @ViewBuilder let trailing: Trailing
-    @State private var hovering = false
+    @State private var mark: CopyMark
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(_ label: String, @ViewBuilder value: () -> Value, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+    /// `mark` is passed only to draw a row that was just copied (screenshots).
+    init(_ label: String, mark: CopyMark = CopyMark(), @ViewBuilder value: () -> Value, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.label = label
+        _mark = State(initialValue: mark)
         self.value = value()
         self.trailing = trailing()
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: Theme.space2) {
+        // With very large text the actions stand under the value.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.space2)) : AnyLayout(HStackLayout(spacing: Theme.space2))
+        layout {
             VStack(alignment: .leading, spacing: 2) {
-                FieldLabel(label)
+                CopyLabel(text: label, mark: mark)
                 value.frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack(spacing: Theme.space1) { trailing }.fixedSize()
+            HStack(spacing: rowIconGap) { trailing }.fixedSize()
+                .padding(.trailing, Trailing.self == EmptyView.self ? 0 : -rowIconInset)
         }
         .padding(.horizontal, Theme.space4)
         .padding(.vertical, Theme.space3)
-        .frame(minHeight: 56)
+        .frame(minHeight: 62)
+        // Lit for a moment after its value was copied.
+        .copyLit(mark.text != nil, radius: 0)
+        .copyMotion(mark.text)
+        .environment(\.copyMark, mark)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .environment(\.rowHovering, hovering)
         .buttonStyle(.borderless)
     }
 }
 
-/// An icon-only button for a row. With `revealOnHover` it is invisible until the pointer is over the row
-/// or the button has keyboard focus; it stays in the accessibility tree and the key view loop either way.
+/// What an icon button of a row takes to hit, the gap between two, and how far the last one reaches into the edge.
+#if os(macOS)
+let rowIconSize: CGFloat = 30, rowIconGap: CGFloat = 4, rowIconInset: CGFloat = 0
+#else
+let rowIconSize: CGFloat = 44, rowIconGap: CGFloat = 0, rowIconInset: CGFloat = 10
+#endif
+
+/// An icon-only button for a row.
 struct RowIconButton: View {
     let icon: AppIcon
     let label: String
     let id: String
-    var revealOnHover = false
     let action: () -> Void
-    @Environment(\.rowHovering) private var hovering
-    @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: action) {
-            Image(icon).imageScale(.medium).frame(width: 26, height: 26).contentShape(Rectangle())
+            Image(icon).imageScale(.medium).frame(width: rowIconSize, height: rowIconSize)
         }
+        .buttonStyle(IconPressStyle())
         .foregroundStyle(Theme.text2)
-        .focused($focused)
-        .opacity(!revealOnHover || hovering || focused ? 1 : 0)
         .help(label)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
@@ -121,56 +118,14 @@ struct AddPill: View {
         Button(action: action) {
             Label(title, icon: .add).font(.callout.weight(.medium))
                 .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space1 + 1)
-                .background(Capsule().fill(Theme.accent.opacity(0.12)))
+                .raised(Capsule(style: .circular))
+                #if os(iOS)
+                .touchTarget()
+                #endif
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.accent)
         .accessibilityIdentifier(id)
-    }
-}
-
-/// A word and a small ring for how strong a password is. Only drawn for a value the user has revealed.
-struct StrengthBadge: View {
-    let password: String
-    @Environment(\.compactCards) private var compact
-
-    var body: some View {
-        if let strength = PasswordStrength.strength(of: password) {
-            HStack(spacing: Theme.space2) {
-                if !compact { Text(strength.label).font(.callout).foregroundStyle(Theme.text2).lineLimit(1).fixedSize() }
-                ProgressRing(fraction: PasswordStrength.fraction(of: password), tint: tint(strength), size: 18, line: 3)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Strength")
-            .accessibilityValue("\(strength.label), estimated")
-            .accessibilityIdentifier("detail.password.strength")
-        }
-    }
-
-    private func tint(_ strength: GeneratorModel.Strength) -> Color {
-        switch strength {
-        case .weak: Theme.danger
-        case .fair: Theme.warn
-        case .strong, .excellent: Theme.ok
-        }
-    }
-}
-
-/// A thin ring that fills clockwise from the top; an optional label inside.
-struct ProgressRing: View {
-    let fraction: Double
-    let tint: Color
-    var size: CGFloat = 18
-    var line: CGFloat = 3
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Theme.border, lineWidth: line)
-            Circle().trim(from: 0, to: max(0.02, min(fraction, 1)))
-                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: size, height: size)
     }
 }
 
@@ -211,9 +166,14 @@ struct TagChip: View {
 
     var body: some View {
         HStack(spacing: Theme.space1) {
-            Text(tag).font(.callout)
+            Text(tag).font(.callout.weight(.medium))
             if let onRemove {
-                Button(action: onRemove) { Image(.remove).font(.caption2.weight(.bold)) }
+                Button(action: onRemove) {
+                    Image(.remove).font(.caption2.weight(.bold))
+                        #if os(iOS)
+                        .frame(width: 32, height: 32).contentShape(Rectangle()).padding(.vertical, -8).padding(.horizontal, -9)
+                        #endif
+                }
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.text2)
                     .help("Remove tag \(tag)")
@@ -222,7 +182,7 @@ struct TagChip: View {
             }
         }
         .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space1 + 1)
-        .background(Capsule().fill(Theme.accent.opacity(0.1)))
+        .raised(Capsule(style: .circular))
         .accessibilityElement(children: onRemove == nil ? .combine : .contain)
     }
 }
@@ -239,14 +199,14 @@ struct EditorTitleField: View {
             .font(.title2.weight(.semibold))
             .focused($focused)
             .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space3)
-            .background(Theme.surface0, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
+            .background(Theme.surface1, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous)
                 .strokeBorder(focused ? Theme.accent : Theme.border, lineWidth: focused ? 2 : 1))
             .accessibilityIdentifier("editor.title")
     }
 }
 
-/// A plain-style text input inside a card row (the accent label is the row's).
+/// A plain-style text input inside a card row (the label is the row's).
 struct CardInput: View {
     let label: String
     let prompt: String
@@ -256,4 +216,3 @@ struct CardInput: View {
         TextField(label, text: $text, prompt: Text(prompt)).textFieldStyle(.plain).labelsHidden()
     }
 }
-#endif

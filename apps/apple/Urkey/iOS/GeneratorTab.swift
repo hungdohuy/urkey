@@ -2,7 +2,7 @@
 import SwiftUI
 import UrkeyAppModel
 
-/// The Generator tab (native-ui-refresh.md §5.4): the generator form standalone, with Copy as the one
+/// The Generator tab (native-ui-refresh.md §5.4): the generator page on its own, with Copy as the one
 /// prominent action. The value lives in this view's model only and is dropped when the tab is left;
 /// a lock drops the whole tab view.
 struct GeneratorTab: View {
@@ -16,7 +16,7 @@ struct GeneratorTab: View {
 
     var body: some View {
         NavigationStack {
-            GeneratorView(model: model, showsArt: true)
+            GeneratorView(model: model)
                 .navigationTitle("Generator")
                 .navigationBarTitleDisplayMode(.inline)
                 .accessibilityIdentifier("generator.tab.root")

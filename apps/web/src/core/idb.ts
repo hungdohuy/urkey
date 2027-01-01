@@ -51,3 +51,6 @@ export const idb = {
     await tx("keys", "readwrite", (s) => s.clear());
   },
 };
+
+/** Whether this browser holds a vault. Reads storage only: no key, no worker. */
+export const hasSavedVault = async (): Promise<boolean> => (await idb.get("kv", "config")) !== undefined;

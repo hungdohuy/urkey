@@ -286,7 +286,8 @@ git push -q --atomic origin main "refs/tags/$tag" $dev </dev/null || die "the pu
 ok "pushed main and $tag${dev:+, and dev}"
 (cd "$(dirname "$dmg")" && shasum -a 256 "UrKey-$version.dmg" >SHA256SUMS)
 if ! gh release view "$tag" >/dev/null 2>&1; then
-  gh release create "$tag" --verify-tag --prerelease --title "UrKey $version (alpha)" --notes-file "$work/notes.md" \
+  # Not a pre-release: GitHub shows only the latest normal release on the front page. The title and the notes say alpha.
+  gh release create "$tag" --verify-tag --latest --title "UrKey $version (alpha)" --notes-file "$work/notes.md" \
     "$dmg" target/release-mac/SHA256SUMS "$tgz" </dev/null || die "the code is pushed, but there is no release yet. $again"
 fi
 # The files people get, not the ones we meant to upload.

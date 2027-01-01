@@ -15,7 +15,7 @@ const PASSWORD = "test-only fault injection password";
 
 async function createAccount(page: Page, email: string): Promise<string> {
   await page.goto("/");
-  await page.getByRole("button", { name: "Create a new vault" }).click();
+  await page.getByRole("button", { name: "First time? Use a setup code" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);

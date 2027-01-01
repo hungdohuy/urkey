@@ -40,35 +40,35 @@ extension FocusedValues {
     @Entry var showAttention: (() -> Void)?
 }
 
-/// The unlocked app (screens.md §3.6 to §3.9): sidebar, item list, and the open item or editor.
-/// (The iOS version is `iOS/VaultTab.swift`.) The window title is the fixed category name and the
-/// subtitle the sync state, never decrypted text (native-ui-refresh.md §7).
+/// The unlocked app (screens.md §3.6 to §3.9): the sidebar, and beside it a page with floating panels: the item list
+/// and the open item, the editor or the overview; or the generator. One split view for both, so that the sidebar keeps
+/// its highlight and the keyboard when the page changes. (The iOS version is `iOS/VaultTab.swift`.) The window title is
+/// the fixed category name and the subtitle the sync state, never decrypted text (native-ui-refresh.md §7).
 struct VaultView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
     @State private var showConflicts = false
     @State private var selection: String?
-    /// The sidebar is made anew when the page changes: keep the keyboard in it when the change came from there.
-    @State private var sidebarKeepsFocus = false
+    @AppStorage("vault.listWidth") private var listWidth = 300.0
 
     var body: some View {
-        // The generator is one page beside the sidebar, the items are a list and a detail.
-        Group {
-            if vault.showsGenerator {
-                NavigationSplitView {
-                    sidebar
-                } detail: {
+        NavigationSplitView {
+            SidebarView(vault: vault).navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+        } detail: {
+            Group {
+                if vault.showsGenerator {
                     GeneratorPage(vault: vault)
-                        .navigationTitle("Generator")
-                        .navigationSubtitle(app.syncState.message)
+                } else {
+                    GeometryReader { items(in: $0.size.width) }
                 }
-            } else {
-                items
             }
+            .background { Theme.surface0.ignoresSafeArea() }
+            .navigationTitle(vault.showsGenerator ? "Generator" : vault.filter.fixedTitle)
+            .navigationSubtitle(app.syncState.message)
         }
         .accessibilityIdentifier("vault.root")
         .focusedSceneValue(\.showAttention, { if !vault.conflicts.isEmpty { showConflicts = true } })
-        // Three glass groups (toolbars.md › Item groupings): New, then Sort and Needs attention, then Lock.
+        // Three glass groups (toolbars.md › Item groupings): New, then Needs attention, then Lock. Sort is in the list's own header.
         // The search field is the list column's `searchable`, at the trailing edge.
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -87,18 +87,6 @@ struct VaultView: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
-                if !vault.showsGenerator {
-                    Menu {
-                        Picker("Sort by", selection: $vault.sort) {
-                            Text("Title").tag(SortOrder.title)
-                            Text("Recently edited").tag(SortOrder.recentlyUpdated)
-                        }
-                    } label: {
-                        Label("Sort", icon: .sort)
-                    }
-                    .help("Sort items")
-                    .accessibilityIdentifier("toolbar.sort")
-                }
                 if !vault.conflicts.isEmpty {
                     Button { showConflicts = true } label: {
                         Label("Needs attention", icon: .warning)
@@ -117,25 +105,24 @@ struct VaultView: View {
         .sheet(isPresented: $showConflicts) { AttentionView(model: vault.conflictModel(), items: vault.items) }
     }
 
-    private var items: some View {
-        NavigationSplitView {
-            sidebar
-        } content: {
+    /// The list is a panel whose width the user can drag; the open item keeps at least 320 pt.
+    private func items(in width: CGFloat) -> some View {
+        let shown = min(max(listWidth, 230), max(min(width - 336, 400), 230))
+        return HStack(spacing: 0) {
             // The query stays in the vault while the generator is shown, so the search field starts with it.
             ItemListView(vault: vault, selection: $selection, initialQuery: vault.query)
                 .safeAreaInset(edge: .top, spacing: 0) { BackupReminder() }
-                .navigationTitle(vault.filter.fixedTitle)
-                .navigationSubtitle(app.syncState.message)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 400)
-        } detail: {
-            DetailPane(vault: vault)
-                .navigationSplitViewColumnWidth(min: 320, ideal: 420)
+                .frame(maxHeight: .infinity)
+                .cardSurface()
+                .padding([.leading, .vertical], Theme.space3)
+                .frame(width: shown + Theme.space3)
+            Color.clear.frame(width: Theme.space3).contentShape(Rectangle())
+                .pointerStyle(.columnResize)
+                .gesture(DragGesture(coordinateSpace: .named("items")).onChanged { listWidth = min(max($0.location.x - Theme.space3, 230), 400) })
+                .accessibilityHidden(true)
+            DetailPane(vault: vault).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private var sidebar: some View {
-        SidebarView(vault: vault, keepsFocus: $sidebarKeepsFocus)
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+        .coordinateSpace(.named("items"))
     }
 }
 
@@ -146,10 +133,13 @@ private struct GeneratorPage: View {
     init(vault: VaultModel) { _model = State(initialValue: vault.generatorModel()) }
 
     var body: some View {
-        FieldCard { GeneratorView(model: model).padding(Theme.space1) }
-            .frame(width: 400)
-            .padding(.top, Theme.space6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        ScrollView {
+            GeneratorView(model: model)
+                .frame(maxWidth: 520)
+                .padding(Theme.space8)
+                .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
             .accessibilityIdentifier("generator.page")
             .onDisappear { model.clear() }
     }
@@ -161,64 +151,76 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @Bindable var vault: VaultModel
 
-    @Binding var keepsFocus: Bool
     @FocusState private var focused: Bool
     @State private var question: VaultQuestion?
+    @State private var hovered: Page?
+    @State private var showsAllTags = false
+    @Namespace private var glide
 
     private enum Page: Hashable {
         case items(ItemFilter)
         case generator
     }
 
-    /// Clearing the selection keeps the current page.
-    private var page: Binding<Page?> {
-        Binding(get: { vault.showsGenerator ? .generator : .items(vault.filter) }, set: { page in
-            let before = vault.showsGenerator
-            switch page {
-            case .items(let filter): vault.filter = filter
-            case .generator: vault.showGenerator()
-            case nil: return
-            }
-            if vault.showsGenerator != before { keepsFocus = focused }
-        })
+    /// More tags than this are behind "Show all". One tag too many is shown: the button would take its place.
+    private static let shownTags = 5
+
+    private struct Row { let title: String, icon: AppIcon, page: Page }
+
+    private var page: Page { vault.showsGenerator ? .generator : .items(vault.filter) }
+
+    private var places: [Row] {
+        [Row(title: "All items", icon: .allItems, page: .items(.all)), Row(title: "Favorites", icon: .favorite, page: .items(.favorites)),
+         Row(title: "Logins", icon: .login, page: .items(.type("login"))), Row(title: "Secure Notes", icon: .note, page: .items(.type("note"))),
+         Row(title: "SSH Keys", icon: .ssh, page: .items(.type("ssh_key")))]
     }
+    private var hasMoreTags: Bool { vault.tags.count > Self.shownTags + 1 }
+    /// The first few, and always the chosen one.
+    private var tags: [Row] {
+        var names = vault.tags
+        if hasMoreTags && !showsAllTags {
+            names = Array(names.prefix(Self.shownTags))
+            if case .tag(let chosen) = vault.filter, !names.contains(chosen) { names.append(chosen) }
+        }
+        return names.map { Row(title: $0, icon: .tag, page: .items(.tag($0))) }
+    }
+    private var attention: [Row] {
+        vault.conflicts.isEmpty ? [] : [Row(title: "Needs attention (\(vault.conflicts.count))", icon: .warning, page: .items(.needsAttention))]
+    }
+    private var tools: [Row] { [Row(title: "Generator", icon: .generate, page: .generator)] }
 
     var body: some View {
-        List(selection: page) {
-            Text("UrKey")
-                .font(.headline)
-                .selectionDisabled()
-                .accessibilityIdentifier("vault.title")
-            VaultSwitcher(vault: vault, question: $question).selectionDisabled()
-            Section {
-                row("All items", .allItems, .all)
-                row("Favorites", .favorite, .favorites)
-                row("Logins", .login, .type("login"))
-                row("Secure Notes", .note, .type("note"))
-                row("SSH Keys", .ssh, .type("ssh_key"))
-            }
-            if !vault.tags.isEmpty {
-                Section("Tags") {
-                    ForEach(vault.tags, id: \.self) { row($0, .tag, .tag($0)) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("UrKey").font(.headline).foregroundStyle(Theme.text1)
+                        .padding(.horizontal, Theme.space3).padding(.top, Theme.space2)
+                        .accessibilityIdentifier("vault.title")
+                    VaultSwitcher(vault: vault, question: $question).padding(.vertical, Theme.space2)
+                    ForEach(places, id: \.page) { row($0) }
+                    if !attention.isEmpty { Color.clear.frame(height: Theme.space3) }
+                    ForEach(attention, id: \.page) { row($0) }
+                    heading("Tools")
+                    ForEach(tools, id: \.page) { row($0) }
+                    // Last: the only part that grows.
+                    if !tags.isEmpty { heading("Tags") }
+                    ForEach(tags, id: \.page) { row($0) }
+                    if hasMoreTags { moreTags }
                 }
+                .motion(Motion.settle, value: page)
+                .motion(Motion.quick, value: hovered)
+                .padding(.horizontal, Theme.space3).padding(.bottom, Theme.space3)
             }
-            if !vault.conflicts.isEmpty {
-                Section {
-                    row("Needs attention (\(vault.conflicts.count))", .warning, .needsAttention)
-                }
-            }
-            Section("Tools") {
-                Label("Generator", icon: .generate).tag(Page.generator)
-                    .accessibilityIdentifier("sidebar.Generator")
-            }
+            .onChange(of: page) { _, page in proxy.scrollTo(page) }
         }
-        .listStyle(.sidebar)
+        .focusable().focused($focused).focusEffectDisabled()
+        .onKeyPress(.upArrow) { move(-1) }
+        .onKeyPress(.downArrow) { move(1) }
+        // The page's own colour through the system's sidebar glass, so that the dark sidebar is navy, not grey.
+        .background { Theme.surface1.opacity(0.7).ignoresSafeArea() }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sidebar")
         .vaultQuestions($question, vault: vault)
-        .focused($focused)
-        .onAppear {
-            if keepsFocus { focused = true }
-            keepsFocus = false
-        }
         .safeAreaBar(edge: .bottom, alignment: .leading) {
             HStack(spacing: Theme.space2) {
                 SyncIndicator(state: app.syncState)
@@ -229,13 +231,56 @@ struct SidebarView: View {
                     .accessibilityLabel("Version \(AppVersion.short)")
                     .accessibilityIdentifier("sidebar.version")
             }
-            .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+            .padding(.horizontal, Theme.space4 + 2).padding(.vertical, Theme.space3)
         }
     }
 
-    private func row(_ title: String, _ icon: AppIcon, _ filter: ItemFilter) -> some View {
-        Label(title, icon: icon).tag(Page.items(filter))
-            .accessibilityIdentifier("sidebar.\(title)")
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.callout.weight(.medium)).foregroundStyle(Theme.text2)
+            .padding(.horizontal, Theme.space3).padding(.top, Theme.space4).padding(.bottom, Theme.space1)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var moreTags: some View {
+        Button(showsAllTags ? "Show fewer" : "Show all \(vault.tags.count) tags") { showsAllTags.toggle() }
+            .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Theme.accent)
+            .padding(.leading, Theme.space3 + 18 + Theme.space3).frame(height: 32)
+            .accessibilityIdentifier("sidebar.moreTags")
+    }
+
+    private func row(_ row: Row) -> some View {
+        let selected = row.page == page
+        return Button { open(row.page); focused = true } label: {
+            HStack(spacing: Theme.space3) {
+                Image(row.icon).font(.system(size: 15)).foregroundStyle(selected ? Theme.accent : Theme.text2).frame(width: 18)
+                Text(row.title).font(.body.weight(.medium)).foregroundStyle(selected ? Theme.accent : Theme.text1).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.space3).frame(height: 32)
+            .glideRow(selected: selected, hovered: hovered == row.page, in: glide)
+        }
+        .buttonStyle(.plain).focusable(false)
+        .onHover { inside in if inside { hovered = row.page } else if hovered == row.page { hovered = nil } }
+        .id(row.page)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.title)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("sidebar.\(row.title)")
+        .help(row.icon == .tag ? row.title : "")   // a long tag is cut off
+    }
+
+    private func open(_ page: Page) {
+        switch page {
+        case .items(let filter): vault.filter = filter
+        case .generator: vault.showGenerator()
+        }
+    }
+
+    private func move(_ step: Int) -> KeyPress.Result {
+        let all = (places + attention + tools + tags).map(\.page)
+        guard let index = all.firstIndex(of: page), all.indices.contains(index + step) else { return .handled }
+        open(all[index + step])
+        return .handled
     }
 }
 
@@ -250,13 +295,14 @@ private struct VaultSwitcher: View {
         } label: {
             HStack(spacing: Theme.space2) {
                 // As large as the icons of the rows below, and in one line with them.
-                Image(.vault).font(.title3).foregroundStyle(Theme.accent).frame(width: 18)
-                Text(verbatim: vault.scopeName).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+                Image(.vault).font(.system(size: 15)).foregroundStyle(Theme.accent).frame(width: 18)
+                    .padding(.trailing, Theme.space1)
+                Text(verbatim: vault.scopeName).fontWeight(.semibold).foregroundStyle(Theme.text1).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
                 Image(.choose).font(.caption).foregroundStyle(Theme.text2)
             }
-            .padding(.leading, 4).padding(.trailing, Theme.space2).padding(.vertical, 6)
-            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, Theme.space3).frame(height: 36)
+            .raised(RoundedRectangle(cornerRadius: Theme.radiusS + 2, style: .continuous))
             .contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
@@ -410,6 +456,11 @@ struct ItemListView<Header: View>: View {
     @State private var deleting: String?
     #if os(macOS)
     @FocusState private var searchFocused: Bool
+    @FocusState private var listFocused: Bool
+    @State private var hovered: String?
+    @Namespace private var glide
+    /// The letters typed to jump to a title, and when the last one came.
+    @State private var typed = (text: "", at: Date.distantPast)
     #endif
 
     /// `initialQuery`: what the search field starts with, for a list that is made anew while a search is on.
@@ -425,22 +476,7 @@ struct ItemListView<Header: View>: View {
     }
 
     var body: some View {
-        List(selection: $selection) {
-            #if os(iOS)
-            if Header.self != EmptyView.self { Section { header } }
-            #endif
-            #if os(iOS)
-            if let groups {
-                ForEach(groups, id: \.title) { group in
-                    Section(group.title) { ForEach(group.items) { row($0) } }
-                }
-            } else {
-                ForEach(vault.visibleItems) { row($0) }
-            }
-            #else
-            ForEach(vault.visibleItems) { row($0) }
-            #endif
-        }
+        list
         .accessibilityIdentifier("item.list")
         #if os(macOS)
         .searchable(text: $query, placement: .toolbar, prompt: "Search")
@@ -448,7 +484,7 @@ struct ItemListView<Header: View>: View {
         .focusedSceneValue(\.findItems, { searchFocused = true })
         .onChange(of: query) { _, text in Task { try? await vault.search(text) } }
         #else
-        .listStyle(.insetGrouped)
+        .listStyle(.insetGrouped).contentMargins(.top, Theme.space2, for: .scrollContent).dialogPage()
         #endif
         .onChange(of: selection) { _, id in
             if let id, id != vault.detail?.id, id != vault.editor?.id { Task { await vault.select(id) } }
@@ -474,24 +510,135 @@ struct ItemListView<Header: View>: View {
             if let id, id != selection { selection = id }
             #endif
         }
+        #if os(macOS)
         .overlay { emptyState }
+        #else
+        .overlay { if !showsEmptyRow { emptyState } }
+        #endif
     }
 
+    #if os(iOS)
+    /// An empty category stands under the type cards; an empty vault has the whole page.
+    private var showsEmptyRow: Bool { vault.visibleItems.isEmpty && !vault.items.isEmpty }
+
+    private var list: some View {
+        List(selection: $selection) {
+            if Header.self != EmptyView.self { header }
+            if showsEmptyRow { Section { emptyState.frame(maxWidth: .infinity).padding(.top, Theme.space6) }.listRowBackground(Color.clear) }
+            if let groups {
+                ForEach(groups, id: \.title) { group in
+                    Section(group.title) { ForEach(group.items) { row($0) } }
+                }
+            } else {
+                ForEach(vault.visibleItems) { row($0) }
+            }
+        }
+    }
+    #else
+    /// A panel of rows with one highlight that glides to the chosen one. The keys are those of a system list: the arrows,
+    /// Home and End, and typing the start of a title.
+    private var list: some View {
+        let items = vault.visibleItems
+        let chosen = selection ?? vault.detail?.id ?? vault.editor?.id
+        return VStack(spacing: 0) {
+            if !items.isEmpty { listHeader(items.count) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(items) { item in
+                            Button { selection = item.id; listFocused = true } label: {
+                                ItemRow(item: item)
+                                    .padding(.horizontal, 10).padding(.vertical, 7)
+                                    .glideRow(selected: chosen == item.id, hovered: hovered == item.id, in: glide, radius: Theme.radiusM)
+                            }
+                            .buttonStyle(.plain).focusable(false)
+                            .onHover { inside in if inside { hovered = item.id } else if hovered == item.id { hovered = nil } }
+                            .accessibilityAddTraits(chosen == item.id ? .isSelected : [])
+                            .accessibilityIdentifier("item.\(item.title)")
+                            .contextMenu { rowMenu(item) }
+                            .id(item.id)
+                        }
+                    }
+                    .motion(Motion.settle, value: chosen)
+                    .motion(Motion.quick, value: hovered)
+                    .padding(.horizontal, 6).padding(.bottom, 6)
+                }
+                .onChange(of: selection) { _, id in if let id { proxy.scrollTo(id) } }
+            }
+            .focusable().focused($listFocused).focusEffectDisabled()
+            .onKeyPress(keys: [.upArrow, .downArrow, .home, .end], phases: [.down, .repeat]) { press in
+                guard !items.isEmpty else { return .ignored }
+                let now = items.firstIndex { $0.id == chosen }
+                let next = switch press.key {
+                case .home: 0
+                case .end: items.count - 1
+                case .upArrow: max((now ?? items.count) - 1, 0)
+                default: min((now ?? -1) + 1, items.count - 1)
+                }
+                selection = items[next].id
+                return .handled
+            }
+            .onKeyPress(characters: .alphanumerics, phases: .down) { press in
+                guard press.modifiers.isSubset(of: [.shift, .capsLock]) else { return .ignored }
+                typed = (Date().timeIntervalSince(typed.at) < 1 ? typed.text + press.characters : press.characters, Date())
+                let start = typed.text
+                if let match = items.first(where: { $0.title.range(of: start, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }) {
+                    selection = match.id
+                }
+                return .handled
+            }
+        }
+        .accessibilityElement(children: .contain)
+        // The typed letters are the start of a title: do not keep them.
+        .onDisappear { typed = ("", .distantPast) }
+    }
+
+    /// How many items are listed, and the order.
+    private func listHeader(_ count: Int) -> some View {
+        HStack {
+            Text(count == 1 ? "1 item" : "\(count) items").foregroundStyle(Theme.text2).accessibilityIdentifier("list.count")
+            Spacer()
+            Menu {
+                Picker("Sort by", selection: $vault.sort) {
+                    Text("Title").tag(SortOrder.title)
+                    Text("Recently edited").tag(SortOrder.recentlyUpdated)
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(.sort).font(.caption.weight(.semibold))
+                    Text(vault.sort == .title ? "Title" : "Recently edited")
+                }
+                .foregroundStyle(Theme.text1).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help("Sort items")
+            .accessibilityLabel("Sort")
+            .accessibilityIdentifier("toolbar.sort")
+        }
+        .font(.callout.weight(.medium))
+        .padding(.horizontal, Theme.space3).frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous).fill(Theme.track))
+        .padding(6)
+    }
+    #endif
+
+    @ViewBuilder private func rowMenu(_ item: ItemSummary) -> some View {
+        Button("Edit", icon: .edit) { Task { await vault.edit(item.id) } }
+        if item.editable { MoveToVaultMenu(vault: vault, itemId: item.id) }
+        Button("Delete", icon: .delete, role: .destructive) { deleting = item.id }
+    }
+
+    #if os(iOS)
     private func row(_ item: ItemSummary) -> some View {
         ItemRow(item: item)
             .tag(item.id)
-            .contextMenu {
-                Button("Edit", icon: .edit) { Task { await vault.edit(item.id) } }
-                if item.editable { MoveToVaultMenu(vault: vault, itemId: item.id) }
-                Button("Delete", icon: .delete, role: .destructive) { deleting = item.id }
-            }
-            #if os(iOS)
+            .listRowBackground(selection == item.id ? Theme.accentTint : Theme.surface1)
+            .contextMenu { rowMenu(item) }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 // Not `role: .destructive`: that takes the row away before the question is answered.
                 Button("Delete", icon: .delete) { deleting = item.id }.tint(Theme.danger)
                 Button("Edit", icon: .edit) { Task { await vault.edit(item.id) } }.tint(Theme.accent)
             }
-            #endif
     }
 
     /// Items grouped by type (Logins, Secure Notes, SSH Keys) when grouping is on and more than one type
@@ -506,6 +653,7 @@ struct ItemListView<Header: View>: View {
         let all = others.isEmpty ? grouped : grouped + [(title: "Other", items: others)]
         return all.count > 1 ? all : nil
     }
+    #endif
 
     @ViewBuilder private var emptyState: some View {
         if vault.visibleItems.isEmpty {
@@ -520,7 +668,7 @@ struct ItemListView<Header: View>: View {
                 } description: {
                     Text("Tap + to add one, or import an SSH key.")
                 } actions: {
-                    Button("New login") { vault.newItem(type: "login") }
+                    Button("New login") { vault.newItem(type: "login") }.dialogAction()
                 }
             } else if let empty = vault.filter.typeEmpty {
                 ContentUnavailableView {
@@ -601,12 +749,20 @@ struct DetailPane: View {
             ItemDetailView(detail: detail, vault: vault)
                 .id(detail.id)
         } else {
-            VStack(spacing: Theme.space2) {
-                Illustration(.selectItem, size: 160)
-                Text("Select an item").font(.headline).foregroundStyle(.secondary)
-                Text("Your vault is unlocked.").font(.caption).foregroundStyle(.secondary)
-            }
-            .accessibilityIdentifier("detail.empty")
+            #if os(macOS)
+            if vault.scopedItems.isEmpty { nothingOpen } else { VaultOverview(vault: vault) }
+            #else
+            nothingOpen.frame(maxWidth: .infinity, maxHeight: .infinity).dialogPage()
+            #endif
         }
+    }
+
+    private var nothingOpen: some View {
+        VStack(spacing: Theme.space2) {
+            Illustration(.selectItem, size: 160)
+            Text("Select an item").font(.headline).foregroundStyle(.secondary)
+            Text("Your vault is unlocked.").font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("detail.empty")
     }
 }

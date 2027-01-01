@@ -1,12 +1,16 @@
 /** Welcome, account creation with the Emergency Kit, sign-in and recovery (ux/screens.md §3.1–3.5). */
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { errorText, useApp } from "../app/context";
 import { CoreError } from "../core/client";
-import { Landing } from "../landing/Landing";
-import { useLatestRelease } from "../sw/register";
+import type { StartMode } from "../landing/content";
 import { BusyIcon, PrintIcon, SaveFileIcon } from "../ui/icons";
-import { Actions, Banner, BrandMark, Button, ConfirmDialog, PasswordField, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
+import { Actions, Banner, BrandMark, Button, ConfirmDialog, PasswordField, Steps, StrengthMeter, TextField, Wordmark, estimateStrength } from "../ui/kit";
+import lockedArt from "../landing/img/locked.webp";
+import removedArt from "../landing/img/device-removed.webp";
 import s from "./screens.module.css";
+
+/** Creating an account, in the order it happens (screens.md §3.2). */
+const STEPS = ["Email", "Password", "Emergency Kit"];
 
 function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   return (
@@ -28,11 +32,19 @@ function defaultDeviceName(): string {
   return `${browser} on ${os}`;
 }
 
-export function Welcome() {
+/** The forms before there is a vault here. `start` is what the user chose on the homepage. */
+export function Welcome({ start }: { start: StartMode }) {
+  const { home } = useApp();
+  const [mode, setMode] = useState(start);
+  const back = mode === start ? home : () => setMode(start);
+  if (mode === "setup") return <Setup onBack={back} />;
+  if (mode === "recover") return <Recover onBack={back} />;
+  return <SignIn onBack={back} onOther={setMode} />;
+}
+
+/** ADR 0027 §4: an UrKey server has no sign-up, its administrator hands out setup codes. Only an open server (local development) needs none. */
+function Setup({ onBack }: { onBack: () => void }) {
   const { call } = useApp();
-  const [mode, setMode] = useState<"choose" | "create" | "setup" | "signin" | "recover">("choose");
-  // ADR 0027 §4: an UrKey server has no sign-up; its administrator hands out setup codes.
-  // Only a server in open mode (local development) offers "Create a new vault".
   const [creation, setCreation] = useState<"setup_code" | "open" | null>(null);
   useEffect(() => {
     let live = true;
@@ -44,17 +56,15 @@ export function Welcome() {
       live = false;
     };
   }, [call]);
-  // Only while the landing page itself is showing: a reload must not interrupt a form or the Emergency Kit.
-  useLatestRelease(mode === "choose", useCallback(() => call("hasVault", undefined), [call]));
-  // The forms are short and the landing page is long: start each at its top.
-  useLayoutEffect(() => {
-    document.documentElement.scrollTop = 0;
-  }, [mode]);
-  if (mode === "create") return <CreateAccount onBack={() => setMode("choose")} withSetupCode={false} />;
-  if (mode === "setup") return <CreateAccount onBack={() => setMode("choose")} withSetupCode />;
-  if (mode === "signin") return <SignIn onBack={() => setMode("choose")} />;
-  if (mode === "recover") return <Recover onBack={() => setMode("choose")} />;
-  return <Landing creation={creation} onStart={setMode} />;
+  if (creation === null)
+    return (
+      <Shell>
+        <div className={s.progress} role="status">
+          <BusyIcon size={16} className="spin" aria-hidden="true" /> Loading…
+        </div>
+      </Shell>
+    );
+  return <CreateAccount onBack={onBack} withSetupCode={creation === "setup_code"} />;
 }
 
 export function EmergencyKit({ email, secretKey, recoveryKey, server }: { email: string; secretKey?: string; recoveryKey?: string; server: string }) {
@@ -186,7 +196,7 @@ function CreateAccount({ onBack, withSetupCode }: { onBack: () => void; withSetu
   if (step === "kit" && kit !== null) {
     return (
       <Shell wide>
-        <span className={s.step}>Step 3 of 3</span>
+        <Steps labels={STEPS} current={2} />
         <h1 className={s.title}>Save your Emergency Kit</h1>
         <p className={s.lead}>This is the only time we can show your Recovery Key. Your Secret Key is also saved on this device.</p>
         <KitStep email={email} secretKey={kit.secretKeyText} recoveryKey={kit.recoveryKeyText} onDone={() => {
@@ -198,7 +208,7 @@ function CreateAccount({ onBack, withSetupCode }: { onBack: () => void; withSetu
   }
   return (
     <Shell>
-      <span className={s.step}>Step {step === "email" ? 1 : 2} of 3</span>
+      <Steps labels={STEPS} current={step === "email" ? 0 : 1} />
       {step === "email" ? (
         <form
           className={s.stack}
@@ -269,7 +279,7 @@ function CreateAccount({ onBack, withSetupCode }: { onBack: () => void; withSetu
   );
 }
 
-function SignIn({ onBack }: { onBack: () => void }) {
+function SignIn({ onBack, onOther }: { onBack: () => void; onOther: (mode: StartMode) => void }) {
   const { call } = useApp();
   const [email, setEmail] = useState("");
   const [secretKey, setSecretKey] = useState("");
@@ -308,12 +318,20 @@ function SignIn({ onBack }: { onBack: () => void }) {
             <BusyIcon size={16} className="spin" aria-hidden="true" /> Signing in…
           </div>
         ) : (
-          <Actions>
-            <Button onClick={onBack}>Back</Button>
-            <Button variant="primary" type="submit" disabled={!valid || password === ""}>
-              Sign in
-            </Button>
-          </Actions>
+          <>
+            <Actions>
+              <Button onClick={onBack}>Back</Button>
+              <Button variant="primary" type="submit" disabled={!valid || password === ""}>
+                Sign in
+              </Button>
+            </Actions>
+            <button type="button" className={s.linkButton} onClick={() => onOther("setup")}>
+              First time? Use a setup code
+            </button>
+            <button type="button" className={s.linkButton} onClick={() => onOther("recover")}>
+              Use a Recovery Key
+            </button>
+          </>
         )}
       </form>
     </Shell>
@@ -419,7 +437,7 @@ const LOCK_REASONS: Record<string, string> = {
 };
 
 export function LockScreen() {
-  const { call, state } = useApp();
+  const { call, state, home } = useApp();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -438,6 +456,7 @@ export function LockScreen() {
   return (
     <Shell>
       <form className={s.stack} onSubmit={(e) => void submit(e)}>
+        <img className={s.art} src={lockedArt} alt="" width={132} height={132} draggable={false} />
         <h1 className={s.title}>Your vault is locked</h1>
         <p className={s.lead}>{state.email}</p>
         {state.lockReason !== null && LOCK_REASONS[state.lockReason] !== undefined && <Banner tone="info">{LOCK_REASONS[state.lockReason]}</Banner>}
@@ -447,6 +466,9 @@ export function LockScreen() {
         </Button>
         <button type="button" className={s.linkButton} onClick={() => setForgetting(true)}>
           Forgot your password? Use your Recovery Key
+        </button>
+        <button type="button" className={s.linkButton} onClick={home}>
+          Back to the homepage
         </button>
       </form>
       <ConfirmDialog
@@ -466,6 +488,7 @@ export function Revoked() {
   const [forgetting, setForgetting] = useState(false);
   return (
     <Shell>
+      <img className={s.art} src={removedArt} alt="" width={132} height={132} draggable={false} />
       <h1 className={s.title}>This device was removed from your account</h1>
       <p className={s.lead}>It can no longer sync. Remove the encrypted data stored here, then sign in again if this was a mistake.</p>
       <Button variant="primary" onClick={() => setForgetting(true)}>

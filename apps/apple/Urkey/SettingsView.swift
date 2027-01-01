@@ -11,6 +11,8 @@ import UrkeyKit
 /// change and nothing decrypted to show. (On iOS the same tabs are the pages of `SettingsList`.)
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
+    @State private var window: NSWindow?
 
     var body: some View {
         Group {
@@ -28,14 +30,37 @@ struct SettingsView: View {
                 }
             } else {
                 VStack(spacing: Theme.space3) {
-                    Image(.lock).font(.largeTitle).foregroundStyle(.secondary)
-                    Text("Unlock UrKey to change its settings.").foregroundStyle(.secondary)
+                    Illustration(.locked, size: 120)
+                    Text(app.phase == .welcome ? "Set up UrKey to change its settings." : "Unlock UrKey to change its settings.")
+                        .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.locked")
                 }
             }
         }
-        .frame(width: 560, height: 460)
+        .frame(width: 600, height: 540)
+        .background { Theme.surface0.ignoresSafeArea() }
+        .background(WindowReader(window: $window))
+        .onChange(of: app.phase) { _, phase in
+            // The account or vault was removed, probably from here: there are no settings left, and the way on is the main window.
+            guard phase == .welcome, let window, window.isVisible else { return }
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            openWindow(id: "main")
+            window.close()
+        }
     }
+}
+
+/// Finds the window its view is in.
+private struct WindowReader: NSViewRepresentable {
+    @Binding var window: NSWindow?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in window = view?.window }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 #endif
 
@@ -66,28 +91,28 @@ struct GeneralTab: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let model = SettingsModel(app: app) {
-                Picker(Self.autoLockTitle, selection: Binding(get: { model.autoLockMinutes }, set: { model.setAutoLockMinutes($0) })) {
-                    ForEach(SettingsModel.autoLockChoices, id: \.self) { minutes in
-                        Text(Self.autoLockLabel(minutes)).tag(minutes)
+                SettingsSection {
+                    SettingsPicker(Self.autoLockTitle, selection: Binding(get: { model.autoLockMinutes }, set: { model.setAutoLockMinutes($0) })) {
+                        ForEach(SettingsModel.autoLockChoices, id: \.self) { minutes in
+                            Text(Self.autoLockLabel(minutes)).tag(minutes)
+                        }
                     }
+                    .accessibilityIdentifier("settings.autolock")
+                    SettingsNote(Self.autoLockNote)
+                    SettingsDivider()
+                    Toggle("Fetch site icons automatically", isOn: $autoIcons)
+                        .onChange(of: autoIcons) { _, on in model.setAutoFetchIcons(on) }
+                        .onAppear { autoIcons = model.autoFetchIcons }
+                        .accessibilityIdentifier("settings.icons.auto")
+                    SettingsNote("While you edit a login, UrKey asks Google once for the icon of the website you typed, about 3 seconds after you stop typing (even if you then cancel). Google sees the website's name and your IP address. If it has no icon, UrKey asks the website itself.")
                 }
-                .accessibilityIdentifier("settings.autolock")
-                Text(Self.autoLockNote)
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Fetch site icons automatically", isOn: $autoIcons)
-                    .onChange(of: autoIcons) { _, on in model.setAutoFetchIcons(on) }
-                    .onAppear { autoIcons = model.autoFetchIcons }
-                    .accessibilityIdentifier("settings.icons.auto")
-                Text("While you edit a login, UrKey asks Google once for the icon of the website you typed, about 3 seconds after you stop typing (even if you then cancel). Google sees the website's name and your IP address. If it has no icon, UrKey asks the website itself.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             #if os(macOS)
             if let menuBar = app.menuBar { MenuBarSettings(model: menuBar) }
             #endif
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -98,10 +123,11 @@ private struct MenuBarSettings: View {
     @Bindable var model: MenuBarModel
 
     var body: some View {
-        Section("Menu bar") {
+        SettingsSection("Menu bar") {
             Toggle("Show UrKey in the menu bar", isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }))
                 .accessibilityIdentifier("settings.menubar")
-            Picker("Quick Access shortcut", selection: Binding(get: { model.hotkey }, set: { model.setHotkey($0) })) {
+            SettingsDivider()
+            SettingsPicker("Quick Access shortcut", selection: Binding(get: { model.hotkey }, set: { model.setHotkey($0) })) {
                 Text("Off").tag(QuickAccessHotkey?.none)
                 ForEach(QuickAccessHotkey.allCases, id: \.self) { Text($0.title).tag(QuickAccessHotkey?.some($0)) }
             }
@@ -110,15 +136,14 @@ private struct MenuBarSettings: View {
             if let error = model.hotkeyError {
                 Text(error).font(.caption).foregroundStyle(Theme.danger).accessibilityIdentifier("settings.menubar.hotkeyError")
             }
-            Text("The shortcut opens the menu bar window from any app. It is off until you choose one.")
-                .font(.caption).foregroundStyle(.secondary)
+            SettingsNote("The shortcut opens the menu bar window from any app. It is off until you choose one. There, Return copies the password and closes the window, ⌘U copies the username and ⌘T the one-time code.")
+            SettingsDivider()
             Toggle("Open UrKey at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
                 .accessibilityIdentifier("settings.openAtLogin")
             if let error = model.loginItemError {
                 Text(error).font(.caption).foregroundStyle(Theme.danger).accessibilityIdentifier("settings.openAtLogin.error")
             }
-            Text("While the menu bar item is shown, closing the window keeps UrKey running. Use Quit UrKey to quit.")
-                .font(.caption).foregroundStyle(.secondary)
+            SettingsNote("While the menu bar item is shown, closing the window keeps UrKey running there, without a Dock icon. Use Quit UrKey to quit.")
         }
     }
 }
@@ -140,22 +165,23 @@ private struct PasswordPrompt: View {
             Text(title).font(.title3.weight(.semibold))
             Text(explanation).font(.callout).foregroundStyle(.secondary)
             FieldGroup {
-                SecureField("Master password", text: $password).textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("Master password", text: $password).secretEntry()
                     .accessibilityIdentifier("prompt.password")
+                    .fieldBox("Master password")
             }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction)
                 Button(action) {
                     let typed = password
                     password = ""
                     Task { await run(typed); dismiss() }
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                .dialogAction().keyboardShortcut(.defaultAction)
                 .disabled(password.isEmpty).accessibilityIdentifier("prompt.confirm")
             }
         }
-        .padding(Theme.space6).dialogWidth(440)
+        .padding(Theme.space6).dialogWidth(440).dialogPage()
     }
 }
 
@@ -202,23 +228,24 @@ struct ConfirmPasswordSheet: View {
             Text(title).font(.title3.weight(.semibold)).accessibilityIdentifier("confirm.title")
             Text(explanation).font(.callout).foregroundStyle(.secondary)
             FieldGroup {
-                SecureField("Master password", text: $prompt.password).textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("Master password", text: $prompt.password).secretEntry()
                     .submitsOnReturn { if !prompt.isBusy { Task { await prompt.confirm() } } }
                     .disabled(prompt.throttle.isThrottled)
                     .accessibilityIdentifier("confirm.password")
+                    .fieldBox("Master password")
             }
             ThrottleNotice(countdown: prompt.throttle, identifier: "confirm.throttle.message")
             if let error = prompt.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("confirm.error") }
             HStack {
                 Spacer()
-                Button("Cancel") { onCancel() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("confirm.cancel")
+                Button("Cancel") { onCancel() }.dialogButton().keyboardShortcut(.cancelAction).accessibilityIdentifier("confirm.cancel")
                 Button(prompt.isBusy ? "Checking…" : action) { Task { await prompt.confirm() } }
-                    .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                    .dialogAction().keyboardShortcut(.defaultAction)
                     .disabled(prompt.password.isEmpty || prompt.isBusy || prompt.throttle.isThrottled)
                     .accessibilityIdentifier("confirm.submit")
             }
         }
-        .padding(Theme.space6).dialogWidth(440)
+        .padding(Theme.space6).dialogWidth(440).dialogPage()
         .task { await prompt.throttle.refresh() }
         .onDisappear { prompt.throttle.stop() }
     }
@@ -242,15 +269,18 @@ private struct ChangePasswordSheet: View {
             FieldGroup {
                 #if os(macOS)
                 SecureField("Current password", text: $current, prompt: Text("Master password"))
-                    .textFieldStyle(.roundedBorder).secretEntry()
+                    .secretEntry()
+                    .fieldBox("Current password")
                 SecureField("New password", text: $new, prompt: Text("At least 10 characters"))
-                    .textFieldStyle(.roundedBorder).secretEntry()
+                    .secretEntry()
+                    .fieldBox("New password")
                 SecureField("Repeat password", text: $confirmation, prompt: Text("Same password"))
-                    .textFieldStyle(.roundedBorder).secretEntry()
+                    .secretEntry()
+                    .fieldBox("Repeat password")
                 #else
-                SecureField("Current master password", text: $current).textFieldStyle(.roundedBorder).secretEntry()
-                SecureField("New master password (at least 10 characters)", text: $new).textFieldStyle(.roundedBorder).secretEntry()
-                SecureField("Repeat the new password", text: $confirmation).textFieldStyle(.roundedBorder).secretEntry()
+                SecureField("Current master password", text: $current).secretEntry().fieldBox("Current master password")
+                SecureField("New master password (at least 10 characters)", text: $new).secretEntry().fieldBox("New master password (at least 10 characters)")
+                SecureField("Repeat the new password", text: $confirmation).secretEntry().fieldBox("Repeat the new password")
                 #endif
             }
             if let problem = model.problem { Banner(kind: .error, text: problem.message) }
@@ -259,18 +289,18 @@ private struct ChangePasswordSheet: View {
             if done { Banner(kind: .ok, text: "Master password changed.") }
             HStack {
                 Spacer()
-                Button(done ? "Close" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(done ? "Close" : "Cancel") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction)
                 Button("Change password") {
                     let (c, n, r) = (current, new, confirmation)
                     current = ""; new = ""; confirmation = ""
                     Task { done = await model.changePassword(current: c, new: n, confirmation: r) }
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                .dialogAction().keyboardShortcut(.defaultAction)
                 .disabled(current.isEmpty || new.isEmpty || model.isBusy)
                 .accessibilityIdentifier("password.change")
             }
         }
-        .padding(Theme.space6).dialogWidth(460)
+        .padding(Theme.space6).dialogWidth(460).dialogPage()
     }
 }
 
@@ -293,23 +323,23 @@ private struct RestoreSheet: View {
             Text("Restore from an export").font(.title3.weight(.semibold))
             Text("Enter the master password and Secret Key the export was made with. Its items are added to this vault as new items.")
                 .font(.callout).foregroundStyle(.secondary)
-            SecureField("Master password of the export", text: $password).textFieldStyle(.roundedBorder).secretEntry()
-            SecureField("Secret Key of the export (UK1-…)", text: $secretKey).textFieldStyle(.roundedBorder).secretEntry()
+            SecureField("Master password of the export", text: $password).secretEntry().fieldBox()
+            SecureField("Secret Key of the export (UK1-…)", text: $secretKey).secretEntry().fieldBox()
             if let error = model.error { Banner(kind: .error, text: error.message) }
             if let restored { Banner(kind: .ok, text: "Added \(restored) item\(restored == 1 ? "" : "s").") }
             HStack {
                 Spacer()
-                Button(restored == nil ? "Cancel" : "Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(restored == nil ? "Cancel" : "Close") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction)
                 Button("Restore") {
                     let (p, k) = (password, secretKey)
                     password = ""; secretKey = ""
                     Task { restored = await model.restore(file: file, password: p, secretKeyText: k) }
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                .dialogAction().keyboardShortcut(.defaultAction)
                 .disabled(password.isEmpty || secretKey.isEmpty || model.isBusy)
             }
         }
-        .padding(Theme.space6).frame(width: 460)
+        .padding(Theme.space6).frame(width: 460).dialogPage()
     }
 }
 #endif
@@ -352,9 +382,9 @@ struct SecurityTab: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let model {
-                Section("Unlock") {
+                SettingsSection("Unlock") {
                     if model.biometricStatus.offersSwitch {
                         Toggle("Unlock with \(biometricName(model))", isOn: Binding(
                             get: { model.biometricStatus.isOn },
@@ -363,8 +393,7 @@ struct SecurityTab: View {
                             }))
                             .disabled(!model.biometricStatus.isOn && model.biometricStatus.availability.kind == nil)
                             .accessibilityIdentifier("settings.biometric")
-                        Text("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        SettingsNote("Anyone whose fingerprint or face is enrolled on this \(DeviceWord.name) can open UrKey. Your master password is still needed every 14 days, after a restart and for security changes.")
                     }
                     if model.biometricStatus.isOn {
                         HStack(spacing: Theme.space3) {
@@ -375,7 +404,7 @@ struct SecurityTab: View {
                         .accessibilityIdentifier("settings.biometric.on")
                     }
                     if let reason = unavailableReason(model.biometricStatus), !model.biometricStatus.isOn {
-                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                        SettingsNote(reason)
                             .accessibilityIdentifier("settings.biometric.status")
                     }
                     if model.isVaultOnly {
@@ -383,7 +412,7 @@ struct SecurityTab: View {
                             .accessibilityIdentifier("settings.biometric.vaultOnly")
                     }
                 }
-                Section("Keys") {
+                SettingsSection("Keys") {
                     Button("Change master password…") { showPassword = true }.accessibilityIdentifier("settings.changePassword")
                     Button("Change Secret Key…") { secretKeyPrompt = true }.accessibilityIdentifier("settings.changeSecretKey")
                     Button("Replace Recovery Key…") { recoveryPrompt = true }.accessibilityIdentifier("settings.replaceRecoveryKey")
@@ -396,24 +425,23 @@ struct SecurityTab: View {
                     }
                 }
                 #if os(macOS)
-                Section("Backup") {
+                SettingsSection("Backup") {
                     Button("Export an encrypted copy…") { export(model) }.accessibilityIdentifier("settings.export")
                     Button("Restore from an export…") { chooseExport() }.accessibilityIdentifier("settings.restore")
-                    Text(model.isDeviceOnly
+                    SettingsNote(model.isDeviceOnly
                         ? "This Mac has the only copy of your vault. Keep an encrypted copy on another disk; it opens with your master password and Secret Key."
                         : "An export holds only what the server already stores, so it is no more sensitive than a backup of it.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
                 #endif
                 if model.isDeviceOnly {
                     #if os(macOS)
-                    Section("Vault") {
+                    SettingsSection("Vault") {
                         Button("Delete this vault…", role: .destructive) { deletingVault = true }
                             .accessibilityIdentifier("settings.deleteVault")
                     }
                     #endif
                 } else {
-                    Section("Account") {
+                    SettingsSection("Account") {
                         Button(RemoveAccountText.button, role: .destructive) { confirmRemove = true }
                             .accessibilityIdentifier("settings.remove")
                     }
@@ -424,7 +452,6 @@ struct SecurityTab: View {
                 if model.unconfirmedNotice { Banner(kind: .warning, text: UrkeyError.unconfirmed.message) }
             }
         }
-        .formStyle(.grouped)
         .task {
             // Shown once it knows what this build and Mac can do, so that no switch appears and goes away again.
             let loaded = SettingsModel(app: app)
@@ -484,7 +511,7 @@ struct SecurityTab: View {
         }
         .sheet(item: $kit) { sheet in
             #if os(macOS)
-            KitSheetView(model: sheet.model).frame(minWidth: 520, minHeight: 520)
+            KitSheetView(model: sheet.model).frame(minWidth: 520, minHeight: 520).dialogPage()
             #else
             KitSheetView(model: sheet.model)
             #endif
@@ -555,30 +582,42 @@ struct SSHTab: View {
     @Environment(AppModel.self) private var app
     @State private var model: SSHAgentSettingsModel?
     @State private var isPickingApplication = false
+    @State private var lineMark = CopyMark()
 
     /// `model` is passed only to draw the tab without running its task (screenshots).
     init(model: SSHAgentSettingsModel? = nil) { _model = State(initialValue: model) }
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let model, model.isAvailable {
                 if let message = model.errorMessage {
                     Banner(kind: .warning, text: message)
                 }
                 if let line = model.identityAgentLine {
-                    Section("Use UrKey with ssh") {
-                        Text("Add this line to the host entries in ~/.ssh/config that should use your UrKey keys:")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Text(line)
-                            .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                            .accessibilityIdentifier("ssh.line")
-                        Button("Copy line") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(line, forType: .string)
+                    SettingsSection("Use UrKey with ssh") {
+                        SettingsNote("Add this line to the host entries in ~/.ssh/config that should use your UrKey keys:")
+                        HStack(spacing: Theme.space2) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                CopyLabel(text: "Line for ~/.ssh/config", mark: lineMark)
+                                Text(line)
+                                    .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityIdentifier("ssh.line")
+                            }
+                            Spacer(minLength: 0)
+                            CopyIconButton(label: "Copy line", id: "ssh.copyLine") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(line, forType: .string)
+                                return "Line copied"
+                            }
                         }
-                        .accessibilityIdentifier("ssh.copyLine")
+                        .padding(Theme.space3)
+                        .copyLit(lineMark.text != nil)
+                        .background(Theme.surface0, in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+                        .copyMotion(lineMark.text)
+                        .environment(\.copyMark, lineMark)
                     }
-                    Section("Keys") {
+                    SettingsSection("Keys") {
                         if model.keys.isEmpty {
                             HStack(spacing: Theme.space3) {
                                 Illustration(.noSSHKeys)
@@ -587,6 +626,7 @@ struct SSHTab: View {
                             }
                         }
                         ForEach(Array(model.keys.enumerated()), id: \.element.id) { index, key in
+                            if index > 0 { SettingsDivider() }
                             keyRow(model, key, index)
                         }
                     }
@@ -598,7 +638,6 @@ struct SSHTab: View {
                 Text("The SSH agent is not available in this build.").foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .task {
             let model = SSHAgentSettingsModel(app: app)
             self.model = model
@@ -611,7 +650,7 @@ struct SSHTab: View {
 
     @ViewBuilder
     private func keyRow(_ model: SSHAgentSettingsModel, _ key: SSHKeyInfo, _ index: Int) -> some View {
-        VStack(alignment: .leading, spacing: Theme.space1) {
+        VStack(alignment: .leading, spacing: Theme.space2) {
             Text(key.title).font(.headline)
             Text(key.fingerprint).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 .textSelection(.enabled)
@@ -629,9 +668,8 @@ struct SSHTab: View {
     /// Applications that use keys without a prompt (R-SSH-8, ADR 0028).
     @ViewBuilder
     private func applicationsSection(_ model: SSHAgentSettingsModel) -> some View {
-        Section("Pre-approved applications") {
-            Text("These applications, and anything you run inside them, can use your SSH keys without asking while UrKey is unlocked. Requests from another machine and keys that require Touch ID still ask. UrKey can check apps in the Applications folders; iTerm with session restoration on keeps asking.")
-                .font(.callout).foregroundStyle(.secondary)
+        SettingsSection("Pre-approved applications") {
+            SettingsNote("These applications, and anything you run inside them, can use your SSH keys without asking while UrKey is unlocked. Requests from another machine still ask. So do keys that require Touch ID, unless you chose “Always allow” in the question and touched the sensor. UrKey can check apps in the Applications folders; iTerm with session restoration on keeps asking.")
             if let message = model.applicationError {
                 Banner(kind: .warning, text: message).accessibilityIdentifier("ssh.app.error")
             }
@@ -666,23 +704,31 @@ struct SSHTab: View {
                     Text("Approved for this version only: after an update, UrKey asks again.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                if let titles = model.withoutTouchIDLabel(for: entry) {
+                    Text("Without Touch ID: \(titles)")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("ssh.app.withoutTouchID.\(index)")
+                }
             }
             Spacer()
             Menu(model.keysLabel(for: entry)) {
                 Toggle("All keys, including new ones", isOn: Binding(
                     get: { entry.keys == nil },
                     set: { model.setKeys($0 ? nil : model.keys.map(\.fingerprint), for: entry) }))
+                    .toggleStyle(.automatic)
                 Divider()
                 ForEach(model.keys) { key in
                     Toggle(key.title, isOn: Binding(
                         get: { entry.covers(key.fingerprint) },
                         set: { model.setKey(key.fingerprint, allowed: $0, for: entry) }))
+                        .toggleStyle(.automatic)
                 }
             }
-            .fixedSize()
+            .menuStyle(.borderlessButton).fixedSize()
             .accessibilityLabel("Keys \(entry.application.name) may use")
             .accessibilityIdentifier("ssh.app.keys.\(index)")
             Button("Remove", role: .destructive) { model.removeApplication(entry) }
+                .buttonStyle(PillButtonStyle(height: 28))
                 .accessibilityLabel("Remove \(entry.application.name)")
                 .accessibilityIdentifier("ssh.app.remove.\(index)")
         }
@@ -705,49 +751,45 @@ struct DevicesTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             if let model {
-                if let error = model.error { Banner(kind: .error, text: error.message) }
-                if model.offerVaultKeyChange {
-                    Banner(kind: .warning, text: "Device removed. To keep it from reading anything saved from now on, also change your vault key (Security tab).")
-                }
-                if model.devices.filter({ !$0.isRevoked }).count == 1 {
-                    HStack(spacing: Theme.space3) {
-                        Illustration(.singleDevice)
-                        VStack(alignment: .leading) {
-                            Text("This is your only device").font(.headline)
-                            Text("Sign in on another device to sync your vault there.").font(.caption).foregroundStyle(.secondary)
+                #if os(macOS)
+                notices(model)
+                ScrollView {
+                    VStack(spacing: Theme.space3) {
+                        ForEach(model.devices) { device in
+                            deviceRow(device, model).padding(Theme.space4).cardSurface()
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("device.\(device.name)")
                         }
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("devices.single")
+                    .padding(.horizontal, Theme.space6).padding(.bottom, Theme.space6)
                 }
-                List(model.devices) { device in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            HStack {
-                                Text(device.name).font(.body.weight(.medium))
-                                if device.deviceId == ownId { badge("This \(DeviceWord.name)", Theme.accent) }
-                                if device.isRevoked { badge("Removed", Theme.danger) }
-                            }
-                            Text("\(device.platform) · last active \(Self.date(device.lastSeenAt))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if !device.isRevoked {
-                            Button("Rename…") { renaming = device; newName = device.name }
-                            if model.canRevoke(device) {
-                                Button("Remove", role: .destructive) { removing = device }
-                            }
+                .padding(.horizontal, -Theme.space6)   // room for the shadows of the cards
+                .scrollBounceBehavior(.basedOnSize)
+                .accessibilityIdentifier("devices.list")
+                #else
+                List {
+                    Section { notices(model) }.listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    Section {
+                        ForEach(model.devices) { device in
+                            deviceRow(device, model).listRowBackground(Theme.surface1)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("device.\(device.name)")
                         }
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("device.\(device.name)")
                 }
                 .accessibilityIdentifier("devices.list")
+                #endif
             } else {
-                ProgressView()
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(Theme.space4)
+        #if os(macOS)
+        .padding([.horizontal, .top], Theme.space6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background { Theme.surface0.ignoresSafeArea() }
+        #else
+        .dialogPage()
+        #endif
         .task {
             ownId = await app.currentDeviceId() ?? ""
             guard let created = DevicesModel(app: app, ownDeviceId: ownId) else { return }
@@ -772,6 +814,53 @@ struct DevicesTab: View {
         ) { if let device = removing { Task { await model?.revoke(device) } } }
     }
 
+    @ViewBuilder private func notices(_ model: DevicesModel) -> some View {
+        if let error = model.error { Banner(kind: .error, text: error.message) }
+        if model.offerVaultKeyChange {
+            Banner(kind: .warning, text: "Device removed. To keep it from reading anything saved from now on, also change your vault key (Security tab).")
+        }
+        if model.devices.filter({ !$0.isRevoked }).count == 1 {
+            HStack(spacing: Theme.space3) {
+                Illustration(.singleDevice)
+                VStack(alignment: .leading) {
+                    Text("This is your only device").font(.headline)
+                    Text("Sign in on another device to sync your vault there.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("devices.single")
+        }
+    }
+
+    private func deviceRow(_ device: DeviceRecord, _ model: DevicesModel) -> some View {
+        HStack(spacing: Theme.space3) {
+            #if os(macOS)
+            Image(.devices).font(.title3).foregroundStyle(Theme.accent).frame(width: 38, height: 38)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+                .accessibilityHidden(true)
+            #endif
+            VStack(alignment: .leading) {
+                HStack {
+                    Text(device.name).font(.body.weight(.medium))
+                    if device.deviceId == ownId { badge("This \(DeviceWord.name)", Theme.accent) }
+                    if device.isRevoked { badge("Removed", Theme.danger) }
+                }
+                Text("\(device.platform) · last active \(Self.date(device.lastSeenAt))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !device.isRevoked {
+                Button("Rename…") { renaming = device; newName = device.name }
+                if model.canRevoke(device) {
+                    Button("Remove", role: .destructive) { removing = device }
+                }
+            }
+        }
+        #if os(macOS)
+        .buttonStyle(PillButtonStyle(height: 28))
+        #endif
+    }
+
     private func badge(_ text: String, _ color: Color) -> some View {
         Text(text).font(.caption2.weight(.semibold)).foregroundStyle(color)
             .padding(.horizontal, 6).padding(.vertical, 1)
@@ -790,12 +879,21 @@ struct ActivityTab: View {
     @State private var events: [SecurityEvent] = []
 
     var body: some View {
-        List(events, id: \.seq) { event in
-            VStack(alignment: .leading) {
-                Text(Self.title(event.event.kind)).font(.body.weight(.medium))
-                Text(Date(timeIntervalSince1970: Double(event.event.createdAt) / 1000).formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
+        Group {
+            #if os(macOS)
+            SettingsForm {
+                if !events.isEmpty {
+                    SettingsSection {
+                        ForEach(events, id: \.seq) { event in
+                            if event.seq != events.first?.seq { SettingsDivider() }
+                            row(event)
+                        }
+                    }
+                }
             }
+            #else
+            List(events, id: \.seq) { row($0).listRowBackground(Theme.surface1) }.dialogPage()
+            #endif
         }
         .overlay {
             if events.isEmpty {
@@ -806,6 +904,14 @@ struct ActivityTab: View {
             }
         }
         .task { events = await app.vault?.securityEvents() ?? [] }
+    }
+
+    private func row(_ event: SecurityEvent) -> some View {
+        VStack(alignment: .leading) {
+            Text(Self.title(event.event.kind)).font(.body.weight(.medium))
+            Text(Date(timeIntervalSince1970: Double(event.event.createdAt) / 1000).formatted(date: .abbreviated, time: .shortened))
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private static func title(_ kind: String) -> String {
@@ -859,6 +965,7 @@ struct AboutTab: View {
         .sheet(isPresented: $showLicenses) { LicensesView() }
         .padding(Theme.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .dialogPage()
         .task { server = await app.ownServerAddress() }
     }
 }

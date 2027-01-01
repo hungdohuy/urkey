@@ -9,7 +9,8 @@
 #   scripts/dev.sh check            everything CI runs: test + deny + audit + builds + reproducibility + e2e
 #   scripts/dev.sh cli -- <args>    run `urk` against the local API with a throwaway profile
 #   scripts/dev.sh apple            macOS only: Swift package tests on macOS + iOS simulator (scripts/apple.sh test)
-#   scripts/dev.sh mac [--fresh] [--no-build] [--no-server]  macOS only: API on :8787, build the macOS app (debug), open it; Ctrl-C stops the API; --no-server opens the app only
+#   scripts/dev.sh mac [--demo] [--fresh] [--no-build] [--no-server]  macOS only: API on :8787, build UrKey Dev, open it; Ctrl-C stops the API; --no-server opens the app only
+#                                   --demo: opens signed in and unlocked with the FAKE demo account (seeds one if needed, uses a running API)
 #   scripts/dev.sh api [--fresh]    the local API only (:8787), for the apps; Ctrl-C stops it
 #   scripts/dev.sh seed             macOS only: seed a FAKE demo account into the API running on :8787 (scripts/dev.sh api);
 #                                   sign-in details go to target/test-account.txt
@@ -132,9 +133,11 @@ need_node_modules() {
   [[ -d "$ROOT/node_modules" ]] || { step "pnpm install (first run)"; (cd "$ROOT" && pnpm install --frozen-lockfile); }
 }
 
+api_answers() { curl -sf --noproxy '*' -o /dev/null -m 3 "http://localhost:$API_PORT/v1/health" 2>/dev/null; }
+
 start_api() { # [--fresh]
   free_port "$API_PORT"
-  if [[ "${1:-}" == "--fresh" ]]; then rm -rf "$API_DIR/.cloudflare/state"; ok "local D1 wiped"; fi
+  if [[ "${1:-}" == "--fresh" ]]; then rm -rf "$API_DIR/.cloudflare/state"; rm -f "$ROOT/target/test-account.txt"; ok "local D1 wiped"; fi
   (cd "$API_DIR" && pnpm -s setup:dev >/dev/null) # .dev.vars (random local secret) + migrations
   start api "$API_DIR" pnpm -s exec cf dev --port "$API_PORT"
   wait_for "http://localhost:$API_PORT/v1/health" 90 api
@@ -293,40 +296,53 @@ cmd_api() { # [--fresh]: the local API only (for the Mac or iOS app, or `mac --n
 
 cmd_seed() { # a fake demo account with a populated vault, in the API already running on :8787
   [[ "$(uname)" == Darwin ]] || die "seeding runs the Swift tests; it needs macOS"
-  curl -sf --noproxy '*' -o /dev/null -m 3 "http://localhost:$API_PORT/v1/health" \
-    || die "the API is not running on :$API_PORT; start it in another tab first: scripts/dev.sh api"
+  api_answers || die "the API is not running on :$API_PORT; start it in another tab first: scripts/dev.sh api"
   URKEY_SEED_API="http://localhost:$API_PORT" "$ROOT/scripts/apple.sh" seed --debug
 }
 
-cmd_mac() { # [--fresh] [--no-build] [--no-server]
+cmd_mac() { # [--demo] [--fresh] [--no-build] [--no-server]
   [[ "$(uname)" == Darwin ]] || die "the macOS app needs macOS"
-  local fresh="" build=1 server=1 a
+  local fresh="" build=1 server=1 demo=0 a account="$ROOT/target/test-account.txt"
   for a in "$@"; do
     case "$a" in
+      --demo) demo=1 ;;
       --fresh) fresh="--fresh" ;;
       --no-build) build=0 ;;
       --no-server) server=0 ;;
-      *) die "unknown option $a (use --fresh, --no-build or --no-server)" ;;
+      *) die "unknown option $a (use --demo, --fresh, --no-build or --no-server)" ;;
     esac
   done
+  # The demo uses an API that already runs, for example in another tab.
+  if [[ "$demo" == 1 && -z "$fresh" ]] && api_answers; then server=0; fi
   if [[ "$server" == 1 ]]; then
     need_node_modules
     step "start the API"
     start_api "$fresh"
   fi
-  local app="$ROOT/target/apple/DerivedData-Urkey/Build/Products/Debug/Urkey.app"
+  if [[ "$demo" == 1 && ! -s "$account" ]]; then cmd_seed; fi
+  local app="$ROOT/target/apple/DerivedData-Dev/Build/Products/Debug/Urkey.app"
   if [[ "$build" == 1 || ! -d "$app" ]]; then
-    step "build the macOS app (debug, ad-hoc signed)"
+    step "build UrKey Dev (its own data, never your real vault)"
     "$ROOT/scripts/apple.sh" app --debug
   fi
-  step "open UrKey"
-  open "$app"
+  step "open UrKey Dev"
+  # An open one would only come to the front, still the old build. The full path: never the installed app.
+  local i
+  if pkill -f "^$app/Contents/MacOS/Urkey"; then
+    for ((i = 0; i < 50; i++)); do pgrep -f "^$app/Contents/MacOS/Urkey" >/dev/null || break; sleep 0.1; done
+  fi
+  if [[ "$demo" == 1 ]]; then
+    open "$app" --args -UrkeyDemoAccount "$account"
+    ok "UrKey Dev opens with the demo account. If it stays on the sign-in screen, the server no longer has it: scripts/dev.sh seed, then this again"
+  else
+    open "$app"
+  fi
   if [[ "$server" == 1 ]]; then
-    ok "UrKey is running against http://localhost:$API_PORT (test data only)"
+    ok "UrKey Dev is running against http://localhost:$API_PORT (test data only)"
     echo "Logs: $LOGS/api.log    Stop the API: Ctrl-C    Fresh data: scripts/dev.sh mac --fresh"
     wait
   else
-    ok "UrKey opened without starting the API (start it with: scripts/dev.sh api)"
+    api_answers || warn "no API on :$API_PORT; start it with: scripts/dev.sh api"
   fi
 }
 
@@ -338,7 +354,7 @@ cmd_stop() {
   ok "nothing left listening on :$API_PORT :$WEB_PORT :$PREVIEW_PORT"
 }
 
-usage() { sed -n "2,17p" "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n "2,19p" "$0" | sed 's/^# \{0,1\}//'; }
 
 cmd=${1:-help}
 shift || true

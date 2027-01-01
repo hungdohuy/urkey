@@ -45,7 +45,8 @@ final class LockSignal: @unchecked Sendable {
 /// 1. a key set to "confirm each use: off" signs without asking;
 /// 2. a live grant for (key, program) signs without asking;
 /// 3. an application the user pre-approved for the key signs without asking (ADR 0028), unless the
-///    request is forwarded from another machine or the key requires Touch ID;
+///    request is forwarded from another machine. For a key that requires Touch ID only an approval that
+///    was itself given with the finger counts;
 /// 4. a vault the user unlocked for this very request counts as the allow (ADR 0030); for a key that
 ///    requires Touch ID only when it was unlocked with Touch ID;
 /// 5. otherwise the prompt is shown; no answer within `timeout` is a deny. When the key requires Touch ID
@@ -97,9 +98,10 @@ public actor SSHConfirmPolicy {
         let started = epoch
         let grant = request.program.map { Grant(fingerprint: request.fingerprint, program: $0) }
         if let grant, hasLiveGrant(grant) { return true }
-        let canPreApprove = request.allowsPreApproval && !key.requireTouchID
+        let canPreApprove = request.allowsPreApproval
         if canPreApprove, let application = request.application,
-            settings.approvedApplications().approves(application.identity, fingerprint: request.fingerprint)
+            settings.approvedApplications().approves(
+                application.identity, fingerprint: request.fingerprint, requiresTouchID: key.requireTouchID)
         { return true }
 
         if request.forwarded != true {
@@ -121,7 +123,9 @@ public actor SSHConfirmPolicy {
         if answer == .allowForFiveMinutes, let grant { addGrant(grant) }
         // An approval that cannot be saved is a plain allow: the next use asks again.
         if answer == .alwaysAllowApplication, canPreApprove, let application = request.application {
-            try? settings.updateApprovedApplications { $0.approve(application, fingerprint: request.fingerprint) }
+            try? settings.updateApprovedApplications {
+                $0.approve(application, fingerprint: request.fingerprint, withTouchID: key.requireTouchID)
+            }
         }
         return true
     }

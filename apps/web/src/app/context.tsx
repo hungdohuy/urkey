@@ -23,8 +23,10 @@ interface Ctx {
   dismiss: (id: number) => void;
   settings: Settings;
   saveSettings: (s: Settings) => Promise<void>;
-  /** The core worker failed to start. */
-  fatal: boolean;
+  /** Why the core worker failed to start, as text for the user. */
+  fatal: string | null;
+  /** Back to the homepage. Ends the core worker. */
+  home: () => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -33,6 +35,16 @@ export function useApp(): Ctx {
   const c = useContext(AppCtx);
   if (c === null) throw new Error("useApp outside provider");
   return c;
+}
+
+/** Why UrKey didn't start (the `start_*` codes of the worker's `init`). */
+function startErrorText(e: unknown): string {
+  const map: Record<string, string> = {
+    start_wasm: "This browser blocks WebAssembly, which UrKey needs to decrypt your vault. Allow it for this site, or use another browser.",
+    start_storage: "This browser doesn't let UrKey store data. Leave private browsing or allow storage for this site, then reload.",
+    start_saved_vault: "This version of UrKey can't read the vault saved in this browser. Nothing was deleted.",
+  };
+  return map[e instanceof CoreError ? e.code : ""] ?? "Something went wrong. Reload the page to try again.";
 }
 
 /** User-facing text for error codes from the core (never echoes data). */
@@ -59,14 +71,14 @@ export function errorText(e: unknown): string {
 
 const DEFAULT_SETTINGS: Settings = { autoLockMinutes: 10, theme: "system" };
 
-export function AppProvider({ client, children }: { client: CoreClient; children: ReactNode }) {
+export function AppProvider({ client, onHome, children }: { client: CoreClient; onHome: () => void; children: ReactNode }) {
   const [state, setState] = useState<AppState>({ phase: "loading", email: null, deviceName: null, apiOrigin: "", lockReason: null });
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [items, setItems] = useState<ItemSummary[]>([]);
   const [vaults, setVaults] = useState<ItemVault[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [fatal, setFatal] = useState(false);
+  const [fatal, setFatal] = useState<string | null>(null);
   const toastId = useRef(1);
   const phaseRef = useRef(state.phase);
   useEffect(() => {
@@ -101,8 +113,8 @@ export function AppProvider({ client, children }: { client: CoreClient; children
       setState(s);
       setSettings(await client.call("getSettings", undefined));
       if (s.phase === "unlocked") await refreshItems();
-    }).catch(() => {
-      setFatal(true);
+    }).catch((e: unknown) => {
+      setFatal(startErrorText(e));
     });
     return off;
   }, [client, refreshItems]);
@@ -111,6 +123,7 @@ export function AppProvider({ client, children }: { client: CoreClient; children
     const root = document.documentElement;
     if (settings.theme === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", settings.theme);
+    return () => root.removeAttribute("data-theme"); // the homepage follows the system
   }, [settings.theme]);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "info", action?: Toast["action"]) => {
@@ -136,12 +149,13 @@ export function AppProvider({ client, children }: { client: CoreClient; children
       },
       settings,
       fatal,
+      home: onHome,
       saveSettings: async (s) => {
         await client.call("setSettings", s);
         setSettings(s);
       },
     }),
-    [client, state, sync, items, vaults, refreshItems, toast, toasts, settings, fatal],
+    [client, state, sync, items, vaults, refreshItems, toast, toasts, settings, fatal, onHome],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

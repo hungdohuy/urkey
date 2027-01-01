@@ -24,15 +24,14 @@ const back = () => act(() => new Promise<void>((done) => {
 describe("landing page on a phone (screens.md §3.1)", () => {
   it("starts sign-in, setup and recovery from the first screen", () => {
     const onStart = vi.fn();
-    render(<Landing creation="setup_code" onStart={onStart} />);
+    render(<Landing onStart={onStart} />);
     for (const name of ["Sign in on this device", "First time? Use a setup code", "Use a Recovery Key", "Set up your vault"]) fireEvent.click(screen.getByRole("button", { name }));
     expect(onStart.mock.calls).toEqual([["signin"], ["setup"], ["recover"], ["setup"]]);
-    expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
     expect(screen.getByText(/Use test data only for now/)).toBeInTheDocument();
   });
 
   it("keeps every claim and limit of the wide page, one tap away", async () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     const open = async (name: RegExp, check: (sheet: ReturnType<typeof within>) => void) => {
       fireEvent.click(screen.getByRole("button", { name }));
       check(within(screen.getByRole("dialog")));
@@ -53,7 +52,7 @@ describe("landing page on a phone (screens.md §3.1)", () => {
   });
 
   it("shows one item from both sides, and one button pauses all motion", () => {
-    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const { container } = render(<Landing onStart={() => undefined} />);
     expect(screen.getByText("blue-canoe-42")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Server sees" }));
     expect(screen.getByRole("button", { name: "Server sees" })).toHaveAttribute("aria-pressed", "true");

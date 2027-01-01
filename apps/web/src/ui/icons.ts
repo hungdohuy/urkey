@@ -40,5 +40,6 @@ export {
   Download as SaveFileIcon,
   Printer as PrintIcon,
   ArrowLeft as BackIcon,
+  ChevronRight as OpensIcon,
   LoaderCircle as BusyIcon,
 } from "lucide-react";

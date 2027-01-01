@@ -479,6 +479,8 @@ public final class AppModel {
 
     public func currentDeviceId() async -> String? { await session?.profile.deviceId }
 
+    public func accountEmail() async -> String? { await session?.profile.email }
+
     /// Writes unsynced changes of a revoked device into an encrypted export (design §4.8).
     public func exportUnsynced(password: SecretBytes) async throws -> String {
         guard let session else { throw UrkeyError.locked }

@@ -138,6 +138,23 @@ private let ghost = SSHApplication(name: "Ghost", path: "/Applications/Ghost.app
     #expect(model.applications.isEmpty && agent?.approvedApplications().isEmpty == true)
 }
 
+@Test @MainActor func settingsShowsWhoSkipsTouchIDAndTurningItOnAsksEveryoneAgain() async throws {
+    let (h, agent) = await unlockedHarness()
+    let model = SSHAgentSettingsModel(app: h.app)
+    model.setRequireTouchID(true, for: try #require(model.keys.first))
+    try agent?.updateApprovedApplications {
+        $0 = [SSHApprovedApplication(application: ghost, keys: nil, keysWithoutTouchID: ["SHA256:aaa"])]
+    }
+    model.refresh()
+    #expect(model.withoutTouchIDLabel(for: model.applications[0]) == "deploy")
+
+    model.setRequireTouchID(false, for: model.keys[0])
+    #expect(model.withoutTouchIDLabel(for: model.applications[0]) == nil, "the key does not ask for it")
+    model.setRequireTouchID(true, for: model.keys[0])
+    #expect(model.withoutTouchIDLabel(for: model.applications[0]) == nil, "turned on again: the finger is asked again")
+    #expect(model.applications[0].keys == nil, "the approval itself stays")
+}
+
 @Test @MainActor func anApplicationThatFailsItsSignatureCheckIsNotAdded() async {
     let (h, _) = await unlockedHarness(setup: .forTests(applications: FakeApplicationIdentifier()))
     let model = SSHAgentSettingsModel(app: h.app)

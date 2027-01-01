@@ -38,7 +38,7 @@ test.describe.serial("urkey in the browser", () => {
 
   test("create an account and confirm the Emergency Kit", async ({ browser }) => {
     device1 = await newDevice(browser);
-    await device1.getByRole("button", { name: "Create a new vault" }).click();
+    await device1.getByRole("button", { name: "First time? Use a setup code" }).click();
     await device1.getByLabel("Email").fill(email);
     await device1.getByRole("button", { name: "Continue" }).click();
     await device1.getByLabel("Master password", { exact: true }).fill(PASSWORD);
@@ -203,7 +203,7 @@ test.describe.serial("urkey in the browser", () => {
 
 /** Creates an account on a fresh device and returns its Secret Key. */
 async function createAccount(page: Page, address: string, password: string): Promise<string> {
-  await page.getByRole("button", { name: "Create a new vault" }).click();
+  await page.getByRole("button", { name: "First time? Use a setup code" }).click();
   await page.getByLabel("Email").fill(address);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(password);

@@ -53,7 +53,7 @@ test("a device the restored server does not know signs in again and keeps its da
   test.skip(process.env["URKEY_E2E_APP_URL"] !== undefined, "edits the dev server's database directly");
   const email = `reregister-${String(Date.now())}@example.test`;
   const page = await newDevice(browser);
-  await page.getByRole("button", { name: "Create a new vault" }).click();
+  await page.getByRole("button", { name: "First time? Use a setup code" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Master password", { exact: true }).fill(PASSWORD);

@@ -15,12 +15,15 @@ struct SettingsList: View {
             Group {
                 if app.phase == .unlocked {
                     List {
-                        link("General", .settings, id: "settings.general") { GeneralTab() }
-                        link("Security", .security, id: "settings.security") { SecurityTab() }
-                        link("AutoFill", .autofill, id: "settings.autofill") { AutoFillTab() }
-                        link("Devices", .devices, id: "settings.devices") { DevicesTab() }
-                        link("Activity", .activity, id: "settings.activity") { ActivityTab() }
-                        link("About", .info, id: "settings.about") { AboutTab() }
+                        Group {
+                            link("General", .settings, id: "settings.general") { GeneralTab() }
+                            link("Security", .security, id: "settings.security") { SecurityTab() }
+                            link("AutoFill", .autofill, id: "settings.autofill") { AutoFillTab() }
+                            link("Devices", .devices, id: "settings.devices") { DevicesTab() }
+                            link("Activity", .activity, id: "settings.activity") { ActivityTab() }
+                            link("About", .info, id: "settings.about") { AboutTab() }
+                        }
+                        .listRowBackground(Theme.surface1)
                     }
                 } else {
                     VStack(spacing: Theme.space3) {
@@ -30,6 +33,8 @@ struct SettingsList: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .dialogPage()
             .navigationTitle("Settings")
         }
         .accessibilityIdentifier("settings.root")
@@ -57,7 +62,7 @@ struct AutoFillTab: View {
     @State private var model: AutoFillSettingsModel?
 
     var body: some View {
-        Form {
+        SettingsForm {
             if let model {
                 Section("Password provider") {
                     Label(model.statusText, icon: model.needsSystemSetup ? .warning : .success)
@@ -84,7 +89,6 @@ struct AutoFillTab: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .task { model = AutoFillSettingsModel(app: app); await model?.refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await model?.refresh() } } }
     }

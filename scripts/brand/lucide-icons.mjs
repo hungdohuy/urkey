@@ -22,7 +22,7 @@ const APP = [
   "cloud-exclamation-point", "cloud-check", "cloud-off", "copy", "download", "ellipsis", "external-link", "eye", "eye-off", "file-text", "folder",
   "hard-drive", "rotate-ccw-clock", "image", "inbox", "info", "key-round", "laptop", "layers", "lock", "monitor-smartphone", "pencil", "plus", "power", "printer",
   "refresh-cw", "scan-qr-code", "search", "settings", "shield-check", "square-terminal", "star", "star:fill", "tag", "text-cursor-input",
-  "trash", "triangle-exclamation-point", "upload", "wand-sparkles", "x",
+  "timer", "trash", "triangle-exclamation-point", "upload", "user-round", "wand-sparkles", "x",
   "book-open", "briefcase", "briefcase-medical", "car", "cloud", "credit-card", "gamepad-2", "globe", "graduation-cap", "heart", "house",
   "landmark", "mail", "eighth-notes", "plane", "server", "shopping-bag", "shopping-cart", "tv-minimal-play", "users", "wifi",
 ];

@@ -1,12 +1,12 @@
 /**
- * Landing page with the sign-in panel (ux/screens.md §3.1). Shown while this browser holds no account.
+ * The homepage (ux/screens.md §3.1): information, and buttons that open the vault. Shown to everyone at `/`.
  * Plain React and CSS from our own origin: no third-party request, no tracking (R-SEC-11, CSP).
  * Every claim here must be true of the shipped code; numbers come from the crypto design.
  */
 import { ArrowRight, Check, ChevronDown, CloudOff, Download, Fingerprint, Menu, PanelTop, Pause, Play, QrCode, RefreshCw, Search, ShieldCheck, SquareTerminal, Star, Tag, TextCursorInput, Waypoints, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark, Button, Wordmark } from "../ui/kit";
-import { ALL, DMG, FACTS, GitHubMark, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props, type StartMode } from "./content";
+import { ALL, DMG, FACTS, GitHubMark, HOMES, KNOWS, Phrase, QUANTUM, RELEASE, REPO, ReleaseCard, Ribbons, SAFETY, STEPS, type Props } from "./content";
 import download from "./download.json";
 import { Guides } from "./guides";
 import welcomeArt from "./img/welcome.webp";
@@ -25,7 +25,7 @@ const NAV = [
   ["Get started", "#start"],
 ] as const;
 
-function Header({ onStart }: Pick<Props, "onStart">) {
+function Header({ onStart }: Props) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -60,8 +60,8 @@ function Header({ onStart }: Pick<Props, "onStart">) {
   );
 }
 
-/** The sign-in panel. An UrKey server has no sign-up (ADR 0027 §4): only an open (local) server offers a new vault. */
-function StartPanel({ creation, onStart }: Props) {
+/** The sign-in panel. The same for every server and browser: what the server allows is asked after the click. */
+function StartPanel({ onStart }: Props) {
   return (
     <section className={s.panel} aria-labelledby="panel-title">
       <img className={s.panelArt} src={welcomeArt} width={512} height={512} alt="" />
@@ -69,15 +69,10 @@ function StartPanel({ creation, onStart }: Props) {
         Open your vault
       </h2>
       <div className={s.choices}>
-        {creation === "open" && (
-          <Button variant="primary" onClick={() => onStart("create")}>
-            Create a new vault
-          </Button>
-        )}
-        <Button variant={creation === "open" ? "default" : "primary"} onClick={() => onStart("signin")}>
+        <Button variant="primary" onClick={() => onStart("signin")}>
           Sign in on this device
         </Button>
-        {creation === "setup_code" && <Button onClick={() => onStart("setup")}>First time? Use a setup code</Button>}
+        <Button onClick={() => onStart("setup")}>First time? Use a setup code</Button>
         <Button variant="ghost" onClick={() => onStart("recover")}>
           Use a Recovery Key
         </Button>
@@ -153,8 +148,7 @@ export function Landing(props: Props) {
   return phone ? <PhoneLanding {...props} /> : <WideLanding {...props} />;
 }
 
-function WideLanding({ creation, onStart }: Props) {
-  const first: StartMode = creation === "open" ? "create" : "setup";
+function WideLanding({ onStart }: Props) {
   const [paused, setPaused] = useState(false);
   const [guide, setGuide] = useState<HomeKind>("hosted");
   return (
@@ -184,7 +178,7 @@ function WideLanding({ creation, onStart }: Props) {
                 Version {download.version} for macOS 26 or newer, {download.megabytes} MB
               </p>
             </div>
-            <StartPanel creation={creation} onStart={onStart} />
+            <StartPanel onStart={onStart} />
           </div>
         </div>
 
@@ -384,7 +378,7 @@ function WideLanding({ creation, onStart }: Props) {
           <div className={s.startPanel}>
             <h2 id="start-title">Start in three steps</h2>
             <p>A few minutes and one sheet of paper.</p>
-            <button type="button" className={s.solid} onClick={() => onStart(first)}>
+            <button type="button" className={s.solid} onClick={() => onStart("setup")}>
               Set up your vault
             </button>
             <ol className={s.steps}>

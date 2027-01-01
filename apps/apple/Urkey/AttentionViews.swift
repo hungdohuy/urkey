@@ -31,6 +31,7 @@ struct AttentionView: View {
         #if os(macOS)
         .frame(minWidth: 760, minHeight: 440)
         #endif
+        .dialogPage()
         .task { await model.load() }
     }
 
@@ -47,13 +48,13 @@ struct AttentionView: View {
             } else {
                 HStack(alignment: .top, spacing: Theme.space4) {
                     conflictList.frame(minWidth: 180, idealWidth: 210, maxWidth: 260)
-                    ScrollView { comparison }
+                    ScrollView { comparison.padding(Theme.space4) }.padding(-Theme.space4)   // room for the shadows
                 }
             }
         }
         .padding(Theme.space6)
         #else
-        Form {
+        CardForm {
             if let error = model.error { Section { Banner(kind: .error, text: error.message) }.listRowBackground(Color.clear) }
             if model.conflicts.isEmpty {
                 Section {
@@ -84,17 +85,32 @@ struct AttentionView: View {
                 Section { comparison }.listRowBackground(Color.clear)
             }
         }
-        .formStyle(.grouped)
         #endif
     }
 
     #if os(macOS)
     private var conflictList: some View {
-        List(model.conflicts, id: \.id, selection: Binding(get: { model.selected?.id }, set: { id in
-            if let id { Task { await model.open(id) } }
-        })) { conflict in
-            conflictRow(conflict).tag(conflict.id)
+        ScrollView {
+            VStack(spacing: 2) {
+                ForEach(model.conflicts, id: \.id) { conflict in
+                    let selected = model.selected?.id == conflict.id
+                    Button { Task { await model.open(conflict.id) } } label: {
+                        conflictRow(conflict)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space2)
+                            .background(selected ? Theme.accentTint : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusS, style: .continuous))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(6)
+            .cardSurface()
+            .padding(Theme.space4)
         }
+        .padding(-Theme.space4)   // room for the shadow
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("attention.list")
     }
     #endif
@@ -157,7 +173,11 @@ struct ConflictView: View {
             }
             ConflictButtons {
                 Button("Keep both") { Task { await model.resolve(.both) } }
-                    .buttonStyle(.borderedProminent)
+                    #if os(macOS)
+                    .dialogAction()
+                    #else
+                    .primaryAction()
+                    #endif
                     .accessibilityIdentifier("conflict.both")
                 Button("Keep this device's") { Task { await model.resolve(.local) } }
                     .accessibilityIdentifier("conflict.local")
@@ -190,7 +210,7 @@ struct ConflictView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.space3)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
+        .cardSurface()
     }
 }
 
@@ -200,9 +220,9 @@ private struct ConflictButtons<Content: View>: View {
 
     var body: some View {
         #if os(macOS)
-        HStack { content }
+        HStack { content }.dialogButton()
         #else
-        VStack(alignment: .leading, spacing: Theme.space2) { content }.buttonStyle(.bordered)
+        VStack(spacing: Theme.space3) { content }.secondaryAction()
         #endif
     }
 }

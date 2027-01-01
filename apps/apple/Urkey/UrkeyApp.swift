@@ -14,20 +14,11 @@ struct UrkeyApp: App {
             RootView(app: app)
                 .environment(app)
                 .frame(minWidth: 820, minHeight: 560)
+                .keepsSceneActions()
         }
         .defaultSize(width: 1000, height: 680)
         .commands { VaultCommands(app: app) }
         .windowResizability(.contentMinSize)
-
-        // The menu bar extra (docs/ux/menu-bar-quick-access.md): quick search and copy without opening the
-        // window. A template glyph, so macOS tints it for the menu bar. Turned off in Settings › General.
-        MenuBarExtra(
-            "UrKey", image: "MenuBarGlyph",
-            isInserted: Binding(get: { app.menuBar?.isEnabled ?? false }, set: { app.menuBar?.setEnabled($0) })
-        ) {
-            if let model = app.menuBar { MenuBarContent(model: model) }
-        }
-        .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView()

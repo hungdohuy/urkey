@@ -368,18 +368,26 @@ async function afterSignIn(c: Core, cfg: Config, account: Record<string, unknown
 
 const handlers: { [M in Method]: (p: Methods[M]["params"]) => Promise<Methods[M]["result"]> } = {
   async init() {
-    await init();
-    config = (await idb.get<Config>("kv", "config")) ?? null;
+    // Each step fails with its own code, so the start screen can say what is wrong (never with data).
+    await init().catch(() => {
+      throw new ApiError(0, "start_wasm");
+    });
+    const saved = await Promise.all([idb.get<Config>("kv", "config"), idb.get<Record<string, unknown>>("kv", "account"), idb.get<string>("kv", "sync"), idb.get("kv", "pending_account")]).catch(() => {
+      throw new ApiError(0, "start_storage");
+    });
+    const [, account, sync, pendingAccount] = saved;
+    config = saved[0] ?? null;
     if (config === null) return setState({ phase: "welcome" });
-    const account = await idb.get<Record<string, unknown>>("kv", "account");
     core = new Core(config.deviceId);
-    if (account !== undefined) core.set_account(JSON.stringify(account));
-    core.load_sync((await idb.get<string>("kv", "sync")) ?? "");
-    keysChanged = (await idb.get("kv", "pending_account")) !== undefined;
+    try {
+      if (account !== undefined) core.set_account(JSON.stringify(account));
+      core.load_sync(sync ?? "");
+    } catch {
+      throw new ApiError(0, "start_saved_vault");
+    }
+    keysChanged = pendingAccount !== undefined;
     return setState({ phase: "locked", email: config.email, deviceName: config.deviceName, lockReason: keysChanged ? "keys_changed" : null });
   },
-
-  hasVault: async () => config !== null || (await idb.get("kv", "config")) !== undefined,
 
   async serverInfo() {
     // Unknown (offline, old server) counts as `setup_code`: the setup-code path also works on an open server.

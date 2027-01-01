@@ -134,9 +134,10 @@ struct VaultNameSheet: View {
             Text("A vault groups items that belong together, such as Work or Family.").font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder).focused($focused)
+                .focused($focused)
                 .onSubmit(save)
                 .accessibilityIdentifier("vaults.name")
+                .fieldBox()
             if let problem {
                 Label(problem, icon: .error).font(.footnote).foregroundStyle(Theme.danger)
             } else if failed {
@@ -144,16 +145,16 @@ struct VaultNameSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.dialogButton().keyboardShortcut(.cancelAction)
                 Button(action, action: save)
-                    .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.defaultAction)
+                    .dialogAction().keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
                     .accessibilityIdentifier("vaults.save")
             }
         }
         .padding(Theme.space6)
         #if os(macOS)
-        .frame(width: 380)
+        .frame(width: 380).dialogPage()
         #else
         .presentationDetents([.medium])
         #endif

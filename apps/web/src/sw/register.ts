@@ -31,14 +31,14 @@ export function useWaitingUpdate(): UpdateInfo | null {
 }
 
 /**
- * Landing page only: looks for a new release now, every minute while the page is visible, and when it is
+ * The homepage's: looks for a new release now, every minute while the page is visible, and when it is
  * shown again or back online, and activates it without asking. `hasVault` is asked right before, because another tab may have made a
  * vault since this page opened; any doubt counts as "yes" and leaves the approval to the user.
  */
-export function useLatestRelease(active: boolean, hasVault: () => Promise<boolean>): void {
+export function useLatestRelease(hasVault: () => Promise<boolean>): void {
   const update = useWaitingUpdate();
   useEffect(() => {
-    if (!active || !import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
     const check = () => {
       if (document.visibilityState !== "visible") return;
       navigator.serviceWorker.ready.then((reg) => reg.update()).catch(() => undefined); // offline: keep the installed one
@@ -52,16 +52,16 @@ export function useLatestRelease(active: boolean, hasVault: () => Promise<boolea
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
     };
-  }, [active]);
+  }, []);
   useEffect(() => {
-    if (!active || update?.step !== "ready") return;
+    if (update?.step !== "ready") return;
     let on = true;
     hasVault().then(
       (yes) => on && !yes && update.activate(),
       () => undefined,
     );
     return () => void (on = false);
-  }, [active, update, hasVault]);
+  }, [update, hasVault]);
 }
 
 export function registerServiceWorker(): void {

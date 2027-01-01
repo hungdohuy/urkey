@@ -2,28 +2,32 @@
 .card {
   width: min(460px, 100%);
   background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-l);
+  border-radius: 28px;
+  box-shadow: var(--shadow-card);
   padding: var(--space-8);
   display: grid;
   gap: var(--space-5);
 }
 .wide { width: min(640px, 100%); }
 .brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--text-l); color: var(--accent); }
-.title { margin: 0; font-size: var(--text-xl); }
+.title { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; }
+.art { display: block; margin: 0 auto calc(-1 * var(--space-2)); }
 .lead { margin: 0; color: var(--text-2); }
 .stack { display: grid; gap: var(--space-4); }
-.step { font-size: var(--text-s); color: var(--text-3); }
 .linkButton { background: none; border: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .linkButton:hover { text-decoration: underline; }
-.kit { border: 2px solid var(--text-1); border-radius: var(--radius-m); padding: var(--space-5); display: grid; gap: var(--space-3); background: var(--surface-1); }
+.kit { border: 2px dashed var(--border); border-radius: var(--radius-l); padding: var(--space-5); display: grid; gap: var(--space-3); background: var(--surface-1); }
 .kitRow { display: grid; gap: var(--space-1); }
 .kitLabel { font-size: var(--text-s); color: var(--text-2); font-weight: 600; }
-.kitValue { font-family: var(--font-mono); font-size: var(--text-ml); word-break: break-all; }
+.kitValue { font-weight: 600; font-family: var(--font-mono); font-size: var(--text-ml); word-break: break-all; }
 .kitNote { font-size: var(--text-s); color: var(--text-2); margin: 0; }
 .progress { display: flex; gap: var(--space-2); align-items: center; color: var(--text-2); }
 @media print {
   :global(body) * { visibility: hidden; }
   .kit, .kit * { visibility: visible; }
   .kit { position: absolute; inset: 0; border: none; }
+}
+@media (max-width: 479px) {
+  .center { padding: var(--space-3); }
+  .card { padding: var(--space-5); }
 }

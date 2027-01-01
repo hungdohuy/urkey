@@ -15,7 +15,7 @@ import Testing
 private let outputDirectory = ProcessInfo.processInfo.environment["URKEY_SCREENSHOT_DIR"]
 
 /// Enough of a session for the models to be built; the screens under test never call it.
-private final class StubSession: VaultSessionProviding, @unchecked Sendable {
+final class StubSession: VaultSessionProviding, @unchecked Sendable {
     let stubData: any VaultData
     private let onlyDevice: Bool
     let isDeviceOnly: Bool
@@ -115,11 +115,17 @@ private final class HeldUnlock: SSHUnlockPresenting {
 /// Draws the view with AppKit's own view hierarchy (an offscreen window), so text fields, secure
 /// fields and buttons render as real controls; `ImageRenderer` would draw placeholders for them.
 /// A small made-up vault for the screenshots.
-private final class StubData: VaultData, @unchecked Sendable {
+final class StubData: VaultData, @unchecked Sendable {
     private let isEmpty: Bool
     private let loginsOnly: Bool
     init(empty: Bool = false, loginsOnly: Bool = false) { isEmpty = empty; self.loginsOnly = loginsOnly }
-    private var items: [ItemSummary] { isEmpty ? [] : loginsOnly ? Self.items.filter { $0.type == "login" } : Self.items }
+    /// More tags than the sidebar shows.
+    var hasManyTags = false
+    private var items: [ItemSummary] {
+        var items = isEmpty ? [] : loginsOnly ? Self.items.filter { $0.type == "login" } : Self.items
+        if hasManyTags { items[0].tags = (1...16).map { "tag \($0)" } + ["a longer tag that does not fit"] }
+        return items
+    }
     private static let items: [ItemSummary] = [
         ItemSummary(id: "1", type: "login", title: "Bank of Example", subtitle: "alice", favorite: true, tags: ["finance"], pending: false, conflict: false, editable: true, hasTotp: false, host: "bank.example.com", updatedAt: "2026-11-20T10:00:00Z"),
         ItemSummary(id: "2", type: "login", title: "GitHub", subtitle: "alice@example.test", favorite: false, tags: ["work"], pending: true, conflict: false, editable: true, hasTotp: true, host: "github.com", updatedAt: "2026-11-21T10:00:00Z", vaultId: "work"),
@@ -310,13 +316,12 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     forwardedRequest.forwarded = true
     forwardedRequest.offersApproval = false
     var touchRequest = sshRequest
-    touchRequest.offersApproval = false
     touchRequest.requiresTouchID = true
     func promptView(_ request: SSHRequest) -> SSHPromptView {
         SSHPromptView(model: SSHPromptModel(request: request, presence: WaitingSensor()) { _ in })
     }
-    let toast = ToastCenter()
-    toast.show("Password copied · Clears in 30 s", for: .seconds(600))
+    let alwaysModel = SSHPromptModel(request: touchRequest, presence: WaitingSensor()) { _ in }
+    alwaysModel.allowsAlways = true
     let big = NSSize(width: 1000, height: 640)
     let vault = try #require(vaultApp.vault)
     // The menu bar popover (docs/ux/menu-bar-quick-access.md), unlocked with a feedback line.
@@ -325,26 +330,43 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
     await menuBar.popoverDidOpen()
     await menuBar.copyPassword("1")
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+        vault.filter = .all   // also leaves the generator of the last round
+        vault.closeDetail()
+        try render(VaultView(vault: vault).environment(vaultApp), named: "07a-vault-overview", appearance: appearance, size: big, into: directory)
+        (vaultSession.data as? StubData)?.hasManyTags = true
+        await vault.reload()
+        try render(VaultView(vault: vault).environment(vaultApp), named: "07b-vault-many-tags", appearance: appearance, size: big, into: directory)
+        (vaultSession.data as? StubData)?.hasManyTags = false
+        await vault.reload()
+        // The middle row right after Copy: the field itself says so (design-principles.md §3.5).
+        let copied = CopyMark()
+        copied.show("Password copied · Clears in 30 s")
+        let card = FieldCard {
+            CardRow("Username") { Text(verbatim: "alice@example.test") } trailing: { CopyIconButton(label: "Copy username", id: "sample.1") { nil } }
+            CardRow("Password", mark: copied) { Text("••••••••••") } trailing: { CopyIconButton(label: "Copy password", id: "sample.2") { nil } }
+            CardRow("Website") { Text(verbatim: "https://example.test") }
+        }
+        try render(card.padding(24), named: "08a-copied-field", appearance: appearance, size: NSSize(width: 520, height: 260), into: directory)
         await vault.select("1")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "08-vault-list", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "08-vault-list", appearance: appearance, size: big, into: directory)
         await vault.select("2")
         await vault.detail?.refreshTotp()
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "09-vault-login-totp", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "09-vault-login-totp", appearance: appearance, size: big, into: directory)
         await vault.select("1")
         await vault.detail?.reveal(.password)
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "10-vault-login-revealed", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "10-vault-login-revealed", appearance: appearance, size: big, into: directory)
         await vault.select("3")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "11-vault-note", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "11-vault-note", appearance: appearance, size: big, into: directory)
         await vault.select("4")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "12-vault-ssh", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "12-vault-ssh", appearance: appearance, size: big, into: directory)
         await vault.edit("1")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13-vault-editor", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "13-vault-editor", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
         await vault.edit("2")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13b-vault-editor-totp", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "13b-vault-editor-totp", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
         vault.scope = .vault("work")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "12a-vault-work", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "12a-vault-work", appearance: appearance, size: big, into: directory)
         vault.scope = .all
         try render(VaultNameSheet(vault: vault, renaming: nil).environment(vaultApp), named: "12b-new-vault", appearance: appearance, size: NSSize(width: 400, height: 240), into: directory)
         try render(HStack(spacing: 24) {
@@ -353,26 +375,43 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
             TypeTile(kind: .login, iconPNG: testIcon(square: true))
         }, named: "12c-icon-corners", appearance: appearance, size: NSSize(width: 340, height: 140), into: directory)
         await vault.edit("3")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13c-vault-editor-note", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "13c-vault-editor-note", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
         await vault.edit("4")
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13d-vault-editor-ssh", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "13d-vault-editor-ssh", appearance: appearance, size: big, into: directory)
         vault.closeEditor()
         await vault.select("1")
         await vault.detail?.reveal(.password)
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "13e-vault-narrow", appearance: appearance, size: NSSize(width: 760, height: 640), into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "13e-vault-narrow", appearance: appearance, size: NSSize(width: 760, height: 640), into: directory)
         vault.closeEditor()
         vault.showGenerator()
-        try render(VaultView(vault: vault).environment(vaultApp).environment(toast), named: "14a-generator-page", appearance: appearance, size: big, into: directory)
+        try render(VaultView(vault: vault).environment(vaultApp), named: "14a-generator-page", appearance: appearance, size: big, into: directory)
         let generator = vault.generatorModel()
         generator.generate()
-        try render(GeneratorView(model: generator, onUse: {}).environment(vaultApp).environment(toast), named: "14-generator", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
+        try render(GeneratorView(model: generator, onUse: {}).environment(vaultApp), named: "14-generator", appearance: appearance, size: NSSize(width: 360, height: 300), into: directory)
         let conflict = vault.conflictModel()
         await conflict.load()
         await conflict.open("5")
         try render(AttentionView(model: conflict, items: vault.items), named: "15-attention", appearance: appearance, size: NSSize(width: 800, height: 480), into: directory)
-        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).menuBarPanelShape().environment(vaultApp), named: "21g-menubar-blank", appearance: appearance, size: NSSize(width: 380, height: 180), into: directory)
+        menuBar.query = "al"
+        await menuBar.refresh()
+        menuBar.moveSelection(by: 1)
+        await menuBar.copyPassword("2")   // its row says so for 3 s
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).menuBarPanelShape().environment(vaultApp), named: "21-menubar-unlocked", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Copy username (⌘U)"), named: "21b-menubar-tooltip", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Quit UrKey (⌘Q)"), named: "21c-menubar-tooltip-bar", appearance: appearance, size: NSSize(width: 380, height: 420), into: directory)
+        menuBar.query = ""
+        await menuBar.refresh()
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions(), layout: QuickAccessLayout(isWide: true)).menuBarPanelShape(isWide: true).environment(vaultApp), named: "21f-quick-access-empty", appearance: appearance, size: NSSize(width: 680, height: 220), into: directory)
+        menuBar.query = "al"
+        await menuBar.refresh()
+        menuBar.moveSelection(by: 1)
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions(), layout: QuickAccessLayout(isWide: true)).menuBarPanelShape(isWide: true).environment(vaultApp), named: "21e-quick-access", appearance: appearance, size: NSSize(width: 680, height: 460), into: directory)
+        menuBar.query = ""
+        await menuBar.refresh()
         menuBar.openGenerator()
+        try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp).environment(\.shownPanelTip, "Back to search (Esc)"), named: "21d-menubar-tooltip-back", appearance: appearance, size: NSSize(width: 380, height: 340), into: directory)
         try render(MenuBarPopover(model: menuBar, actions: MenuBarActions()).environment(vaultApp), named: "21a-menubar-generator", appearance: appearance, size: NSSize(width: 380, height: 340), into: directory)
         menuBar.closeGenerator()
         let small = NSSize(width: 560, height: 460)
@@ -384,7 +423,8 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(SSHTab(model: sshModel).environment(vaultApp), named: "34-settings-ssh", appearance: appearance, size: NSSize(width: 560, height: 860), into: directory)
         try render(promptView(sshRequest), named: "35-ssh-prompt", appearance: appearance, size: NSSize(width: 440, height: 430), into: directory)
         try render(promptView(forwardedRequest), named: "36-ssh-prompt-forwarded", appearance: appearance, size: NSSize(width: 440, height: 450), into: directory)
-        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 440, height: 420), into: directory)
+        try render(promptView(touchRequest), named: "36a-ssh-prompt-touch-id", appearance: appearance, size: NSSize(width: 440, height: 470), into: directory)
+        try render(SSHPromptView(model: alwaysModel), named: "36b-ssh-prompt-touch-id-always", appearance: appearance, size: NSSize(width: 440, height: 520), into: directory)
     }
     // The same popover locked: no search, no rows.
     vaultApp.lock()
@@ -449,7 +489,7 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(WelcomeView(model: createHere), named: "37-this-mac-create", appearance: appearance, into: directory)
         try render(EmergencyKitView(model: hereKit), named: "38-this-mac-kit", appearance: appearance, into: directory)
         try render(LockView(model: hereLock), named: "39-this-mac-recovery", appearance: appearance, into: directory)
-        try render(VaultView(vault: hereVault).environment(hereApp).environment(toast), named: "40-this-mac-vault", appearance: appearance, size: NSSize(width: 1100, height: 680), into: directory)
+        try render(VaultView(vault: hereVault).environment(hereApp), named: "40-this-mac-vault", appearance: appearance, size: NSSize(width: 1100, height: 680), into: directory)
         try render(SecurityTab(model: hereSecurity).environment(hereApp), named: "41-this-mac-security", appearance: appearance, size: NSSize(width: 560, height: 760), into: directory)
         try render(DeleteVaultSheet { _ in }, named: "42-this-mac-delete", appearance: appearance, size: NSSize(width: 460, height: 320), into: directory)
         try render(AboutTab().environment(hereApp), named: "43-this-mac-about", appearance: appearance, size: NSSize(width: 560, height: 420), into: directory)
@@ -492,6 +532,6 @@ private func render<V: View>(_ view: V, named name: String, appearance: NSAppear
         try render(MenuBarPopover(model: newMenuBar, actions: MenuBarActions()).environment(newApp), named: "44-menubar-setup", appearance: appearance, size: NSSize(width: 380, height: 380), into: directory)
         try render(ActivityTab().environment(emptyApp), named: "33-activity-empty", appearance: appearance, size: NSSize(width: 560, height: 360), into: directory)
     }
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 18 + 26 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 20 + 36 + 4 + 4 + 6 + 4 + 4 + 18 + 8 + 16 + 4 + 6 + 2 + 6)
 }
 #endif

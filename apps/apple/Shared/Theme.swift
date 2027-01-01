@@ -27,6 +27,11 @@ enum ThemeHex {
     static let text3 = HexPair(light: 0x5C6890, dark: 0x8693BB)
     static let accent = HexPair(light: 0x0A6BC7, dark: 0x2CC5FF)
     static let accentHover = HexPair(light: 0x08569F, dark: 0x62D6FF)
+    /// The top of an accent button (the accent is its bottom), the tint behind a chosen row, and the soft track of
+    /// bars, sliders and table headers (design-principles.md §3.8).
+    static let accentTop = HexPair(light: 0x1676D4, dark: 0x62D6FF)
+    static let accentTint = HexPair(light: 0xE2F1FF, dark: 0x10305A)
+    static let track = HexPair(light: 0xE9ECF3, dark: 0x1C2650)
     static let accentText = HexPair(light: 0xFFFFFF, dark: 0x03122E)
     static let ok = HexPair(light: 0x12763F, dark: 0x4FD08C)
     static let okBackground = HexPair(light: 0xE3F4EA, dark: 0x0E2D1E)
@@ -60,6 +65,9 @@ enum Theme {
     // Accent and state.
     static let accent = Color.adaptive(ThemeHex.accent)
     static let accentHover = Color.adaptive(ThemeHex.accentHover)
+    static let accentTop = Color.adaptive(ThemeHex.accentTop)
+    static let accentTint = Color.adaptive(ThemeHex.accentTint)
+    static let track = Color.adaptive(ThemeHex.track)
     static let accentText = Color.adaptive(ThemeHex.accentText)
     static let ok = Color.adaptive(ThemeHex.ok)
     static let okBackground = Color.adaptive(ThemeHex.okBackground)
@@ -86,9 +94,9 @@ enum Theme {
     static let space4: CGFloat = 16
     static let space6: CGFloat = 24
     static let space8: CGFloat = 32
-    static let radiusS: CGFloat = 6
-    static let radiusM: CGFloat = 10
-    static let radiusL: CGFloat = 14
+    static let radiusS: CGFloat = 10
+    static let radiusM: CGFloat = 14
+    static let radiusL: CGFloat = 20
 }
 
 extension Color {
@@ -155,14 +163,19 @@ struct Wordmark: View {
 }
 
 extension View {
-    /// The one prominent action of a screen: the system prominent button, tinted by the accent set at
-    /// the root (native-ui-refresh.md §6.1). At most one per view.
-    func primaryAction() -> some View {
-        buttonStyle(.borderedProminent).controlSize(.large).buttonSizing(.flexible)
-            // The label colour that passes 4.5:1 on the accent in both appearances (navy on the dark cyan).
-            .foregroundStyle(Theme.accentText)
-    }
+    /// The one prominent action of a screen, at most one per view: a floating accent pill.
+    func primaryAction() -> some View { buttonStyle(PillButtonStyle(kind: .accent, height: mainHeight, wide: true)) }
+
+    /// The other action under it, as wide.
+    func secondaryAction() -> some View { buttonStyle(PillButtonStyle(height: mainHeight, wide: true)) }
 }
+
+/// The height of the main buttons of a screen.
+#if os(macOS)
+let mainHeight: CGFloat = 40
+#else
+let mainHeight: CGFloat = 50
+#endif
 
 /// A message under a form: errors in the danger colour, notices in the warning colour. The kind
 /// is also a symbol, so colour is never the only cue (`color.md › Inclusive color`). It stays on
@@ -181,7 +194,7 @@ struct Banner: View {
         .foregroundStyle(foreground)
         .padding(Theme.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(background, in: RoundedRectangle(cornerRadius: Theme.radiusS))
+        .background(background, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -266,7 +279,7 @@ extension View {
     /// A popover on a wide screen becomes a full sheet on iPhone, so its content is not squeezed.
     @ViewBuilder func adaptiveSheet() -> some View {
         #if os(iOS)
-        presentationCompactAdaptation(.sheet).presentationDetents([.large])
+        presentationCompactAdaptation(.sheet).presentationDetents([.large]).presentationDragIndicator(.visible)
         #else
         self
         #endif

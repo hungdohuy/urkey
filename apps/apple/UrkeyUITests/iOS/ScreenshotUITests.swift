@@ -34,9 +34,9 @@ final class ScreenshotUITests: XCTestCase {
 
     // MARK: helpers
 
-    private func shot(_ name: String) {
-        // Let animations (sheet, push, toast fade-in) settle.
-        Thread.sleep(forTimeInterval: 0.8)
+    private func shot(_ name: String, settle: TimeInterval = 0.8) {
+        // Let animations (sheet, push) settle.
+        Thread.sleep(forTimeInterval: settle)
         counter += 1
         let file = String(format: "%02d-%@-%@", counter, name, suffix)
         let screenshot = XCUIScreen.main.screenshot()
@@ -64,13 +64,35 @@ final class ScreenshotUITests: XCTestCase {
     }
 
     private func dismissKeyboard(_ app: XCUIApplication) {
+        waitForKeyboardToSettle(app)
         // With a hardware keyboard connected to the simulator the software keyboard exists but stays off screen.
         guard app.keyboards.count > 0, app.keyboards.firstMatch.frame.minY < app.frame.maxY else { return }
+        // On a new simulator iOS puts its "Speed up your typing" tip over the keys once; Return is under it.
+        let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Speed up your typing'")).firstMatch
+        if tip.exists {
+            // Not the app's own Continue (kit.continue).
+            app.buttons.matching(NSPredicate(format: "label == 'Continue' AND identifier == ''")).firstMatch.tap()
+            _ = tip.waitForNonExistence(timeout: 5)
+        }
         for name in ["Return", "return", "Done", "done", "Go", "go"] where app.keyboards.buttons[name].exists {
             app.keyboards.buttons[name].tap()
             break
         }
         if app.keyboards.count > 0 { app.swipeDown() }
+        waitForKeyboardToSettle(app)
+    }
+
+    /// The keyboard slides in after the first tap on a field, and typing does not wait for it. Until it stops, the
+    /// controls of the screen move and a tap on one can miss.
+    private func waitForKeyboardToSettle(_ app: XCUIApplication) {
+        let keyboard = app.keyboards.firstMatch
+        var last: CGRect?
+        for _ in 0..<10 {
+            let now = keyboard.exists ? keyboard.frame : .zero
+            if now == last { return }
+            last = now
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     private func openTab(_ app: XCUIApplication, _ label: String) {
@@ -90,7 +112,8 @@ final class ScreenshotUITests: XCTestCase {
         tap(app.buttons[kind].firstMatch)
     }
 
-    private func addLogin(_ app: XCUIApplication, title: String, username: String, shots: Bool) {
+    /// `full`: also a website, a one-time password (made-up secret) and tags.
+    private func addLogin(_ app: XCUIApplication, title: String, username: String, shots: Bool, full: Bool = false) {
         newItem(app, kind: "Login")
         type(title, into: app.textFields["editor.title"])
         type(username, into: app.textFields["editor.username"])
@@ -99,8 +122,30 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))
         if shots { shot("generator") }
         tap(app.buttons["generator.use"])
+        if full {
+            type("https://code.example.test/login", into: app.textFields["editor.url"])
+            dismissKeyboard(app)
+            reach(app.buttons["editor.totp.add"], app)
+            let field = any(app, "editor.totp.field")
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            shot("editor-totp-add")
+            field.tap()
+            field.typeText("otpauth://totp/Example:demo@example.test?secret=JBSWY3DPEHPK3PXP&issuer=Example")
+            tap(app.buttons["editor.totp.submit"])
+            for tag in ["work", "shared with Bob", "travel"] {
+                reach(app.buttons["editor.tags.add"], app)
+                type(tag + "\n", into: app.textFields["editor.tags.field"])
+            }
+            shot("editor-login-full")
+        }
         tap(app.buttons["editor.save"])
         XCTAssertTrue(any(app, "detail.title").waitForExistence(timeout: 10))
+    }
+
+    /// Scrolls until the button can be tapped above the tab bar, then taps it.
+    private func reach(_ button: XCUIElement, _ app: XCUIApplication) {
+        for _ in 0..<4 where !(button.exists && button.isHittable && button.frame.maxY < app.frame.height - 110) { app.swipeUp() }
+        tap(button)
     }
 
     // MARK: flow
@@ -154,10 +199,14 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(any(app, "detail.password.value").waitForExistence(timeout: 5))
         shot("detail-login-revealed")
         tap(app.buttons["detail.copy.password"])
-        XCTAssertTrue(any(app, "toast").waitForExistence(timeout: 5))
-        shot("toast")
+        XCTAssertTrue(any(app, "copied").waitForExistence(timeout: 5))
+        shot("detail-login-copied", settle: 0.2)
         goBack(app)
-        addLogin(app, title: "GitHub", username: "alice@example.test", shots: false)
+        addLogin(app, title: "GitHub", username: "alice@example.test", shots: false, full: true)
+        shot("detail-login-full")
+        tap(app.buttons["detail.copy.totp"])
+        XCTAssertTrue(any(app, "copied").waitForExistence(timeout: 5))
+        shot("detail-totp-copied", settle: 0.2)
         goBack(app)
         newItem(app, kind: "Secure Note")
         type("Wi-Fi at home", into: app.textFields["editor.title"])
@@ -176,6 +225,9 @@ final class ScreenshotUITests: XCTestCase {
         goBack(app)
         XCTAssertTrue(any(app, "item.GitHub").waitForExistence(timeout: 5))
         shot("vault-list")
+        tap(app.buttons["types.login"])
+        shot("vault-logins")
+        tap(app.buttons["types.login"])
         // The category menu in the title.
         let titleMenu = app.buttons["All items"].firstMatch
         if titleMenu.exists {
@@ -194,6 +246,9 @@ final class ScreenshotUITests: XCTestCase {
         openTab(app, "Generator")
         XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))
         shot("generator-tab")
+        tap(app.buttons["generator.copy"])
+        XCTAssertTrue(any(app, "copied").waitForExistence(timeout: 5))
+        shot("generator-copied", settle: 0.2)
         // Search tab with a result.
         openTab(app, "Search")
         shot("search-tab")
@@ -224,7 +279,9 @@ final class ScreenshotUITests: XCTestCase {
         shot("dialog-discard")
         tap(app.alerts.buttons["Keep editing"].firstMatch)
         XCTAssertEqual(app.textFields["editor.title"].value as? String, "Draft")
-        // Another tab closes the editor, so it asks too and stays here until the answer.
+        // Another tab closes the editor, so it asks too and stays here until the answer. The keyboard is still up
+        // after "Keep editing" and covers the tab bar, so it goes first or the tap would hit a key.
+        dismissKeyboard(app)
         openTab(app, "Generator")
         tap(app.alerts.buttons["Discard changes"].firstMatch)
         XCTAssertTrue(any(app, "generator.value").waitForExistence(timeout: 5))
@@ -238,9 +295,7 @@ final class ScreenshotUITests: XCTestCase {
         tap(app.buttons["lock.unlock"])
         XCTAssertTrue(app.staticTexts["lock.error"].waitForExistence(timeout: 15))
         shot("lock-error")
-        let lockPassword = app.secureTextFields["lock.password"]
-        lockPassword.tap()
-        lockPassword.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 16) + password)
+        type(password, into: app.secureTextFields["lock.password"])   // the app emptied the field after the wrong one
         dismissKeyboard(app)   // Return submits the form, so the vault may already be open
         if app.buttons["lock.unlock"].exists { app.buttons["lock.unlock"].tap() }
         XCTAssertTrue(app.buttons["toolbar.new"].waitForExistence(timeout: 15) || any(app, "item.GitHub").waitForExistence(timeout: 15))

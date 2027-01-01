@@ -1,40 +1,56 @@
 import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { CoreError, type CoreClient } from "../core/client";
 import { fakeClient } from "../test-fake-client";
 import download from "./download.json";
 import { Landing } from "./Landing";
 
+beforeEach(() => history.replaceState(null, "", "/"));
+
 describe("landing page (screens.md §3.1)", () => {
+  it("is information only: it starts nothing until the vault is opened, also in a browser that holds one", async () => {
+    const client = fakeClient({ phase: "locked", email: "a@example.test" });
+    const call = vi.spyOn(client, "call");
+    const subscribe = vi.spyOn(client, "subscribe");
+    render(<App client={client} />);
+    expect(screen.getByRole("heading", { level: 2, name: "Open your vault" })).toBeInTheDocument(); // at once, no "Loading…"
+    expect(call).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in on this device" }));
+    expect(await screen.findByRole("heading", { name: "Your vault is locked" })).toBeInTheDocument();
+    expect(location.hash).toBe("#vault");
+    fireEvent.click(screen.getByRole("button", { name: "Back to the homepage" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Open your vault" })).toBeInTheDocument();
+    expect(location.hash).toBe("");
+  });
+
+  it("shows the page even where UrKey can't start, and says so only on sign-in", async () => {
+    const client: CoreClient = { call: () => Promise.reject(new CoreError("start_wasm")), subscribe: () => () => undefined, close: () => undefined };
+    render(<App client={client} />);
+    expect(screen.getByRole("heading", { level: 2, name: "Open your vault" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in on this device" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("blocks WebAssembly");
+  });
+
   it("opens sign-in, setup and recovery from the page, and Back returns to it", async () => {
     render(<App client={fakeClient({}, { accountCreation: "setup_code" })} />);
-    await screen.findByRole("button", { name: "First time? Use a setup code" });
     for (const [button, heading] of [
       ["Sign in on this device", "Sign in on this device"],
       ["Set up your vault", "Set up your account"],
       ["Use a Recovery Key", "Recover your vault"],
     ] as const) {
-      fireEvent.click(await screen.findByRole("button", { name: button }));
-      expect(screen.getByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Back" }));
     }
-    expect(await screen.findByRole("heading", { level: 2, name: "Open your vault" })).toBeInTheDocument();
-  });
-
-  it("starts account creation without a code only on an open server", () => {
-    const onStart = vi.fn();
-    const { rerender } = render(<Landing creation="open" onStart={onStart} />);
-    fireEvent.click(screen.getByRole("button", { name: "Set up your vault" }));
-    expect(onStart).toHaveBeenLastCalledWith("create");
-    rerender(<Landing creation="setup_code" onStart={onStart} />);
-    fireEvent.click(screen.getByRole("button", { name: "Set up your vault" }));
-    expect(onStart).toHaveBeenLastCalledWith("setup");
-    expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "Open your vault" })).toBeInTheDocument();
   });
 
   it("links only to its own sections and the GitHub repository, and says it is for test data", () => {
-    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const { container } = render(<Landing onStart={() => undefined} />);
     const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href") ?? "");
     expect(links.length).toBeGreaterThan(10);
     const outside = links.filter((h) => !h.startsWith("#"));
@@ -45,7 +61,7 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("gives steps for each place, chosen from its card, a tab or the arrow keys", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     const open = () => screen.getByRole("tabpanel");
     expect(within(open()).getByRole("heading", { name: "Join with a setup code" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "See the steps for Docker" }));
@@ -61,7 +77,7 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("shows the version of the published Mac download, which is never newer than this app", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     // The same after a release (scripts/release.sh sets both); older while the next version is not published yet.
     expect(download.version.localeCompare(__APP_VERSION__, "en", { numeric: true })).toBeLessThanOrEqual(0);
     expect(download.file).toBe(`UrKey-${download.version}.dmg`);
@@ -74,7 +90,7 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("offers the installer from its own address, for the same release, and a message for an AI agent that keeps secrets out of it", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     const installer = readFileSync("public/install.sh", "utf8");
     expect(installer).toContain(`\nVERSION=${download.version}\n`);
     expect(installer).toContain(`\nAPP_SHA256=${download.sha256}\n`);
@@ -90,14 +106,14 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("presents one-time codes as a feature of their own", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     expect(screen.getByRole("heading", { level: 2, name: /one-time codes/i })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Codes" })[0]).toHaveAttribute("href", "#codes");
     expect(screen.getByRole("heading", { level: 2, name: "Everything in UrKey today" })).toBeInTheDocument();
   });
 
   it("offers four places for the vault, and says that the one without a server is for the Mac and that folder sync is planned", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     const status = (name: string) => within(screen.getByRole("heading", { level: 3, name }).closest("li")!).getByText(/^(Available|By invitation|Planned)$/).textContent;
     expect(["Hosted by UrKey", "Your Cloudflare account", "Docker", "This device"].map(status)).toEqual(["By invitation", "Available", "Available", "Available"]);
     const device = within(screen.getByRole("heading", { level: 3, name: "This device" }).closest("li")!);
@@ -106,7 +122,7 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("claims zero knowledge and post-quantum safety for the vault only, never for signing in", () => {
-    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const { container } = render(<Landing onStart={() => undefined} />);
     expect(screen.getByRole("heading", { level: 2, name: /zero knowledge/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "The server can see" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: /harvest now, decrypt later/i })).toBeInTheDocument();
@@ -117,7 +133,7 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("describes every animated diagram, and one button pauses and restarts all motion", () => {
-    const { container } = render(<Landing creation="setup_code" onStart={() => undefined} />);
+    const { container } = render(<Landing onStart={() => undefined} />);
     for (const name of [/unreadable bytes/, /quantum computer attacks/, /copies the hidden password/, /counts down 30 seconds/, /One vault in the middle/, /Allow SSH signing/, /Argon2id/]) expect(screen.getByRole("img", { name })).toBeInTheDocument();
     const page = container.querySelector("#top")!;
     fireEvent.click(screen.getByRole("button", { name: "Pause animations" }));
@@ -127,7 +143,7 @@ describe("landing page (screens.md §3.1)", () => {
   });
 
   it("opens and closes the phone menu", () => {
-    render(<Landing creation="setup_code" onStart={() => undefined} />);
+    render(<Landing onStart={() => undefined} />);
     const toggle = screen.getByRole("button", { name: "Open menu" });
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -136,11 +152,5 @@ describe("landing page (screens.md §3.1)", () => {
     fireEvent.click(toggle);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("is not shown to a device that already has a vault", async () => {
-    render(<App client={fakeClient({ phase: "locked", email: "a@example.test" })} />);
-    expect(await screen.findByRole("heading", { name: "Your vault is locked" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Open your vault" })).toBeNull();
   });
 });

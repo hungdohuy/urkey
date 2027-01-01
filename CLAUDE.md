@@ -161,15 +161,16 @@ pnpm --filter api migrate:local  # cf d1 migrations apply <local id> --local
 cargo run -p urkey-cli -- --version   # the `urk` binary
 
 # Apple (macOS only, full Xcode; ADR 0019/0020)
-scripts/dev.sh mac [--fresh] [--no-build] [--no-server]  # API + build + open the macOS app for hand testing; --no-server opens the app only
+scripts/dev.sh mac [--demo] [--fresh] [--no-build] [--no-server]  # API + build + open "UrKey Dev" for hand testing (own data, never the real vault); --no-server opens the app only; --demo opens it signed in and unlocked with the fake demo account (seeds one if needed, uses a running API)
 scripts/dev.sh api [--fresh]       # the local API only (:8787), e.g. for the iOS simulator app
-scripts/dev.sh seed                # FAKE demo account + 12 items in the API running on :8787; details in target/test-account.txt (git-ignored)
+scripts/dev.sh seed                # FAKE demo account (33 items, 5 vaults, one-time codes, icons, devices, events) in the API running on :8787; details in target/test-account.txt (git-ignored)
 scripts/apple.sh seed [--debug]    # same, starting its own throwaway Worker; URKEY_SEED_API=<origin> uses a running API instead
 scripts/apple.sh build [--debug]   # Rust core -> UrkeyFFI.xcframework + Swift bindings (git-ignored)
 scripts/apple.sh test [--debug]    # build, lint, then Swift package tests (UrkeyCore, UrkeyKit incl. UrkeyAppModel) on macOS + an iOS simulator
 scripts/apple.sh lint              # no print/dump/NSLog in Swift Sources
+scripts/apple.sh demo-test         # the automatic sign-in of `dev.sh mac --demo` (URKEY_DEV_APP, only in UrKey Dev) against the API and seeded account
 scripts/apple.sh e2e               # UrkeyKit vs a real local Worker (needs the Node version of .nvmrc on PATH)
-scripts/apple.sh app               # build the macOS app for development (ad-hoc signed; with a team if Local.xcconfig is there)
+scripts/apple.sh app               # build "UrKey Dev" for hand testing: own bundle id and data, always ad-hoc signed, local API, no Touch ID
 scripts/apple.sh app --touch-id    # the app for the owner's own use, Touch ID unlock (Apple team in Local.xcconfig); or --no-touch-id, like the public download, from HEAD (docs/operations/alpha.md)
 scripts/apple.sh dmg               # public download: target/release-mac/UrKey-<version>.dmg + SHA256SUMS from committed code (docs/operations/release.md)
 scripts/release.sh <version> [--rehearse]  # whole release, on main after the pull request from dev is merged: version, builds, checks, summary, then publishes after a typed "yes". LIVE: the owner runs it; use --rehearse unless asked to publish

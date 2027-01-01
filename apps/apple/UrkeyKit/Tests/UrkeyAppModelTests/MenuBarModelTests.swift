@@ -45,6 +45,13 @@ private let secretCode = "123456"   // FakeData's one-time code
     let opener: FakeOpener
     let hotkeys: FakeHotkeys
     let login: FakeLoginItem
+
+    /// A search that every item matches.
+    @MainActor func search() async {
+        h.data.searchIds = h.data.items.map(\.id)
+        model.query = "a"
+        await model.refresh()
+    }
 }
 
 private func login(
@@ -106,14 +113,51 @@ private func login(
 
 // MARK: search shows summaries only
 
-@Test @MainActor func aBlankQueryListsFavouritesThenRecentLoginsAsSummaries() async {
+@Test @MainActor func nothingIsListedOrCopiedUntilSomethingIsTyped() async {
     let bar = await unlockedBar()
     await bar.model.popoverDidOpen()
-    #expect(bar.model.rows.map(\.id) == ["1", "2", "3"], "logins only, favourite first, newest next")
-    #expect(bar.model.rows[0] == MenuBarRow(id: "1", title: "Bank", detail: "alice", hasTotp: false, hasWebsite: true))
+    #expect(bar.model.rows.isEmpty && bar.model.highlighted == nil && !bar.model.foundNothing && !bar.model.hasNoLogins)
+    #expect(!(await bar.model.performPrimaryAction()))
+    await bar.model.copyFromHighlighted(.username)
+    #expect(bar.h.board.changeCount == 0, "no key copies from a login that is not shown")
+
+    await bar.search()
+    #expect(bar.model.rows.count == 3)
+    bar.model.query = " "
+    #expect(!(await bar.model.performPrimaryAction()), "cleared: the rows of the last search are gone")
+    #expect(bar.model.rows.isEmpty && bar.h.board.changeCount == 0)
+}
+
+@Test @MainActor func itSaysThatNothingMatchesOnlyWhenTheSearchIsDone() async {
+    let bar = await unlockedBar()
+    bar.model.query = "x"
+    #expect(!bar.model.foundNothing, "still searching")
+    await bar.model.refresh()
+    #expect(bar.model.foundNothing)
+    bar.h.data.items = [summary("4", "Router notes", type: "note")]
+    await bar.h.app.vault?.reload()
+    #expect(bar.model.hasNoLogins)
+}
+
+@Test @MainActor func aSearchListsLoginsAsSummaries() async {
+    let bar = await unlockedBar()
+    await bar.search()
+    #expect(bar.model.rows.map(\.id) == ["1", "2", "3"], "logins only, sorted by title")
+    #expect(bar.model.rows[0] == MenuBarRow(id: "1", title: "Bank", detail: "alice", host: "bank.example.com", hasUsername: true, hasPassword: true, hasTotp: false, hasWebsite: true))
     #expect(bar.model.rows[2].detail == "work.example.org", "no username: the host")
+    #expect(!bar.model.rows[2].hasUsername)
     #expect(bar.model.rows[1].hasTotp)
     #expect(bar.model.selectedIndex == 0)
+}
+
+@Test @MainActor func aSearchShowsNoMoreThanEight() async {
+    let bar = await unlockedBar()
+    bar.h.data.items = (1...12).map { login("\($0)", "Login \($0)") }
+    await bar.h.app.vault?.reload()
+    bar.h.data.searchIds = bar.h.data.items.map(\.id)
+    bar.model.query = "login"
+    await bar.model.refresh()
+    #expect(bar.model.rows.count == MenuBarModel.maxRows)
 }
 
 @Test @MainActor func searchResultsAreSummariesAndNeverHoldASecret() async {
@@ -123,14 +167,14 @@ private func login(
     await bar.model.refresh()
     #expect(bar.model.rows.map(\.id) == ["1", "2"], "sorted by title, notes and SSH keys left out")
     await bar.model.copyPassword("1")
-    await bar.model.copyOneTimeCode("2")
+    await bar.model.copy(.oneTimeCode, of: "2")
     let kept = retainedStrings(in: bar.model)
     #expect(!kept.contains { $0.contains(secretPassword) || $0.contains(secretCode) }, "not in any state, not in the message")
 }
 
 @Test @MainActor func arrowKeysMoveTheSelectionAndStopAtTheEnds() async {
     let bar = await unlockedBar()
-    await bar.model.refresh()
+    await bar.search()
     bar.model.moveSelection(by: -1)
     #expect(bar.model.selectedIndex == 0)
     bar.model.moveSelection(by: 1)
@@ -158,34 +202,94 @@ private func login(
     await bar.model.copyPassword("1")
     #expect(bar.h.board.contents == secretPassword)
     #expect(bar.model.feedback == "Password copied · clears in 30 s")
+    #expect(bar.model.copiedRow == "1", "its row says so")
     await advance(bar.h.clock, by: .seconds(90), ending: 3)   // the clipboard, the message and the sync loop
     await eventually("not cleared") { bar.h.board.contents == nil && bar.model.feedback == nil }
     #expect(bar.h.board.contents == nil, "cleared after 30 s")
-    #expect(bar.model.feedback == nil, "and the message is gone")
+    #expect(bar.model.feedback == nil && bar.model.copiedRow == nil, "and the message is gone")
 }
 
 @Test @MainActor func copyUsernameAndOneTimeCodeUseTheSamePath() async {
     let bar = await unlockedBar()
-    await bar.model.copyUsername("1")
+    await bar.model.copy(.username, of: "1")
     #expect(bar.h.board.contents == "alice")
     #expect(bar.model.feedback == "Username copied · clears in 30 s")
-    await bar.model.copyOneTimeCode("2")
+    #expect(bar.model.copiedField == .username, "the check is on its button")
+    #expect(bar.model.copiedNote == "Copied · clears in 30 s")
+    await bar.model.copy(.oneTimeCode, of: "2")
     #expect(bar.h.board.contents == secretCode)
     #expect(bar.model.feedback == "One-time code copied · clears in 30 s")
 }
 
 @Test @MainActor func returnCopiesThePasswordOfTheHighlightedRow() async {
     let bar = await unlockedBar()
-    await bar.model.refresh()
-    #expect(bar.model.rows.first?.id == "1")
-    await bar.model.performPrimaryAction()
+    await bar.search()
+    bar.model.moveSelection(by: 1)
+    bar.model.moveSelection(by: -1)
+    #expect(bar.model.highlighted?.id == "1")
+    #expect(await bar.model.performPrimaryAction(), "copied, so the panel closes")
     #expect(bar.h.board.contents == secretPassword)
+}
+
+@Test @MainActor func returnFasterThanTheSearchNeverCopiesFromTheOldRows() async {
+    let bar = await unlockedBar()
+    bar.h.data.setSecret("2", .password, "test-only-other")
+    bar.h.data.searchIds = ["1"]
+    bar.model.query = "bank"
+    await bar.model.refresh()
+    bar.h.data.searchIds = ["2"]
+    bar.model.query = "git"   // typed, not searched yet: the row on screen is still Bank
+    #expect(bar.model.rows.map(\.id) == ["1"])
+    #expect(await bar.model.performPrimaryAction())
+    #expect(bar.h.board.contents == "test-only-other")
+
+    bar.h.data.searchIds = []
+    bar.model.query = "nothing"
+    #expect(!(await bar.model.performPrimaryAction()), "no match: nothing copied, the panel stays open")
+    #expect(bar.h.board.contents == "test-only-other")
+}
+
+@Test @MainActor func aReturnThatCopiesNothingLeavesThePanelOpen() async {
+    let bar = await unlockedBar()
+    bar.h.data.searchIds = ["3"]   // no secret stored: the fake throws
+    bar.model.query = "work"
+    #expect(!(await bar.model.performPrimaryAction()))
+    #expect(bar.model.feedback == "Password could not be copied.")
+    bar.h.app.lock()
+    #expect(!(await bar.model.performPrimaryAction()))
+    #expect(bar.h.board.changeCount == 0)
+}
+
+@Test @MainActor func theCopyKeysUseTheHighlightedRowAndSayWhatItDoesNotHave() async {
+    let bar = await unlockedBar()
+    await bar.search()
+    bar.model.moveSelection(by: 1)
+    #expect(bar.model.highlighted?.id == "2")
+    await bar.model.copyFromHighlighted(.oneTimeCode)
+    #expect(bar.h.board.contents == secretCode && bar.model.copiedField == .oneTimeCode)
+    bar.model.moveSelection(by: -1)
+    await bar.model.copyFromHighlighted(.username)
+    #expect(bar.h.board.contents == "alice" && bar.model.copiedRow == "1")
+    await bar.model.copyFromHighlighted(.oneTimeCode)
+    #expect(bar.model.feedback == "Bank has no one-time code." && bar.model.copiedRow == nil)
+    #expect(bar.h.board.contents == "alice", "the clipboard is as it was")
+}
+
+@Test @MainActor func aLoginWithoutAPasswordOffersNoneAndReturnCopiesTheUsername() async throws {
+    let bar = await unlockedBar()
+    bar.h.data.setFields("1", .object(["has_password": .bool(false)]))
+    await bar.search()
+    let row = try #require(bar.model.rows.first { $0.id == "1" })
+    #expect(!row.hasPassword && row.hasUsername)
+    #expect(bar.model.rows.filter(\.hasPassword).count == 2)
+    await bar.model.copyMain(row)
+    #expect(bar.h.board.contents == "alice")
 }
 
 @Test @MainActor func aFailedCopySaysSoWithoutAValue() async {
     let bar = await unlockedBar()
     await bar.model.copyPassword("3")   // no secret stored: the fake throws
-    #expect(bar.model.feedback == "Password could not be copied.")
+    #expect(bar.model.feedback == "Password could not be copied." && bar.model.copiedRow == nil)
     #expect(bar.h.board.changeCount == 0)
 }
 
@@ -309,7 +413,11 @@ private func login(
 
     await model.popoverDidOpen()
     h.session.touch(.unlocked)
-    await eventually("no rows after the unlock") { model.state == .unlocked && model.rows.map(\.id) == ["1"] }
+    await eventually("not unlocked") { model.state == .unlocked && h.app.vault?.items.count == 1 }
+    h.data.searchIds = ["1"]
+    model.query = "bank"
+    await model.refresh()   // the refresh that follows the unlock may overtake it, with the same query
+    await eventually("not ready to search") { model.query == "bank" && model.rows.map(\.id) == ["1"] }
     #expect(h.session.count("unlock") == 0)
 }
 
@@ -357,11 +465,9 @@ private func login(
     let bar = await unlockedBar()
     bar.model.start()
     #expect(bar.hotkeys.registered == nil && bar.hotkeys.registerCalls == 0)
-    bar.model.setHotkey(.controlOptionSpace)
-    #expect(bar.hotkeys.registered == .controlOptionSpace)
-    #expect(bar.h.settings.quickAccessHotkey == "controlOptionSpace")
-    bar.model.setHotkey(.commandShiftBackslash)
-    #expect(bar.hotkeys.registered == .commandShiftBackslash)
+    bar.model.setHotkey(.optionCommandBackslash)
+    #expect(bar.hotkeys.registered == .optionCommandBackslash)
+    #expect(bar.h.settings.quickAccessHotkey == "optionCommandBackslash")
     bar.model.setHotkey(nil)
     #expect(bar.hotkeys.registered == nil && bar.h.settings.quickAccessHotkey == nil)
 }
@@ -371,18 +477,28 @@ private func login(
     bar.h.settings.quickAccessHotkey = "commandShiftBackslash"
     let model = MenuBarModel(app: bar.h.app, opener: bar.opener, registrar: bar.hotkeys, loginItem: bar.login)
     model.start()
-    #expect(bar.hotkeys.registered == .commandShiftBackslash)
+    #expect(bar.hotkeys.registered == .optionCommandBackslash)
     model.setEnabled(false)
     #expect(bar.hotkeys.registered == nil, "no shortcut without the menu bar item")
     model.setEnabled(true)
-    #expect(bar.hotkeys.registered == .commandShiftBackslash)
+    #expect(bar.hotkeys.registered == .optionCommandBackslash)
+}
+
+@Test @MainActor func aShortcutChosenEarlierIsTheNewOneNow() async {
+    let bar = await unlockedBar()
+    for (saved, expected) in [("controlOptionSpace", QuickAccessHotkey.optionCommandBackslash), ("optionCommandBackslash", .optionCommandBackslash), ("nonsense", nil)] {
+        bar.h.settings.quickAccessHotkey = saved
+        let model = MenuBarModel(app: bar.h.app, opener: bar.opener, registrar: bar.hotkeys, loginItem: bar.login)
+        model.start()
+        #expect(model.hotkey == expected && bar.hotkeys.registered == expected)
+    }
 }
 
 @Test @MainActor func pressingTheShortcutOpensThePopover() async {
     let bar = await unlockedBar()
     var shown = 0
     bar.model.presentPopover = { shown += 1 }
-    bar.model.setHotkey(.controlOptionSpace)
+    bar.model.setHotkey(.optionCommandBackslash)
     bar.hotkeys.handler?()
     #expect(shown == 1)
     bar.h.app.lock()
@@ -393,12 +509,12 @@ private func login(
 @Test @MainActor func aTakenShortcutIsReportedAndLeftUnregistered() async {
     let bar = await unlockedBar()
     bar.hotkeys.failing = true
-    bar.model.setHotkey(.controlOptionSpace)
+    bar.model.setHotkey(.optionCommandBackslash)
     #expect(bar.hotkeys.registered == nil)
-    #expect(bar.model.hotkeyError?.contains("⌃⌥Space") == true)
+    #expect(bar.model.hotkeyError?.contains("⌥⌘\\") == true)
     bar.hotkeys.failing = false
-    bar.model.setHotkey(.commandShiftBackslash)
-    #expect(bar.model.hotkeyError == nil && bar.hotkeys.registered == .commandShiftBackslash)
+    bar.model.setHotkey(.optionCommandBackslash)
+    #expect(bar.model.hotkeyError == nil && bar.hotkeys.registered == .optionCommandBackslash)
 }
 
 @Test @MainActor func openAtLoginFollowsTheSystemAndFailsGracefully() async {

@@ -52,7 +52,8 @@ enum AppBootstrap {
         // DEBUG-only launch arguments for the UI tests (design §6.4): in-memory secrets and files,
         // the local API, a short auto-lock. Compiled out of release builds.
         #if DEBUG
-        let testMode = defaults.bool(forKey: "UrkeyTestMode")
+        // The app that hosts the unit tests is in test mode too: a team-signed one would open the real vault.
+        let testMode = defaults.bool(forKey: "UrkeyTestMode") || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         let originOverride = defaults.string(forKey: "UrkeyAPI")
         let autoLockSeconds = defaults.integer(forKey: "UrkeyAutoLockSeconds")
         // `-UrkeyFakeBiometric YES` (test mode only): a scripted fake instead of Touch ID / Face ID, so
@@ -113,8 +114,19 @@ enum AppBootstrap {
             #else
             let fallback = false  // a release build never falls back
             #endif
-            secrets = KeychainSecretStore(accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
-            let directory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
+            // The app for hand testing (`scripts/apple.sh app`) has its own Keychain items as well as its own sandbox.
+            let isDevApp = info.bundleIdentifier == "dev.urkey.app.dev"
+            let keychain = KeychainSecretStore(
+                service: isDevApp ? "dev.urkey.app.dev" : KeychainSecretStore.defaultService,
+                accessGroup: keychainGroup, fallbackToLegacyKeychain: fallback)
+            let standardDirectory = (try? VaultContainer.defaultDirectory(appGroup: appGroup)) ?? FileManager.default.temporaryDirectory.appendingPathComponent("urkey")
+            #if URKEY_DEV_APP && os(macOS)
+            let directory = DemoAccount.isRequested ? standardDirectory.deletingLastPathComponent().appendingPathComponent("urkey-demo") : standardDirectory
+            secrets = DemoAccount.isRequested ? DemoSecretStore(directory: directory) : keychain
+            #else
+            let directory = standardDirectory
+            secrets = keychain
+            #endif
             vault = FileVaultStore(directory: directory)
             throttleStore = FileThrottleStore(directory: directory)   // ADR 0025
             // Biometric unlock (R-MAC-3, R-IOS-5): the biometric Keychain item needs the data protection
@@ -169,9 +181,17 @@ enum AppBootstrap {
         // The menu bar extra (menu-bar-quick-access.md). Test mode never touches the Mac's login items.
         let loginItem: any LoginItemControlling = testMode ? InMemoryLoginItem() : MainAppLoginItem()
         let menuBar = MenuBarModel(app: app, opener: WorkspaceURLOpener(), registrar: CarbonHotkeyRegistrar(), loginItem: loginItem)
-        menuBar.presentPopover = { _ = StatusItemPresenter.present() }
-        menuBar.start()
+        let menuBarController = MenuBarController(model: menuBar)
+        menuBar.presentPopover = { menuBarController.toggle() }
+        Task { menuBarController.start() }   // once the app runs: there is no menu bar item before that
+        if !testMode { menuBar.start() }   // a test run never takes the shortcut from the UrKey in use
         app.menuBar = menuBar
+        let dock = DockPresence(model: menuBar)
+        Task { dock.start() }
+        // Quitting locks: the models go and the clipboard is cleared if it still holds our copy. Not in a view: the window may be closed.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            withExtendedLifetime(dock) { MainActor.assumeIsolated { app.lock() } }
+        }
         #endif
         if autoLockSeconds > 0 { app.autoLockThresholdOverride = .seconds(autoLockSeconds) }
         // The AutoLock lives as long as the app model, which retains it.

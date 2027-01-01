@@ -6,21 +6,27 @@ import UniformTypeIdentifiers
 import UrkeyAppModel
 import UrkeyKit
 
-/// Creating or editing an item (screens.md §3.9, native-ui-refresh.md §6.3): a grouped form. Save and
+/// Creating or editing an item (screens.md §3.9, native-ui-refresh.md "Item view and editor"): the cards of the item page with
+/// their values as fields. Save and
 /// Cancel (⌘Return and Esc) stay put while the form scrolls: in the toolbar on iOS, and on the Mac in a bar
 /// above the item, where Edit and More are when it is shown (owner, 2026-12-28: the window toolbar holds the
 /// list's buttons). On iOS the back button is hidden: Cancel is the way out.
 struct ItemEditorView: View {
     @Bindable var editor: ItemEditorModel
     let vault: VaultModel
-    @State fileprivate var showGenerator = false
-    @State fileprivate var generator: GeneratorModel
-    @State fileprivate var showSSHImport = false
-    @State fileprivate var showTotpAdd = false
+    #if os(macOS)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
+    @State private var showGenerator = false
+    @State private var generator: GeneratorModel
+    @State private var showSSHImport = false
+    @State private var showTotpAdd = false
     @Environment(\.popToList) private var popToList
-    @State fileprivate var moreExpanded = false
-    @State fileprivate var showPassword = false
-    @ScaledMetric(relativeTo: .body) fileprivate var notesHeight: CGFloat = 90
+    #if os(macOS)
+    @State private var moreExpanded = false
+    #endif
+    @State private var showPassword = false
+    @ScaledMetric(relativeTo: .body) private var notesHeight: CGFloat = 90
 
     init(editor: ItemEditorModel, vault: VaultModel) {
         self.editor = editor
@@ -34,6 +40,8 @@ struct ItemEditorView: View {
             #if os(iOS)
             .navigationBarBackButtonHidden(true)
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .dialogPage()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { cancelButton }
                 ToolbarItem(placement: .confirmationAction) { saveButton }
@@ -48,75 +56,52 @@ struct ItemEditorView: View {
             .sheet(isPresented: $showTotpAdd) { TotpAddSheet(editor: editor) }
     }
 
-    fileprivate var cancelButton: some View {
+    private var cancelButton: some View {
         Button("Cancel") { vault.leaveEditor { popToList() } }
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("editor.cancel")
     }
 
-    fileprivate var saveButton: some View {
+    private var saveButton: some View {
         Button(editor.isSaving ? "Saving…" : "Save") { Task { await editor.save() } }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(editor.isSaving)
             .accessibilityIdentifier("editor.save")
     }
 
-    @ViewBuilder private var content: some View {
-        #if os(macOS)
-        macContent
-        #else
-        iosContent
-        #endif
-    }
-
-    private var iosContent: some View {
-        Form {
-            Section {
-                if ItemKind(editor.type) == .login {
-                    IconEditorHeader(editor: editor, heading: heading)
-                } else {
-                    HStack(spacing: Theme.space3) {
-                        TypeTile(kind: ItemKind(editor.type), size: 44, iconPNG: editor.iconBase64, letterTitle: editor.title)
-                        Text(heading)
-                            .font(.title2.weight(.semibold))
-                            .accessibilityIdentifier("editor.heading")
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.space4) {
+                header
+                if let error = editor.error { Banner(kind: .error, text: error.message) }
+                switch ItemKind(editor.type) {
+                case .login: loginFields
+                case .ssh: sshFields
+                case .note, .unknown: EmptyView()
+                }
+                notes(minHeight: ItemKind(editor.type) == .login ? notesHeight : notesHeight * 2.4)
+                if !vault.vaults.isEmpty {
+                    HStack(spacing: Theme.space2) {
+                        FieldLabel("Vault")
+                        vaultPicker.labelsHidden().fixedSize()
                     }
-                    .accessibilityElement(children: .combine)
+                    .padding(.horizontal, Theme.space1)
                 }
+                TagsEditor(editor: editor).padding(.horizontal, Theme.space1)
             }
-            .listRowBackground(Color.clear)
-
-            if let error = editor.error {
-                Section { Banner(kind: .error, text: error.message) }.listRowBackground(Color.clear)
-            }
-
-            Section {
-                TextField("Title", text: $editor.title)
-                    .accessibilityIdentifier("editor.title")
-                if editor.titleMissing {
-                    Label("Give it a title.", icon: .error)
-                        .font(.footnote).foregroundStyle(Theme.danger)
-                }
-            }
-
-            switch ItemKind(editor.type) {
-            case .login:
-                loginFields
-                TotpEditorSection(editor: editor, adding: $showTotpAdd)
-            case .ssh: sshFields
-            case .note, .unknown: EmptyView()
-            }
-
-            if !vault.vaults.isEmpty { Section { vaultPicker } }
-
-            Section("Notes") {
-                TextEditor(text: $editor.notes)
-                    .font(.body).frame(minHeight: notesHeight)
-                    .accessibilityLabel("Notes")
-                    .accessibilityIdentifier("editor.notes")
-            }
+            .padding(.horizontal, pageMargin)
+            .padding(.top, Theme.space2).padding(.bottom, Theme.space6)
+            .frame(maxWidth: 680, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
+        #if os(macOS)
+        .safeAreaBar(edge: .top) { bar }
+        #endif
+        // One container, so that `editor.root` names it and not each button of the bar.
+        .accessibilityElement(children: .contain)
+        #if os(macOS)
+        .onChange(of: editor.hasTotp, initial: true) { _, has in if has { moreExpanded = true } }
+        #endif
     }
 
     /// A vault that is gone counts as Personal, as everywhere (ADR 0031).
@@ -129,137 +114,58 @@ struct ItemEditorView: View {
     }
 
     /// Fixed strings only: the type name, never decrypted text.
-    fileprivate var heading: String {
+    private var heading: String {
         let kind = ItemKind(editor.type)
         // Secure Note and SSH Key are names (ui-language.md §2); "login" is a plain word.
         return "\(editor.id == nil ? "New" : "Edit") \(kind == .login ? "login" : kind.name)"
     }
 
-    @ViewBuilder private var loginFields: some View {
-        Section {
-            TextField("Username or email", text: $editor.username)
-                .plainTextEntry(email: true).accessibilityIdentifier("editor.username")
-            HStack {
-                SecureField("Password", text: $editor.password)
-                    .accessibilityIdentifier("editor.password")
-                Button { openGenerator() } label: { Image(.generate).touchTarget() }
-                    .buttonStyle(.borderless)
-                    .help("Generate a password").accessibilityLabel("Generate a password")
-                    .accessibilityIdentifier("editor.generate")
-                    .popover(isPresented: $showGenerator, arrowEdge: .bottom) {
-                        GeneratorView(model: generator, onUse: {
-                            editor.usePassword(from: generator)
-                            showGenerator = false
-                        })
-                        .adaptiveSheet()
-                    }
-            }
-            TextField("Website (https://example.com)", text: $editor.url)
-                .plainTextEntry()
-                #if os(iOS)
-                .keyboardType(.URL)
-                #endif
-                .accessibilityIdentifier("editor.url")
-        } header: {
-            Text("Login")
-        }
-    }
-
-    @ViewBuilder private var sshFields: some View {
-        Section {
-            if let details = editor.sshDetails, !details.keyType.isEmpty {
-                Text("\(details.keyType) · \(details.fingerprint)")
-                    .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                    .accessibilityIdentifier("editor.sshDetails")
-            } else {
-                HStack(spacing: Theme.space3) {
-                    Illustration(.noKeyImported)
-                    Text("No key imported yet.").foregroundStyle(.secondary)
-                }
-            }
-            Button("Import a private key…") { showSSHImport = true }
-                .accessibilityIdentifier("editor.importSSH")
-        } header: {
-            Text("SSH key")
-        } footer: {
-            Text(Self.sshNote)
-        }
-    }
-
     #if os(macOS)
-    fileprivate static let sshNote = "Ed25519 and ECDSA P-256 keys can be used by the SSH agent. Other types are stored but not used."
+    private static let sshNote = "Ed25519 and ECDSA P-256 keys can be used by the SSH agent. Other types are stored but not used."
     #else
-    fileprivate static let sshNote = "The key is stored encrypted and syncs to your other devices. The SSH agent runs on your Mac."
+    private static let sshNote = "The key is stored encrypted and syncs to your other devices. The SSH agent runs on your Mac."
     #endif
 
-    fileprivate func openGenerator() {
+    private func openGenerator() {
         generator.generate()
         showGenerator = true
     }
-}
 
-#if os(macOS)
-// MARK: the Mac layout (native-ui-refresh.md, "Item view and editor on the Mac")
-
-extension ItemEditorView {
-    var macContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.space4) {
-                macHeader
-                if let error = editor.error { Banner(kind: .error, text: error.message) }
-                switch ItemKind(editor.type) {
-                case .login: macLoginFields
-                case .ssh: macSSHFields
-                case .note, .unknown: EmptyView()
-                }
-                macNotes(minHeight: ItemKind(editor.type) == .login ? notesHeight : notesHeight * 2.4)
-                if !vault.vaults.isEmpty {
-                    HStack(spacing: Theme.space2) {
-                        FieldLabel("vault")
-                        vaultPicker.labelsHidden().fixedSize()
-                    }
-                    .padding(.horizontal, Theme.space1)
-                }
-                TagsEditor(editor: editor).padding(.horizontal, Theme.space1)
-            }
-            .padding(.horizontal, Theme.space6)
-            .padding(.top, Theme.space2).padding(.bottom, Theme.space6)
-            .frame(maxWidth: 680, alignment: .leading)
-            .frame(maxWidth: .infinity)
-        }
-        .safeAreaBar(edge: .top) { macBar }
-        // One container, so that `editor.root` names it and not each button of the bar.
-        .accessibilityElement(children: .contain)
-        .onChange(of: editor.hasTotp, initial: true) { _, has in if has { moreExpanded = true } }
-    }
-
+    #if os(macOS)
     /// "Edit login", Cancel and Save: stays while the form scrolls.
-    private var macBar: some View {
+    private var bar: some View {
         HStack(spacing: Theme.space2) {
             Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2).lineLimit(1)
                 .accessibilityIdentifier("editor.heading")
             Spacer(minLength: Theme.space3)
-            cancelButton
-            saveButton.buttonStyle(.borderedProminent).tint(Theme.accent)
+            cancelButton.buttonStyle(PillButtonStyle())
+            saveButton.buttonStyle(PillButtonStyle(kind: .accent))
         }
         .padding(.horizontal, Theme.space6).padding(.top, Theme.space6).padding(.bottom, Theme.space2)
         .frame(maxWidth: 680)
         .frame(maxWidth: .infinity)
     }
+    #endif
 
-    @ViewBuilder private var macHeader: some View {
+    @ViewBuilder private var header: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
+            #if os(macOS)
             // Changing the icon by hand is off on the Mac for the alpha (owner, 2026-12-25): the tile only
-            // shows it. To bring it back, use `IconEditorHeader` here for logins, as the iPhone form does.
-            HStack(spacing: Theme.space3) {
-                TypeTile(kind: ItemKind(editor.type), size: 60, iconPNG: editor.iconBase64, letterTitle: editor.title)
-                EditorTitleField(title: $editor.title)
-            }
+            // shows it. To bring it back, use `IconEditorHeader` here for logins, as the iPhone does.
+            titleLine
             if ItemKind(editor.type) == .login {
-                Text("UrKey fetches the site's icon by itself a few seconds after you enter its website. It asks Google for it, or the website itself. Turn this off in Settings.")
+                Text(IconEditorHeader.note)
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("editor.icon.caption")
             }
+            #else
+            if ItemKind(editor.type) == .login {
+                IconEditorHeader(editor: editor, heading: heading)
+            } else {
+                Text(heading).font(.subheadline.weight(.medium)).foregroundStyle(Theme.text2).accessibilityIdentifier("editor.heading")
+                titleLine
+            }
+            #endif
             if editor.titleMissing {
                 Label("Give it a title.", icon: .error)
                     .font(.footnote).foregroundStyle(Theme.danger)
@@ -267,13 +173,20 @@ extension ItemEditorView {
         }
     }
 
-    @ViewBuilder private var macLoginFields: some View {
+    private var titleLine: some View {
+        HStack(spacing: Theme.space3) {
+            TypeTile(kind: ItemKind(editor.type), size: 60, iconPNG: editor.iconBase64, letterTitle: editor.title)
+            EditorTitleField(title: $editor.title)
+        }
+    }
+
+    @ViewBuilder private var loginFields: some View {
         FieldCard {
-            CardRow("username") {
+            CardRow("Username") {
                 CardInput(label: "Username", prompt: "username or email", text: $editor.username)
                     .plainTextEntry(email: true).accessibilityIdentifier("editor.username")
             }
-            CardRow("password") {
+            CardRow("Password") {
                 Group {
                     if showPassword {
                         CardInput(label: "Password", prompt: "password", text: $editor.password)
@@ -288,8 +201,8 @@ extension ItemEditorView {
                 RowIconButton(icon: showPassword ? .hide : .show, label: showPassword ? "Hide password" : "Show password", id: "editor.password.toggle") {
                     showPassword.toggle()
                 }
-                Button { openGenerator() } label: { Image(.generate).imageScale(.medium).frame(width: 26, height: 26).contentShape(Rectangle()) }
-                    .foregroundStyle(Theme.accent)
+                Button { openGenerator() } label: { Image(.generate).imageScale(.medium).frame(width: rowIconSize, height: rowIconSize) }
+                    .buttonStyle(IconPressStyle()).foregroundStyle(Theme.accent)
                     .help("Generate a password").accessibilityLabel("Generate a password")
                     .accessibilityIdentifier("editor.generate")
                     .popover(isPresented: $showGenerator, arrowEdge: .bottom) {
@@ -303,15 +216,16 @@ extension ItemEditorView {
         }
         // One website: the model keeps a single address (`url`), so there is no "add another website" row.
         FieldCard {
-            CardRow("website") {
+            CardRow("Website") {
                 CardInput(label: "Website", prompt: "https://example.com", text: $editor.url)
-                    .plainTextEntry().accessibilityIdentifier("editor.url")
+                    .plainTextEntry(url: true).accessibilityIdentifier("editor.url")
             }
         }
+        #if os(macOS)
         SoftCard {
             VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { moreExpanded.toggle() }
+                    withAnimation(reduceMotion ? nil : Motion.quick) { moreExpanded.toggle() }
                 } label: {
                     HStack(spacing: Theme.space2) {
                         Image(.add)
@@ -338,11 +252,16 @@ extension ItemEditorView {
                 }
             }
         }
+        #else
+        SoftCard {
+            TotpEditorBlock(editor: editor, adding: $showTotpAdd).padding(.horizontal, Theme.space4).padding(.vertical, Theme.space3)
+        }
+        #endif
     }
 
-    @ViewBuilder private var macSSHFields: some View {
+    @ViewBuilder private var sshFields: some View {
         FieldCard {
-            CardRow("ssh key") {
+            CardRow("SSH key") {
                 if let details = editor.sshDetails, !details.keyType.isEmpty {
                     Text("\(details.keyType) · \(details.fingerprint)")
                         .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
@@ -368,10 +287,10 @@ extension ItemEditorView {
         Text(Self.sshNote).font(.footnote).foregroundStyle(Theme.text2).padding(.horizontal, Theme.space1)
     }
 
-    private func macNotes(minHeight: CGFloat) -> some View {
+    private func notes(minHeight: CGFloat) -> some View {
         SoftCard {
             VStack(alignment: .leading, spacing: 2) {
-                FieldLabel("notes")
+                FieldLabel("Notes")
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $editor.notes)
                         .font(.body).scrollContentBackground(.hidden)
@@ -399,7 +318,7 @@ struct TagsEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
-            FieldLabel("tags")
+            FieldLabel("Tags")
             FlowLayout {
                 ForEach(editor.tags, id: \.self) { tag in
                     TagChip(tag: tag) { editor.removeTag(tag) }
@@ -409,7 +328,11 @@ struct TagsEditor: View {
                         .textFieldStyle(.plain).font(.callout).frame(width: 110)
                         .focused($focused)
                         .onSubmit(commit)
+                        #if os(macOS)
                         .onExitCommand { draft = ""; adding = false }
+                        #else
+                        .textInputAutocapitalization(.never).submitLabel(.done).frame(minHeight: 30)
+                        #endif
                         .onChange(of: focused) { _, now in if !now { commit() } }
                         .padding(.horizontal, Theme.space3).padding(.vertical, Theme.space1 + 1)
                         .background(Capsule().fill(Theme.surface0))
@@ -428,7 +351,6 @@ struct TagsEditor: View {
         adding = false
     }
 }
-#endif
 
 /// Importing an OpenSSH private key (screens.md §3.10). The key text and passphrase exist as
 /// `String`s only while this sheet is open; they are emptied when it closes.
@@ -443,7 +365,7 @@ struct SshImportView: View {
     #endif
 
     var body: some View {
-        Form {
+        CardForm {
             Section {
                 TextEditor(text: $pem)
                     .font(.system(.caption, design: .monospaced)).frame(minHeight: 140)
@@ -470,17 +392,16 @@ struct SshImportView: View {
                     Spacer()
                     Button("Cancel") { clear(); dismiss() }.keyboardShortcut(.cancelAction)
                     Button("Import") { importKey() }
-                        .buttonStyle(.borderedProminent)
+                        .dialogAction()
                         .keyboardShortcut(.defaultAction)
                         .disabled(pem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("ssh.import")
                 }
-                .buttonStyle(.borderless)
+                .dialogButton().buttonStyle(.borderless)
             }
             .listRowBackground(Color.clear)
         }
-        .formStyle(.grouped)
-        .dialogWidth(480)
+        .dialogWidth(480).dialogPage()
         #if os(iOS)
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.data, .plainText]) { result in readFile(result) }
         #endif

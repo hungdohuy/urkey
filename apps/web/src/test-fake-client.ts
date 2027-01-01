@@ -121,5 +121,6 @@ export function fakeClient(
       if (unknownDevice) queueMicrotask(() => fn({ notice: "sync", status: statusNow() }));
       return () => listeners.delete(fn);
     },
+    close: () => undefined,
   };
 }

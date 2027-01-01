@@ -70,7 +70,7 @@ struct LockView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
             // All of it behind: Apple's fingerprint fades when anything is drawn over it.
             .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.adaptive(ThemeHex.surface1))
+                RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous).fill(Color.adaptive(ThemeHex.surface1))
                     .strokeBorder(Theme.border)
             }
             .contentShape(Rectangle())
@@ -80,7 +80,7 @@ struct LockView: View {
         .accessibilityIdentifier("lock.touchid")
         if let error = model.error { Banner(kind: .error, text: error.message).accessibilityIdentifier("lock.error") }
         Button("Use master password") { model.usePassword() }
-            .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+            .secondaryAction()
             .accessibilityIdentifier("lock.usePassword")
             // Return works too. Not on the button itself: a default button is drawn prominent, and the finger comes first.
             .background {
@@ -103,11 +103,12 @@ struct LockView: View {
                         ? "This \(DeviceWord.name) no longer has your Secret Key. Enter it from your Emergency Kit."
                         : "Your Secret Key was changed on another device. Enter the new one from your new Emergency Kit.")
                     SecureField(model.isDeviceOnly ? "Secret Key (UK1-…)" : "New Secret Key (UK1-…)", text: $model.secretKeyText)
-                        .textFieldStyle(.roundedBorder).secretEntry()
+                        .secretEntry()
                         .focused($focus, equals: .secretKey)
                         .accessibilityIdentifier("lock.secretKey")
+                        .fieldBox()
                     Button("Save Secret Key") { Task { await model.submitNewSecretKey() } }
-                        .buttonStyle(.bordered).controlSize(.large).buttonSizing(.flexible)
+                        .secondaryAction()
                         .accessibilityIdentifier("lock.saveSecretKey")
                 }
                 if let notice = model.biometricNotice {

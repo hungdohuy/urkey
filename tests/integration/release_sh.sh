@@ -30,7 +30,7 @@ stub "$T/bin/gh" 'case "$1 ${2:-}" in
   "auth status") ;;
   "repo view") echo me/urkey ;;
   "release view") [[ -f "$W/release/tag" ]] ;;
-  "release create") echo "create $3" >>"$W/calls"; echo "$3" >"$W/release/tag"
+  "release create") [[ " $* " == *" --latest "* && " $* " == *"(alpha)"* && " $* " != *" --prerelease "* ]] || exit 9; echo "create $3" >>"$W/calls"; echo "$3" >"$W/release/tag"
     for a in "$@"; do case "$a" in *notes.md) cp "$a" "$W/release/notes" ;; *.dmg | *.gz | *SUMS) cp "$a" "$W/release/" ;; esac; done ;;
   "release download") cp "$W/release/$5" "$7/" ;;
   *) echo "gh $*" >&2; exit 9 ;;

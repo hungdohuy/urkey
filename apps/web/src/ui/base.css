@@ -36,3 +36,16 @@ button:focus-visible,
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* A changed character comes up from below its own line (one-time codes, generated passwords). Only the new text is in the
+   page: the old code is not kept for the animation. No fade, so the contrast holds in every frame. */
+.roll {
+  display: inline-block;
+  white-space: pre;
+  animation: roll var(--duration-normal) var(--ease-swap);
+}
+@keyframes roll {
+  from {
+    transform: translateY(0.7em);
+  }
+}

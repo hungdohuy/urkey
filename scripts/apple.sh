@@ -8,10 +8,11 @@
 #                                      (apps/apple/{Urkey,Shared,UrkeyAutoFill}) (CLAUDE.md)
 #   scripts/apple.sh e2e               UrkeyKit against a real local Worker (cf dev on :8787, fresh D1):
 #                                      create, sign in on a 2nd device, recovery, revocation
-#   scripts/apple.sh seed [--debug]    seed a FAKE demo account (12 items) on the local API and write its sign-in
+#   scripts/apple.sh seed [--debug]    seed a FAKE demo account (33 items) on the local API and write its sign-in
 #                                      details to target/test-account.txt (git-ignored); URKEY_SEED_API=http://localhost:8787
 #                                      uses an API that is already running instead of starting one
-#   scripts/apple.sh app               build the macOS app (apps/apple/Urkey.xcodeproj) for development; signed as Config/ says
+#   scripts/apple.sh demo-test         the automatic sign-in of `scripts/dev.sh mac --demo`, against the API running on :8787
+#   scripts/apple.sh app               build UrKey Dev, the macOS app for hand testing: own data, ad-hoc signed, local API
 #   scripts/apple.sh app --touch-id    the app for your own use, with Touch ID unlock: target/apple/app-touch-id/UrKey.app.
 #                                      Needs your Apple team in Config/Local.xcconfig; a free account's build opens for 7 days
 #   scripts/apple.sh app --no-touch-id the same without Touch ID unlock: target/apple/app-no-touch-id/UrKey.app. Needs no Apple
@@ -200,25 +201,6 @@ cmd_e2e() {
 # A FAKE demo account with a populated vault (SeedTests.swift), for signing in to the apps by hand.
 # URKEY_SEED_API=<origin> seeds an already running API (e.g. scripts/dev.sh api on :8787) and never
 # starts or stops a server; otherwise a throwaway Worker with a fresh D1 is started like for e2e.
-# Signs the macOS app in with the fake demo account (target/test-account.txt) through a UI test, so the
-# app opens on the demo vault. The API must be running (scripts/dev.sh api) and the account seeded.
-cmd_demo_signin() {
-  local f="$ROOT/target/test-account.txt"
-  [[ -f "$f" ]] || die "no demo account yet: run scripts/dev.sh seed first"
-  use_xcode
-  build_if_needed
-  step "sign the Mac app in with the demo account"
-  # The test drives the app on this Mac; the demo values reach it as TEST_RUNNER_ variables.
-  TEST_RUNNER_URKEY_DEMO_EMAIL="$(sed -n 's/^Email: *//p' "$f")" \
-  TEST_RUNNER_URKEY_DEMO_SECRET="$(sed -n 's/^Secret Key: *//p' "$f")" \
-  TEST_RUNNER_URKEY_DEMO_PASSWORD="$(sed -n 's/^Master password: *//p' "$f")" \
-    env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
-    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
-    -only-testing:UrkeyUITests/DemoSignInUITests -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" 2>&1 \
-    | grep -E 'Test Case|error:|TEST (SUCCEEDED|FAILED)' ; [[ ${PIPESTATUS[0]} -eq 0 ]] || die "the sign-in did not finish"
-  ok "signed in; open it with: open $APP_DERIVED/Build/Products/Debug/Urkey.app"
-}
-
 cmd_seed() {
   local api="${URKEY_SEED_API:-}" out="$ROOT/target/test-account.txt"
   if [[ -n "$api" ]]; then
@@ -240,7 +222,8 @@ cmd_seed() {
 }
 
 APP_PROJECT="$ROOT/apps/apple/Urkey.xcodeproj"
-APP_DERIVED="$ROOT/target/apple/DerivedData-Urkey"
+APP_DERIVED="$ROOT/target/apple/DerivedData-Urkey" # tests and renders
+APP_DERIVED_DEV="$ROOT/target/apple/DerivedData-Dev" # the app for hand testing
 
 # server_of_build: the server built into an app for real use, from the environment or the git-ignored deploy.env.
 server_of_build() {
@@ -289,7 +272,11 @@ put_app() {
   ok "$2/UrKey.app"
 }
 
-# The macOS app for development. Local.xcconfig signs it with a team if it is there; otherwise it is ad-hoc signed.
+# The macOS app for hand testing, "UrKey Dev". It never shares anything with the UrKey someone really uses: its own bundle id
+# (so its own sandbox, settings and Keychain items, Bootstrap.swift), no shared groups whatever Local.xcconfig says, and only
+# the local API. Without the groups it has no Touch ID unlock.
+# UrKey Dev: own bundle id and data, ad-hoc signed, the local API. URKEY_DEV_APP compiles in the demo account
+# (DemoAccount.swift); no other app may have it (check_public_app).
 cmd_app() {
   case "$TOUCH_ID" in
     yes) cmd_app_touch_id; return ;;
@@ -297,12 +284,52 @@ cmd_app() {
   esac
   use_xcode
   build_if_needed
-  step "Urkey.app (macOS, for development)"
+  step "UrKey Dev (macOS, for testing, with its own data)"
+  local app="$APP_DERIVED_DEV/Build/Products/Debug/Urkey.app" entitlements="$ROOT/target/apple/UrkeyDev.entitlements"
+  mkdir -p "$ROOT/target/apple"
+  cp "$ROOT/apps/apple/Config/Urkey.entitlements" "$entitlements"
+  # The app is sandboxed: it may read this one file of the checkout.
+  /usr/libexec/PlistBuddy \
+    -c 'Add :com.apple.security.temporary-exception.files.absolute-path.read-only array' \
+    -c "Add :com.apple.security.temporary-exception.files.absolute-path.read-only:0 string $ROOT/target/test-account.txt" "$entitlements"
   # The Rust builds export both deployment targets; xcodebuild refuses to see them together.
   env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
     xcodebuild build -quiet -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
-    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED" || die "the app did not build"
-  ok "built $APP_DERIVED/Build/Products/Debug/Urkey.app"
+    -destination 'platform=macOS' -derivedDataPath "$APP_DERIVED_DEV" \
+    PRODUCT_BUNDLE_IDENTIFIER=dev.urkey.app.dev INFOPLIST_KEY_CFBundleDisplayName="UrKey Dev" \
+    CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+    CODE_SIGN_ENTITLEMENTS="$entitlements" SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG URKEY_DEV_APP' \
+    URKEY_KEYCHAIN_GROUP= URKEY_APP_GROUP= URKEY_API_ORIGIN=http://localhost:8787 || die "the app did not build"
+  check_dev_app "$app"
+  ok "built $app"
+}
+
+# The automatic sign-in of `scripts/dev.sh mac --demo` (DemoAccountTests.swift), in memory, with the seeded account.
+cmd_demo_test() {
+  local f="$ROOT/target/test-account.txt"
+  [[ -f "$f" ]] || die "no demo account yet: run scripts/dev.sh seed first"
+  use_xcode
+  build_if_needed
+  step "demo account tests"
+  TEST_RUNNER_URKEY_DEMO_ACCOUNT_TEXT="$(<"$f")" env -u MACOSX_DEPLOYMENT_TARGET -u IPHONEOS_DEPLOYMENT_TARGET \
+    xcodebuild test -project "$APP_PROJECT" -scheme Urkey -configuration Debug \
+    -only-testing:UrkeyTests/onlyASeededAccountOnTheLocalApiIsADemoAccount\(\) \
+    -only-testing:UrkeyTests/theDemoAccountSignsInAndUnlocksByItself\(\) \
+    -destination 'platform=macOS' -derivedDataPath "$ROOT/target/apple/DerivedData-DevTests" \
+    CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+    CODE_SIGN_ENTITLEMENTS= URKEY_KEYCHAIN_GROUP= URKEY_APP_GROUP= SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG URKEY_DEV_APP' 2>&1 \
+    | grep -E '✔|✘|error:|TEST (SUCCEEDED|FAILED)'; [[ ${PIPESTATUS[0]} -eq 0 ]] || die "the demo account tests failed"
+  ok "demo account tests passed"
+}
+
+# Refuses a test app that could open the data of the real one.
+check_dev_app() {
+  local plist="$1/Contents/Info.plist"
+  [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == dev.urkey.app.dev ]] || die "the test app has the bundle id of the real one"
+  [[ -z "$(plutil -extract URKEY_APP_GROUP raw "$plist" 2>/dev/null)$(plutil -extract URKEY_KEYCHAIN_GROUP raw "$plist" 2>/dev/null)" ]] \
+    || die "the test app names the shared groups of the real one"
+  ! codesign -d --entitlements - --xml "$1" 2>/dev/null | grep -Eq 'application-groups|keychain-access-groups' \
+    || die "the test app is allowed into the shared groups of the real one"
 }
 
 # The public Mac download (docs/operations/release.md). Built from `git archive HEAD` in a temporary folder, so
@@ -382,6 +409,7 @@ check_public_app() {
   [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$2" ]] || die "wrong version in the app"
   [[ "$(plutil -extract URKEY_API_ORIGIN raw "$app/Contents/Info.plist")" == "$3" ]] || die "the app has the wrong server"
   ! grep -rqaF -e "$HOME" -e "$(id -un)/" "$app" || die "a path of this Mac is in the app: $(grep -rlaF -e "$HOME" -e "$(id -un)/" "$app" | head -3)"
+  ! grep -rqaF UrkeyDemoAccount "$app" || die "the demo sign-in of UrKey Dev is in the app"
   ok "ad-hoc signed, hardened, sandboxed, universal; the right server; no profile or path of this Mac"
 }
 
@@ -583,7 +611,7 @@ case "$cmd" in
   lint) cmd_lint ;;
   e2e) cmd_e2e ;;
   seed) cmd_seed ;;
-  demo-signin) cmd_demo_signin ;;
+  demo-test) cmd_demo_test ;;
   app) cmd_app ;;
   dmg) cmd_dmg ;;
   ios) cmd_ios ;;
