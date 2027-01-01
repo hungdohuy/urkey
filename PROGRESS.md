@@ -16,7 +16,7 @@ Legend: ✅ done · 🟡 partly done / in progress · ⬜ not started · ⏸ wai
 | Run it | `scripts/dev.sh dev` (local), or `docker compose up -d --build` (self-hosted, ADR 0018). |
 | V1 requirements | 47 of 48 done, 1 partly done (R-SSH-2 needs the launchd check on a Mac); R-SSH-5 done in code (V1.1 N3), its real-`ssh` manual rows are the owner's |
 | V1.1 requirements | `docs/requirements/v1.1.md` (approved 2026-11-27); N2 (macOS app) done, see the table below |
-| Version | `0.1.5` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.5` |
+| Version | `0.1.6` (alpha): CLI, web and Apple apps; the published Mac app is `v0.1.6` |
 | Data | **Test data only** until M2. Deployed to the owner's Cloudflare account since 2026-12-25 (`docs/operations/deploy.md`). |
 
 ## Resume here (next steps, in order)
@@ -241,6 +241,7 @@ From `docs/requirements/v1.md`. Evidence is the main test that covers each requi
 
 Newest first. One short entry per session: what changed, where it stopped.
 
+- **2027-01-01** — Version 0.1.6, `UrKey-0.1.6.dmg` (SHA-256 `6c094f5c…`) and `urk-0.1.6-macos.tar.gz`, both built from `620b87c` (tag `v0.1.6`) by `scripts/release.sh`.
 - **2027-01-01** (a) — Mac, Quick Access: the wide search bar shows the menu bar glyph and "UrKey" at its right end (owner: it only said "Search logins", not which app was open). Tested: all 25 app-hosted Mac tests, light and dark renders. Before the pull request for 0.1.6, every step of `scripts/dev.sh check` passed (the end-to-end part from a copy of this tree on other ports, because the local API was in use), except the independent Python vector check, which was skipped (packages not installed); Swift package tests pass on the Mac and an iPhone simulator. **Not run:** the Mac click-through (`scripts/apple.sh uitest`), VoiceOver.
 - **2026-12-31** (a) — Mac: closing the last window also removes the Dock icon while the menu bar item is shown (`Urkey/DockPresence.swift`, owner request); opening a window brings it back. Locking and clearing the clipboard on quit moved from the main window's view to `AppBootstrap`, because the window may be closed then. App-hosted test for closing and reopening. **Not run:** the Mac click-through; manual §7 rows.
 - **2026-12-30** (l) — Mac, Quick Access shortcut (owner: "didn't work"): it did nothing on macOS 27, and neither did Esc or Return's closing, because all three clicked the button of SwiftUI's `MenuBarExtra` from code and that button has no action any more. UrKey now has its own menu bar item and panel (`Urkey/MenuBarPanel.swift`). The shortcut is ⌥⌘\ (owner) instead of ⌃⌥Space (macOS: keyboard language) and ⌘⇧\ (Safari: tab overview); an earlier choice counts as the new one. The shortcut opens the panel where Spotlight does, as a short bar (540 × 56) that opens its results and the keys below it (owner); the menu bar item keeps the small one below it. Neither lists recent logins any more (owner), so the memory of the last used items is gone from the code. New app-hosted `QuickAccessShortcutTests` from the shortcut's event to the open panel. **Not run:** the Mac click-through (`scripts/apple.sh uitest`), a real key press, a second display, full screen (manual §7).
